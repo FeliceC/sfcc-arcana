@@ -192,3 +192,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .rail .me .lang button { background: var(--surface); padding: 3px 10px; text-decoration: none; color: var(--ink); border: 0; }
 .rail .me .lang button[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: 14px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; word-break: break-all; }
+.status { display: flex; gap: 8px; align-items: baseline; margin: 0; font-size: 14px; }
+.status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; transform: translateY(-1px); }
+.status.ok .dot { background: var(--ok); }
+.status.bad .dot { background: var(--danger); }
+.status.bad { color: var(--danger); }
+.head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.card header .pill { flex: none; }
+.card header > div { min-width: 0; }
+.card header .mono { word-break: break-all; }

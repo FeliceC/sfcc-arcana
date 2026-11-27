@@ -38,6 +38,26 @@ export function Preferences({ site, defs, me, grants, draft, onDraftChange, navi
     return [...m.entries()];
   }, [defs, filter]);
 
+  const [exporting, setExporting] = useState(false);
+  async function exportXml() {
+    setExporting(true); setError(null);
+    try {
+      const res = await fetch(`/api/export/xml?sites=${site.id}`, { credentials: "same-origin" });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message ?? res.statusText);
+      const omitted = Number(res.headers.get("X-Arcana-Omitted-Secrets") ?? "0");
+      const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "preferences.zip";
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url; a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast(omitted ? t("export.omitted", { n: omitted }) : t("export.done"));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function save(def: Definition, instance: InstanceType, value: unknown) {
     try {
       let id = draft?.changeset.id;
@@ -58,7 +78,10 @@ export function Preferences({ site, defs, me, grants, draft, onDraftChange, navi
           <h1>{site.name}</h1>
           <p className="mono">{site.sfccSiteId}</p>
         </div>
-        <input className="input search" placeholder={t("prefs.filter")} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={t("prefs.filter")} />
+        <div className="head-actions">
+          <input className="input search" placeholder={t("prefs.filter")} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={t("prefs.filter")} />
+          <button className="btn" onClick={exportXml} disabled={exporting}>{t("export.xml")}</button>
+        </div>
       </div>
       {error && <p className="error">{error}</p>}
       {values === null ? <p className="muted">{t("common.loading")}</p> : groups.map(([group, list]) => (

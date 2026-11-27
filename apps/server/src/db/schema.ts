@@ -64,7 +64,13 @@ export const environments = pgTable("environments", {
   name: text("name").notNull().unique(),
   kind: instanceType("kind").notNull(),
   host: text("host").notNull(),
+  clientId: text("client_id"),
+  apiVersion: text("api_version").notNull().default("v24_5"),
+  /** Encrypted client secret. The client id is not secret and stays in clear. */
   credentialsSecretId: uuid("credentials_secret_id").references(() => secretBlobs.id),
+  lastTestAt: timestamp("last_test_at", { withTimezone: true }),
+  lastTestOk: boolean("last_test_ok"),
+  lastTestMessage: text("last_test_message"),
   /** Production is never written directly: values reach it via replication from staging. */
   writable: boolean("writable").notNull().default(false),
 });

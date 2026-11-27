@@ -31,6 +31,11 @@ export interface AdminUser { id: string; email: string; displayName: string; dis
 export interface RoleGrant { action: Action; siteId: string | null; groupId: string | null; instanceType: InstanceType | null }
 export interface Role { id: string; name: string; description: string | null; grants: RoleGrant[]; memberCount: number }
 export interface AuditEntry { id: string; action: string; target: string | null; actor: string | null; ip: string | null; details: unknown; createdAt: string }
+export interface SfccEnv {
+  id: string; name: string; kind: InstanceType; host: string; clientId: string | null; apiVersion: string;
+  writable: boolean; hasSecret: boolean; lastTestAt: string | null; lastTestOk: boolean | null; lastTestMessage: string | null;
+}
+export interface SfccEnvInput { name: string; kind: InstanceType; host: string; clientId?: string | null; clientSecret?: string | null; apiVersion?: string }
 export interface Policy { siteId: string | null; groupId: string | null; instanceType: InstanceType | null; requiredApprovals: number; allowSelfApproval: boolean }
 export interface Snapshot { id: string; trigger: string; checksum: string; createdAt: string; storageUri: string }
 
@@ -82,6 +87,11 @@ export const api = {
   updateRole: (id: string, b: { name?: string; description?: string; grants?: RoleGrant[] }) => call<{ ok: true }>("PUT", `/admin/roles/${id}`, b),
   deleteRole: (id: string) => call<{ ok: true }>("DELETE", `/admin/roles/${id}`),
   savePolicies: (policies: Omit<Policy, never>[]) => call<{ ok: true }>("PUT", "/admin/policies", { policies }),
+  environments: () => call<SfccEnv[]>("GET", "/admin/environments"),
+  createEnvironment: (b: SfccEnvInput) => call<{ id: string }>("POST", "/admin/environments", b),
+  updateEnvironment: (id: string, b: SfccEnvInput) => call<{ ok: true }>("PUT", `/admin/environments/${id}`, b),
+  deleteEnvironment: (id: string) => call<{ ok: true }>("DELETE", `/admin/environments/${id}`),
+  testEnvironment: (id: string) => call<{ ok: boolean; message: string }>("POST", `/admin/environments/${id}/test`),
   audit: () => call<AuditEntry[]>("GET", "/admin/audit"),
   backups: () => call<Snapshot[]>("GET", "/backups"),
   backupNow: () => call<Snapshot>("POST", "/backups"),

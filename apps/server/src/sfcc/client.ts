@@ -67,6 +67,12 @@ export class SfccClient {
     return (await res.json()) as T;
   }
 
+  /** Cheap authenticated call used by "test connection". */
+  async ping(): Promise<{ sites: number }> {
+    const r = await this.request<{ total?: number }>("GET", "/sites?count=1");
+    return { sites: r.total ?? 0 };
+  }
+
   private groupPath(siteId: string, groupId: string, instance: InstanceType): string {
     return `/sites/${encodeURIComponent(siteId)}/site_preferences/preference_groups/${encodeURIComponent(groupId)}/${instance}`;
   }

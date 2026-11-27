@@ -8,6 +8,7 @@ import { Backups } from "./Backups";
 import { Access } from "./Access";
 import { Rules } from "./Rules";
 import { Audit } from "./Audit";
+import { Connections } from "./Connections";
 import { I18nProvider, useI18n } from "./i18n";
 import { LangSwitch } from "./LangSwitch";
 
@@ -89,6 +90,8 @@ function Shell() {
     view = <Access me={me} sites={sites} defs={defs} toast={toast} onChanged={() => { api.me().then((m) => setGrants(m.grants)); }} />;
   } else if (section === "rules" && isAdmin) {
     view = <Rules sites={sites} defs={defs} toast={toast} />;
+  } else if (section === "connections" && isAdmin) {
+    view = <Connections toast={toast} />;
   } else if (section === "audit" && isAdmin) {
     view = <Audit />;
   } else {
@@ -119,6 +122,7 @@ function Shell() {
           <div>
             <h6>{t("nav.admin")}</h6>
             <nav>
+              {link("#/connections", t("nav.connections"))}
               {link("#/access", t("nav.access"))}
               {link("#/rules", t("nav.rules"))}
               {link("#/audit", t("nav.audit"))}

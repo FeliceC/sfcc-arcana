@@ -15,6 +15,13 @@
       "when": 1795777634393,
       "tag": "0001_step2",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795779116523,
+      "tag": "0002_sfcc_connections",
+      "breakpoints": true
     }
   ]
 }
