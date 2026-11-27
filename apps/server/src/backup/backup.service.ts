@@ -11,6 +11,8 @@ import { DB } from "../db/tokens";
 import type { Database } from "../db/types";
 import * as schema from "../db/schema";
 import { AuditService } from "../audit/audit.service";
+import { KEYRING } from "../crypto/tokens";
+import { decryptBackup, encryptBackup, type Keyring } from "../crypto/secrets";
 
 /** Sessions are left out: they are short-lived and only useful to an attacker. */
 const EXCLUDED = new Set(["sessions"]);
@@ -19,6 +21,15 @@ export function backupTables(): PgTable[] {
   return (Object.values(schema) as unknown[])
     .filter((v): v is PgTable => is(v, PgTableClass))
     .filter((t) => !EXCLUDED.has(getTableConfig(t).name));
+}
+
+export type BackupTables = Record<string, Record<string, unknown>[]>;
+
+/** Decrypts and checks a backup file. Files made before backups were encrypted are refused. */
+export function readBackupFile(data: Buffer, keyring: Keyring): { createdAt?: string; tables: BackupTables } {
+  const parsed = JSON.parse(gunzipSync(decryptBackup(data, keyring)).toString()) as { format?: number; app?: string; createdAt?: string; tables?: BackupTables };
+  if (parsed.format !== 1 || parsed.app !== "sfcc-arcana" || !parsed.tables) throw new BadRequestException("Not an sfcc-arcana backup");
+  return { createdAt: parsed.createdAt, tables: parsed.tables };
 }
 
 export type BackupTrigger = "scheduled" | "manual" | "pre_publish" | "import" | "pre_delete" | "pre_restore";
@@ -69,7 +80,7 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
     at: process.env.ARCANA_BACKUP_AT ?? null,
   };
 
-  constructor(@Inject(DB) private readonly db: Database, private readonly audit: AuditService) {}
+  constructor(@Inject(DB) private readonly db: Database, private readonly audit: AuditService, @Inject(KEYRING) private readonly keyring: Keyring) {}
 
   onModuleInit() {
     if (process.env.NODE_ENV === "test") return;
@@ -122,8 +133,8 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Logical backup of every table as gzipped JSON, read in one transaction.
-   * Secret values stay encrypted; the master key is never included.
+   * Logical backup of every table as gzipped JSON, read in one transaction, then encrypted whole with the master key.
+   * The master key is never included, so a backup is unreadable without it.
    */
   async create(trigger: BackupTrigger, actorId?: string) {
     const tables: Record<string, unknown[]> = {};
@@ -131,10 +142,10 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
       for (const t of backupTables()) tables[getTableConfig(t).name] = await tx.select().from(t);
     });
     const createdAt = new Date().toISOString();
-    const body = gzipSync(JSON.stringify({ format: 1, app: "sfcc-arcana", createdAt, tables }));
+    const body = encryptBackup(gzipSync(JSON.stringify({ format: 1, app: "sfcc-arcana", createdAt, tables })), this.keyring);
     const checksum = createHash("sha256").update(body).digest("hex");
     await mkdir(this.dir, { recursive: true, mode: 0o700 });
-    const file = join(this.dir, `arcana-${createdAt.replace(/[:.]/g, "-")}-${trigger}.json.gz`);
+    const file = join(this.dir, `arcana-${createdAt.replace(/[:.]/g, "-")}-${trigger}.json.gz.enc`);
     await writeFile(file, body, { mode: 0o600 });
     const [row] = await this.db.insert(schema.snapshots).values({
       trigger, storageUri: `file://${file}`, checksum, createdBy: actorId ?? null,
@@ -160,11 +171,9 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** The tables inside a backup, checked for format. */
-  async contents(id: string): Promise<{ createdAt: Date; tables: Record<string, Record<string, unknown>[]> }> {
+  async contents(id: string): Promise<{ createdAt: Date; tables: BackupTables }> {
     const { data, createdAt } = await this.read(id);
-    const parsed = JSON.parse(gunzipSync(data).toString()) as { format?: number; app?: string; tables?: Record<string, Record<string, unknown>[]> };
-    if (parsed.format !== 1 || parsed.app !== "sfcc-arcana" || !parsed.tables) throw new BadRequestException("Not an sfcc-arcana backup");
-    return { createdAt, tables: parsed.tables };
+    return { createdAt, tables: readBackupFile(data, this.keyring).tables };
   }
 
   /** Deletes a backup file and its record. Publications that pointed to it as their pre-publish backup keep their history. */

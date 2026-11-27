@@ -15,7 +15,7 @@ async function setup() {
   const app = await makeApp();
   await app.demo.seed();
   const admin = await app.auth.setup("root@example.com", "Root", "root password long");
-  const backups = new BackupService(app.db, app.audit);
+  const backups = new BackupService(app.db, app.audit, app.keyring);
   const restore = new RestoreService(app.db, app.keyring, app.changesets, app.perms, backups, app.audit);
   const [site] = await app.db.select().from(sites).where(eq(sites.sfccSiteId, "RefArch"));
   const defs = await app.db.select().from(preferenceDefinitions);

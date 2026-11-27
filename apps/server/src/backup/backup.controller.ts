@@ -62,6 +62,6 @@ export class BackupController {
   async download(@CurrentUser() u: SessionUser, @Param("id") id: string, @Res() res: FastifyReply) {
     await this.check(u.id);
     const { name, data } = await this.svc.read(id);
-    res.header("Content-Type", "application/gzip").header("Content-Disposition", `attachment; filename="${name}"`).send(data);
+    res.header("Content-Type", "application/octet-stream").header("Content-Disposition", `attachment; filename="${name}"`).send(data);
   }
 }

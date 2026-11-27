@@ -93,7 +93,7 @@ describe("import and sites", () => {
     await app.db.insert(userRoles).values({ userId: editor, roleId: role!.id });
     await app.db.insert(grants).values([{ roleId: role!.id, action: "edit", instanceType: "development" }]);
     imp = new ImportService(app.db, app.keyring, app.perms, app.audit, app.changesets);
-    sitesSvc = new SitesService(app.db, app.perms, app.audit, new BackupService(app.db, app.audit));
+    sitesSvc = new SitesService(app.db, app.perms, app.audit, new BackupService(app.db, app.audit, app.keyring));
   });
 
   it("a dry run reports without writing anything", async () => {
