@@ -13,7 +13,7 @@ and stays in the history with its author.
 | [Environments and SFCC](environments.md) | Which instance gets which value, connections, drift |
 | [Import and export](import-export.md) | Site export zip / XML import, XML export for CI |
 | [Security](security.md) | Secrets encryption, master key, sessions, audit log, live connection |
-| [Backups](backups.md) | When backups are taken, what is inside, retention |
+| [Backups and restore](backups.md) | Schedule, retention, time machine, restore |
 | [Live presence](live.md) | Who is online, live updates, limits |
 
 ## What works today, and what does not yet
@@ -26,8 +26,10 @@ The project is in early development. This table is the honest state of each part
 | Scheduled publication | Works (publishes inside the app, see below) |
 | Roles and permissions with the module tree | Works |
 | Secrets encrypted at rest, reveal permission, audit | Works |
-| Backups (scheduled, on demand, before publish/import/delete) | Works; **restore from the UI is not built yet** |
-| Import of a site export (zip) or a single `preferences.xml` | Works; **format not yet verified against a real SFCC export** |
+| Backups (schedule from the UI, on demand, before publish/import/delete), delete | Works |
+| Time machine and restore of values (as a changeset with approvals) | Works |
+| Full restore of everything from a backup | Works, from the command line |
+| Import of a site export (zip), a `preferences.xml` or metadata alone; first import as the current state | Works; checked against a real 26.10 site export |
 | XML export (zip laid out as a site import) | Works; **format not yet verified against a real SFCC import** |
 | SFCC connections (host, API client, test) | Works; **client paths not yet verified on a real sandbox** |
 | Live presence and live updates | Works, single app container |

@@ -7,7 +7,7 @@ export const changesetStatus = pgEnum("changeset_status", [
   "draft", "in_review", "approved", "rejected", "published", "rolled_back",
 ]);
 export const publicationChannel = pgEnum("publication_channel", ["xml_ci", "direct"]);
-export const snapshotTrigger = pgEnum("snapshot_trigger", ["scheduled", "manual", "pre_publish", "import", "pre_delete"]);
+export const snapshotTrigger = pgEnum("snapshot_trigger", ["scheduled", "manual", "pre_publish", "import", "pre_delete", "pre_restore"]);
 export const permissionAction = pgEnum("permission_action", [
   "read", "edit", "approve", "publish", "reveal_secret", "backup", "restore", "admin", "manage_sites",
 ]);
@@ -156,6 +156,14 @@ export const snapshots = pgTable("snapshots", {
   checksum: text("checksum").notNull(),
   createdBy: uuid("created_by").references(() => users.id), // null = scheduler
   createdAt: createdAt(),
+});
+
+/** Settings changed from the UI (e.g. the backup schedule). Environment variables only give the defaults. */
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const publications = pgTable("publications", {

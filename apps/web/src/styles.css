@@ -673,3 +673,38 @@ button.tree-node.env:not(.on):hover { border-color: color-mix(in oklab, var(--ac
   .rl-row.head { display: none; }
   .rl-row > span:nth-child(n+3) { grid-column: 2; }
 }
+
+/* ---------- backups and restore ---------- */
+.bk-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-bottom: 22px; }
+.bk-card .muted { margin: 2px 0 0; }
+.bk-form { display: flex; flex-wrap: wrap; gap: 12px; }
+.bk-form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.bk-form .input { min-width: 150px; }
+.small { font-size: 13px; line-height: 1.5; }
+.bk-list h2 { font-size: 15px; font-weight: 600; margin: 0 0 10px; }
+.bk-list ul { list-style: none; margin: 0 0 16px; padding: 0; border: 1px solid var(--w-line-2); border-radius: 12px; background: var(--w-bg); overflow: hidden; }
+.bk-list li + li { border-top: 1px solid var(--w-line); }
+.bk-list li.is-open { background: color-mix(in oklab, var(--action) 4%, var(--w-bg)); }
+.bk-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 10px 14px; }
+.bk-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: #fff; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .09); }
+.bk-icon svg { width: 17px; height: 17px; fill: none; stroke: #336791; stroke-width: 1.6; }
+.bk-what { display: flex; flex-direction: column; min-width: 0; }
+.bk-what b { font-weight: 500; }
+.bk-what .muted { font-size: 13px; }
+.bk-sum { font-size: 12px; }
+.bk-actions { display: flex; gap: 4px; justify-content: flex-end; flex-wrap: wrap; }
+.rs-panel { padding: 4px 14px 14px 58px; display: flex; flex-direction: column; gap: 10px; }
+.rs-panel.flat { padding: 0; }
+.rs-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.rs-row .input { min-width: 200px; }
+.rs-plan { padding: 12px 14px; border-radius: 10px; border: 1px solid color-mix(in oklab, var(--action) 30%, transparent); background: color-mix(in oklab, var(--action) 5%, var(--w-bg)); display: flex; flex-direction: column; gap: 4px; }
+.rs-plan p { margin: 0; }
+.rs-plan .row { margin-top: 6px; display: flex; justify-content: flex-start; }
+@media (max-width: 720px) {
+  .bk-row { grid-template-columns: 32px minmax(0, 1fr); }
+  .bk-sum { display: none; }
+  .bk-actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .rs-panel { padding-left: 14px; }
+}
+.rs-row .input { flex: 0 1 320px; }
+.bk-actions .btn.danger { color: var(--danger); }

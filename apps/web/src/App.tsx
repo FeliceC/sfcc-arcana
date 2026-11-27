@@ -124,7 +124,7 @@ function Shell() {
   } else if (section === "manage-sites" && can(grants, "manage_sites")) {
     view = <SitesAdmin sites={sites} onChanged={reloadCatalog} toast={toast} navigate={navigate} />;
   } else if (section === "backups") {
-    view = <Backups toast={toast} />;
+    view = <Backups toast={toast} sites={sites} grants={grants} navigate={navigate} />;
   } else if (section === "access" && isAdmin) {
     view = <Access me={me} sites={sites} defs={defs} toast={toast} onChanged={() => { api.me().then((m) => setGrants(m.grants)); }} />;
   } else if (section === "rules" && isAdmin) {

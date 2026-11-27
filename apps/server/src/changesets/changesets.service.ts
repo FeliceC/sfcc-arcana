@@ -145,7 +145,7 @@ export class ChangesetsService {
       if (!gs.some((g) => grantAllows(g, "edit", { siteId: i.siteId, groupId: def.groupId, instanceType: i.instanceType }))) {
         throw new ForbiddenException(`No edit permission for ${def.attributeId}`);
       }
-      if (def.isSecret && typeof i.value !== "string") throw new BadRequestException("Secret values must be strings");
+      if (def.isSecret && i.value !== null && typeof i.value !== "string") throw new BadRequestException("Secret values must be strings");
     }
     await this.db.transaction(async (tx) => {
       for (const i of inputs) {
@@ -153,7 +153,7 @@ export class ChangesetsService {
         const locale = i.locale ?? "";
         let valuePlain: unknown = i.value;
         let valueSecretId: string | null = null;
-        if (def.isSecret) {
+        if (def.isSecret && i.value !== null) {
           const blob = encryptSecret(i.value as string, this.keyring, secretAad(i.siteId, def.id, i.instanceType, locale));
           const [row] = await tx.insert(secretBlobs).values(blob).returning({ id: secretBlobs.id });
           valueSecretId = row!.id; valuePlain = null;

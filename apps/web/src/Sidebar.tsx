@@ -84,7 +84,7 @@ export function Sidebar({ hash, navigate, me, grants, sites, currentSite, inRevi
           badge: inReview > 0 ? <em className="nav-badge" title={t("nav.toReview", { n: inReview })}>{inReview}</em> : null,
         })}
         {can(grants, "edit") && item("#/import", "import", t("nav.import"))}
-        {can(grants, "backup") && item("#/backups", "backups", t("nav.backups"))}
+        {(can(grants, "backup") || can(grants, "restore")) && item("#/backups", "backups", t("nav.backups"))}
       </nav>
 
       {isAdmin && (

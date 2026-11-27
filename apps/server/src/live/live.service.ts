@@ -221,7 +221,8 @@ export class LiveService implements OnModuleDestroy {
       case "changesets": return url.includes("/publish") ? ["changesets", "values"] : ["changesets"];
       case "import": return /[?&]dryRun=false\b/.test(url) ? ["changesets", "values", "sites"] : [];
       case "sites": return ["sites", "values", "changesets", "access"];
-      case "backups": return url.includes("/restore") ? ["values", "changesets", "backups"] : ["backups"];
+      case "backups": return url.includes("/restore") ? ["changesets"] : ["backups"];
+      case "restore": return ["changesets"];
       case "admin": return url.startsWith("/api/admin/environments") ? ["connections"] : ["access"];
       default: return [];
     }

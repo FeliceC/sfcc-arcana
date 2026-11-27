@@ -39,7 +39,7 @@ flowchart LR
 | `publish` | Publish or schedule approved changesets | site × group × instance |
 | `reveal_secret` | See a secret value (audited), export it in XML | site × group × instance |
 | `backup` | Take and download backups | everywhere only |
-| `restore` | Restore a backup (no UI yet) | everywhere only |
+| `restore` | Time machine and restore values from a backup (as a changeset) | everywhere only |
 | `manage_sites` | Create and delete sites | everywhere only |
 | `admin` | Everything, including users, roles, rules, connections, audit log | everywhere only |
 

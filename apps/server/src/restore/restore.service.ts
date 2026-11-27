@@ -1,0 +1,155 @@
+import { BadRequestException, ForbiddenException, Inject, Injectable } from "@nestjs/common";
+import { and, desc, inArray, lte } from "drizzle-orm";
+import { DB } from "../db/tokens";
+import type { Database } from "../db/types";
+import { preferenceDefinitions, preferenceValueVersions, secretBlobs, sites } from "../db/schema";
+import { KEYRING } from "../crypto/tokens";
+import { decryptSecret, type Keyring, type SecretBlob } from "../crypto/secrets";
+import { ChangesetsService, secretAad, type ItemInput } from "../changesets/changesets.service";
+import { grantAllows, PermissionsService } from "../permissions/permissions.service";
+import { BackupService } from "../backup/backup.service";
+import { AuditService } from "../audit/audit.service";
+import type { InstanceType } from "../db/types";
+
+type Version = typeof preferenceValueVersions.$inferSelect;
+type Def = typeof preferenceDefinitions.$inferSelect;
+interface Val { siteId: string; definitionId: string; instanceType: InstanceType; locale: string; value: unknown }
+
+export interface RestorePlan {
+  /** Values that would change, by site. */
+  changes: number;
+  /** Values set now that didn't exist then: they are cleared. */
+  cleared: number;
+  /** Changes you have no edit permission for: left out. */
+  denied: number;
+  /** Values for preferences or sites that no longer exist: left out. */
+  missing: number;
+  bySite: { siteId: string; changes: number }[];
+  changesetId: string | null;
+}
+
+const TEXT_TYPES = new Set(["string", "text", "html", "password", "email", "image"]);
+const key = (v: { siteId: string; definitionId: string; instanceType: string; locale: string }) => `${v.siteId}|${v.definitionId}|${v.instanceType}|${v.locale}`;
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/**
+ * Going back in time never writes values directly: it builds a changeset that holds the differences between now and
+ * then, and that changeset follows the usual approvals. Two sources:
+ * - a point in time, read from the value history (which is append-only, so every past state is still there);
+ * - a backup file, for when the history itself is not trusted or comes from another installation.
+ */
+@Injectable()
+export class RestoreService {
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    @Inject(KEYRING) private readonly keyring: Keyring,
+    private readonly changesets: ChangesetsService,
+    private readonly perms: PermissionsService,
+    private readonly backups: BackupService,
+    private readonly audit: AuditService,
+  ) {}
+
+  /** Latest version per key, optionally as of a moment, with secrets decrypted (only to compare and re-encrypt). */
+  private latest(versions: Version[], blobs: Map<string, SecretBlob>): Map<string, Val> {
+    const sorted = [...versions].sort((a, b) => b.version - a.version);
+    const out = new Map<string, Val>();
+    for (const v of sorted) {
+      const k = key(v);
+      if (out.has(k)) continue;
+      let value: unknown = v.valuePlain;
+      if (v.valueSecretId) {
+        const b = blobs.get(v.valueSecretId);
+        if (!b) throw new BadRequestException("A secret value is missing from the data");
+        value = decryptSecret(b, this.keyring, secretAad(v.siteId, v.definitionId, v.instanceType, v.locale));
+      }
+      out.set(k, { siteId: v.siteId, definitionId: v.definitionId, instanceType: v.instanceType, locale: v.locale, value });
+    }
+    return out;
+  }
+
+  private async dbVersions(siteIds: string[], at?: Date) {
+    const versions = await this.db.select().from(preferenceValueVersions).where(and(
+      inArray(preferenceValueVersions.siteId, siteIds), at ? lte(preferenceValueVersions.createdAt, at) : undefined,
+    )).orderBy(desc(preferenceValueVersions.version));
+    const ids = versions.map((v) => v.valueSecretId).filter((x): x is string => !!x);
+    const blobs = ids.length ? await this.db.select().from(secretBlobs).where(inArray(secretBlobs.id, ids)) : [];
+    return { versions, blobs: new Map(blobs.map((b) => [b.id, b as SecretBlob])) };
+  }
+
+  private async scopeSites(actorId: string, siteId?: string): Promise<string[]> {
+    const all = await this.db.select().from(sites);
+    const ids = siteId ? all.filter((s) => s.id === siteId).map((s) => s.id) : all.map((s) => s.id);
+    if (siteId && !ids.length) throw new BadRequestException("Unknown site");
+    const visible: string[] = [];
+    for (const id of ids) if (await this.perms.canSeeSite(actorId, id)) visible.push(id);
+    return visible;
+  }
+
+  /** Compares the target state with now and, unless dry, writes the differences into a new changeset. */
+  private async plan(actorId: string, siteIds: string[], target: Map<string, Val>, title: string, dryRun: boolean, audit: Record<string, unknown>): Promise<RestorePlan> {
+    if (!(await this.perms.can(actorId, "restore"))) throw new ForbiddenException("Going back to an earlier state needs the restore permission");
+    const nowData = await this.dbVersions(siteIds);
+    const now = this.latest(nowData.versions, nowData.blobs);
+    const defs = await this.db.select().from(preferenceDefinitions);
+    const defById = new Map<string, Def>(defs.map((d) => [d.id, d]));
+    const grants = await this.perms.grantsFor(actorId);
+    const inScope = new Set(siteIds);
+
+    const items: ItemInput[] = [];
+    const r: RestorePlan = { changes: 0, cleared: 0, denied: 0, missing: 0, bySite: [], changesetId: null };
+    const per = new Map<string, number>();
+    const consider = (v: Val, value: unknown, clearing: boolean) => {
+      const def = defById.get(v.definitionId);
+      if (!def || !inScope.has(v.siteId)) { r.missing++; return; }
+      // Backups taken before a driver fix could hold "5" as 5: text preferences always get text back.
+      if (value !== null && value !== undefined && TEXT_TYPES.has(def.valueType) && typeof value !== "string") value = typeof value === "object" ? JSON.stringify(value) : String(value);
+      if (!grants.some((g) => grantAllows(g, "edit", { siteId: v.siteId, groupId: def.groupId, instanceType: v.instanceType }))) { r.denied++; return; }
+      items.push({ siteId: v.siteId, definitionId: v.definitionId, instanceType: v.instanceType, locale: v.locale, value: value ?? null });
+      r.changes++; if (clearing) r.cleared++;
+      per.set(v.siteId, (per.get(v.siteId) ?? 0) + 1);
+    };
+    for (const [k, then] of target) {
+      if (!inScope.has(then.siteId)) continue;
+      const cur = now.get(k);
+      if (cur && same(cur.value, then.value)) continue;
+      if (!cur && (then.value === null || then.value === undefined)) continue;
+      consider(then, then.value, false);
+    }
+    for (const [k, cur] of now) {
+      if (target.has(k) || cur.value === null || cur.value === undefined) continue;
+      consider(cur, null, true);
+    }
+    r.bySite = [...per.entries()].map(([siteId, changes]) => ({ siteId, changes }));
+    if (!dryRun && items.length) {
+      const cs = await this.changesets.create(actorId, title);
+      try { await this.changesets.setItems(actorId, cs.id, items, "changeset.items_restored"); }
+      catch (e) { await this.changesets.discard(actorId, cs.id).catch(() => undefined); throw e; }
+      r.changesetId = cs.id;
+      await this.audit.record({ actorId, action: "restore.changeset_created", target: cs.id, details: { ...audit, changes: r.changes } });
+    }
+    return r;
+  }
+
+  /** "Time machine": the values as they were at `at`, read from the history. */
+  async pointInTime(actorId: string, at: Date, opts: { siteId?: string; dryRun: boolean; title: string }): Promise<RestorePlan> {
+    if (Number.isNaN(at.getTime())) throw new BadRequestException("Invalid date");
+    if (at.getTime() > Date.now()) throw new BadRequestException("The date is in the future");
+    if (!(await this.perms.can(actorId, "restore"))) throw new ForbiddenException("Going back to an earlier state needs the restore permission");
+    const siteIds = await this.scopeSites(actorId, opts.siteId);
+    if (!siteIds.length) return { changes: 0, cleared: 0, denied: 0, missing: 0, bySite: [], changesetId: null };
+    const then = await this.dbVersions(siteIds, at);
+    return this.plan(actorId, siteIds, this.latest(then.versions, then.blobs), opts.title, opts.dryRun, { from: "history", at: at.toISOString(), siteId: opts.siteId ?? null });
+  }
+
+  /** The values held in a backup file. */
+  async fromBackup(actorId: string, backupId: string, opts: { siteId?: string; dryRun: boolean; title: string }): Promise<RestorePlan> {
+    if (!(await this.perms.can(actorId, "restore"))) throw new ForbiddenException("Going back to an earlier state needs the restore permission");
+    const { tables } = await this.backups.contents(backupId);
+    const revive = (rows: Record<string, unknown>[] | undefined) => rows ?? [];
+    const versions = revive(tables.preference_value_versions) as unknown as Version[];
+    const blobs = new Map((revive(tables.secret_blobs) as unknown as (SecretBlob & { id: string })[]).map((b) => [b.id, b]));
+    const siteIds = await this.scopeSites(actorId, opts.siteId);
+    if (!siteIds.length) return { changes: 0, cleared: 0, denied: 0, missing: 0, bySite: [], changesetId: null };
+    return this.plan(actorId, siteIds, this.latest(versions, blobs), opts.title, opts.dryRun, { from: "backup", backupId, siteId: opts.siteId ?? null });
+  }
+}

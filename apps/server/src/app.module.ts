@@ -28,13 +28,15 @@ import { ExportController } from "./export/export.controller";
 import { SchedulerService } from "./changesets/scheduler.service";
 import { LiveService } from "./live/live.service";
 import { OidcService } from "./auth/oidc.service";
+import { RestoreService } from "./restore/restore.service";
+import { RestoreController } from "./restore/restore.controller";
 
 @Module({
   imports: [CryptoModule, DatabaseModule, SfccModule],
-  controllers: [HealthController, AuthController, CatalogController, ChangesetsController, BackupController, AdminController, EnvironmentsController, ExportController, SitesController, ImportController],
+  controllers: [HealthController, AuthController, CatalogController, ChangesetsController, BackupController, AdminController, EnvironmentsController, ExportController, SitesController, ImportController, RestoreController],
   providers: [
     AuditService, AuthService, PermissionsService, ChangesetsService, ValuesService,
-    BackupService, DemoService, SessionGuard, AdminService, EnvironmentsService, ExportService, SchedulerService, SitesService, ImportService, LiveService, OidcService,
+    BackupService, DemoService, SessionGuard, AdminService, EnvironmentsService, ExportService, SchedulerService, SitesService, ImportService, LiveService, OidcService, RestoreService,
   ],
 })
 export class AppModule {}

@@ -38,7 +38,10 @@ export interface SfccEnv {
 }
 export interface SfccEnvInput { name: string; kind: InstanceType; host: string; clientId?: string | null; clientSecret?: string | null; apiVersion?: string }
 export interface Policy { siteId: string | null; groupId: string | null; instanceType: InstanceType | null; requiredApprovals: number; allowSelfApproval: boolean }
-export interface Snapshot { id: string; trigger: string; checksum: string; createdAt: string; storageUri: string }
+export interface Snapshot { id: string; trigger: string; checksum: string; createdAt: string; storageUri: string; createdBy: string | null; bytes: number | null; missing: boolean }
+export interface BackupSchedule { everyHours: number; at: string | null; keep: number; updatedAt: string | null; next: string | null }
+export interface RestorePlan { changes: number; cleared: number; denied: number; missing: number; bySite: { siteId: string; changes: number }[]; changesetId: string | null }
+export interface RestoreRequest { siteId?: string; dryRun: boolean; title?: string }
 
 export interface ImportChange { site: string; attributeId: string; groupId: string; instanceType: InstanceType; locale: string; from: unknown; to: unknown; secret: boolean; allowed: boolean; baseline: boolean }
 export interface ImportReport {
@@ -125,6 +128,11 @@ export const api = {
   },
   backups: () => call<Snapshot[]>("GET", "/backups"),
   backupNow: () => call<Snapshot>("POST", "/backups"),
+  backupSchedule: () => call<BackupSchedule>("GET", "/backups/schedule"),
+  setBackupSchedule: (s: { everyHours: number; at: string | null; keep: number }) => call<BackupSchedule>("PUT", "/backups/schedule", s),
+  deleteBackup: (id: string) => call<{ ok: boolean }>("DELETE", `/backups/${id}`),
+  restoreBackup: (id: string, body: RestoreRequest) => call<RestorePlan>("POST", `/backups/${id}/restore`, body),
+  pointInTime: (body: RestoreRequest & { at: string }) => call<RestorePlan>("POST", "/restore/point-in-time", body),
 };
 
 export function can(grants: Grant[], action: string, scope: { siteId?: string; groupId?: string; instanceType?: InstanceType } = {}) {

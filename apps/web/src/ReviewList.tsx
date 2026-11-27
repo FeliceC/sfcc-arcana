@@ -25,10 +25,13 @@ export function ReviewList({ csId, contentHash, items, current, defs, sites, can
 
   const rows: Row[] = useMemo(() => items.map((i) => {
     const cur = current.get(`${i.definitionId}|${i.instanceType}|${i.locale}`);
-    const before = i.secret ? (cur ? "••••••••" : "") : formatValue(cur?.value);
-    const after = i.secret ? t("cs.newSecretEnc") : formatValue(i.valuePlain);
-    const same = !i.secret && cur !== undefined && JSON.stringify(cur.value ?? null) === JSON.stringify(i.valuePlain ?? null);
-    return { item: i, def: defById.get(i.definitionId), site: siteById.get(i.siteId), before, after, kind: same ? "same" : cur === undefined ? "new" : "changed" };
+    const def = defById.get(i.definitionId);
+    // A secret being cleared has no encrypted value, so the item alone doesn't say it is a secret: the definition does.
+    const secret = i.secret || !!def?.isSecret;
+    const before = secret ? (cur ? "••••••••" : "") : formatValue(cur?.value);
+    const after = secret ? (i.secret ? t("cs.newSecretEnc") : "") : formatValue(i.valuePlain);
+    const same = !secret && cur !== undefined && JSON.stringify(cur.value ?? null) === JSON.stringify(i.valuePlain ?? null);
+    return { item: i, def, site: siteById.get(i.siteId), before, after, kind: same ? "same" : cur === undefined ? "new" : "changed" };
   }), [items, current, defById, siteById, t]);
 
   // "Viewed" marks live in this browser, per changeset contents: an edit resets them.

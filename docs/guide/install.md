@@ -53,8 +53,9 @@ Put overrides in a `.env` file next to `docker-compose.yml` (see `.env.example`)
 | `ARCANA_MASTER_KEY_FILE` | | Path to the master key, e.g. a Docker secret. See [Security](security.md) |
 | `ARCANA_MASTER_KEY` | | The master key itself (base64, 32 bytes). Prefer the file |
 | `ARCANA_DEMO` | `false` | Example data and a demo reviewer |
-| `ARCANA_BACKUP_INTERVAL_HOURS` | `24` | Automatic backups; `0` disables them |
-| `ARCANA_BACKUP_KEEP` | `30` | Scheduled backups kept |
+| `ARCANA_BACKUP_INTERVAL_HOURS` | `24` | Starting schedule for automatic backups (`0` = off); then set from the UI |
+| `ARCANA_BACKUP_AT` | | Starting time of day for daily or weekly backups, UTC `HH:MM` |
+| `ARCANA_BACKUP_KEEP` | `30` | Starting number of automatic backups kept |
 | `ARCANA_IMPORT_MAX_MB` | `50` | Largest import file |
 | `ARCANA_SESSION_HOURS` | `12` | Sign-in session length |
 | `ARCANA_SECURE_COOKIES` | `false` | `true` when users reach the app over HTTPS |
@@ -147,5 +148,6 @@ git pull
 docker compose up -d --build
 ```
 
-Migrations run on start. A backup before upgrading is a good habit: **Backups → Back up now**.
+Migrations run on start. A backup before upgrading is a good habit: **Backups and restore → Back up now**.
+To go back after a problem, see [Backups and restore](backups.md): the time machine for values, the command line for a full restore.
 Never run `docker compose down -v`: `-v` deletes the volumes, that is the database, the backups and a generated master key.
