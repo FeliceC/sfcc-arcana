@@ -14,6 +14,7 @@ import { I18nProvider, useI18n } from "./i18n";
 import { Sidebar } from "./Sidebar";
 import { live, useChanged } from "./live";
 import { Presence } from "./Presence";
+import { ImportBanner } from "./ImportBanner";
 
 /** What the presence socket reports for a route: the page, plus the site or changeset it is about. */
 function hereOf(hash: string) {
@@ -144,6 +145,7 @@ function Shell() {
       <Sidebar hash={hash} navigate={navigate} me={me} grants={grants} sites={sites} currentSite={currentSite}
         inReview={inReview} demo={demo} onLogout={async () => { await api.logout(); live.stop(); setMe(null); setPhase("login"); }} />
       <main className="main">
+        <ImportBanner />
         <Presence sites={sites} defs={defs} hash={hash} navigate={navigate} />
         {view}
       </main>

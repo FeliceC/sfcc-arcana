@@ -14,6 +14,7 @@ export interface Peer {
   tabs: number;
 }
 export type Topic = "changesets" | "values" | "sites" | "access" | "backups" | "connections";
+export interface ImportActivity { state: "running" | "done" | "failed"; by?: string }
 export interface Here { view: string; siteId?: string | null; changesetId?: string | null; cell?: string | null; editing?: boolean }
 
 type Listener = () => void;
@@ -31,6 +32,8 @@ class LiveClient {
   me: string | null = null;
   peers: Peer[] = [];
   connected = false;
+  importActivity: ImportActivity | null = null;
+  private importClear?: number;
   private listeners = new Set<Listener>();
   private topicListeners = new Set<(t: Topic[]) => void>();
 
@@ -58,10 +61,11 @@ class LiveClient {
     this.ws = ws;
     ws.onopen = () => { this.retry = 0; this.connected = true; this.send(); this.emit(); };
     ws.onmessage = (e) => {
-      let m: { t: string; peers?: Peer[]; topics?: Topic[] };
+      let m: { t: string; peers?: Peer[]; topics?: Topic[]; state?: ImportActivity["state"]; by?: string };
       try { m = JSON.parse(String(e.data)); } catch { return; }
       if (m.t === "presence") { this.peers = (m.peers ?? []).filter((p) => p.userId !== this.me); this.emit(); }
       else if (m.t === "changed" && m.topics) for (const l of this.topicListeners) l(m.topics);
+      else if (m.t === "import" && m.state) this.showImport({ state: m.state, by: m.by });
     };
     ws.onclose = (e) => {
       this.ws = null; this.connected = false; this.peers = []; this.emit();
@@ -88,6 +92,14 @@ class LiveClient {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ t: "here", ...this.here }));
   }
 
+  /** A finished import stays visible for a few seconds, then the bar goes away. */
+  private showImport(a: ImportActivity) {
+    clearTimeout(this.importClear);
+    this.importActivity = a;
+    if (a.state !== "running") this.importClear = window.setTimeout(() => { this.importActivity = null; this.emit(); }, 5000);
+    this.emit();
+  }
+
   subscribe(l: Listener) { this.listeners.add(l); return () => { this.listeners.delete(l); }; }
   onChanged(l: (t: Topic[]) => void) { this.topicListeners.add(l); return () => { this.topicListeners.delete(l); }; }
   private emit() { for (const l of this.listeners) l(); }
@@ -95,10 +107,10 @@ class LiveClient {
 
 export const live = new LiveClient();
 
-export function usePeers(): { peers: Peer[]; connected: boolean } {
+export function usePeers(): { peers: Peer[]; connected: boolean; importActivity: ImportActivity | null } {
   const [, force] = useState(0);
   useEffect(() => live.subscribe(() => force((n) => n + 1)), []);
-  return { peers: live.peers, connected: live.connected };
+  return { peers: live.peers, connected: live.connected, importActivity: live.importActivity };
 }
 
 /** Runs fn when the server says one of these topics changed (somebody else's write, or a scheduled publish). */

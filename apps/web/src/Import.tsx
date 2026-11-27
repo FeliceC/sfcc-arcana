@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
-import { api, formatValue, type Definition, type ImportReport, type ImportSiteSummary, type NotLoaded, type Site } from "./api";
+import { usePeers } from "./live";
+import { api, ApiError, formatValue, type Definition, type ImportReport, type ImportSiteSummary, type NotLoaded, type Site } from "./api";
 import { useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/en";
 import { Chip } from "./ui";
@@ -35,6 +36,7 @@ export function Import({ sites, defs, isAdmin, navigate, onDone }: {
     setIsMeta(!/\.zip$/i.test(f.name) && /<metadata[\s>]/.test(await f.slice(0, 4000).text()));
   }
 
+  const otherImportRunning = usePeers().importActivity?.state === "running" && !busy;
   const opts = (sec = secrets) => ({ baseline: isAdmin && baseline, secrets: [...sec] });
 
   async function analyse(sec?: Set<string>, base = baseline) {
@@ -60,7 +62,7 @@ export function Import({ sites, defs, isAdmin, navigate, onDone }: {
       const r = await api.importFile(file, false, isZip || isMeta ? undefined : site, opts());
       await onDone();
       setDone(r); setReport(null);
-    } catch (e) { setError((e as Error).message); }
+    } catch (e) { setError(e instanceof ApiError && e.status === 409 ? t("imp.alreadyRunning") : (e as Error).message); }
     finally { setBusy(false); }
   }
 
@@ -179,8 +181,8 @@ export function Import({ sites, defs, isAdmin, navigate, onDone }: {
           <NotLoadedTable items={report.notLoaded} />
 
           <div className="actions">
-            <button className="btn primary" disabled={busy || (writable === 0 && report.baselined === 0 && report.sitesNew.length === 0 && report.definitionsNew.length === 0)} onClick={confirm}>
-              {busy ? t("imp.importing") : report.definitionsOnly ? t("imp.confirmMeta", { n: report.definitionsNew.length })
+            <button className="btn primary" disabled={busy || otherImportRunning || (writable === 0 && report.baselined === 0 && report.sitesNew.length === 0 && report.definitionsNew.length === 0)} onClick={confirm}>
+              {busy ? <><span className="spin" aria-hidden="true" /> {t("imp.importing")}</> : report.definitionsOnly ? t("imp.confirmMeta", { n: report.definitionsNew.length })
                 : t("imp.confirm2", { b: report.baselined, n: writable })}
             </button>
             <span className="hint">{t("imp.confirmHint2")}</span>
