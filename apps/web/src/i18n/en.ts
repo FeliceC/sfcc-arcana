@@ -482,6 +482,19 @@ export const en = {
   "side.manageSites": "Manage sites",
   "side.work": "Work",
   "side.prefs": "Preferences",
+  "live.changeset": "A changeset",
+  "live.elsewhere": "Elsewhere in the app",
+  "live.connected": "Live: changes from others show up by themselves",
+  "live.reconnecting": "Reconnecting…",
+  "live.alone": "Only you here",
+  "live.online": "{n} online",
+  "live.onlineHere": "{n} online, {here} on this page",
+  "live.tabs": "{n} tabs",
+  "live.editingIn": "Editing · {where}",
+  "live.withYou": "here with you",
+  "live.go": "Go",
+  "live.editingCell": "{name} is editing this value",
+  "live.viewingCell": "{name} has this value open",
 };
 
 export type Messages = typeof en;

@@ -12,6 +12,16 @@ import { Import } from "./Import";
 import { SitesAdmin } from "./SitesAdmin";
 import { I18nProvider, useI18n } from "./i18n";
 import { Sidebar } from "./Sidebar";
+import { live, useChanged } from "./live";
+import { Presence } from "./Presence";
+
+/** What the presence socket reports for a route: the page, plus the site or changeset it is about. */
+function hereOf(hash: string) {
+  const [, section, id] = hash.replace(/^#/, "").split("/");
+  if (section === "sites" && id) return { view: "prefs", siteId: id, changesetId: null };
+  if (section === "changesets" && id) return { view: "changeset", siteId: null, changesetId: id };
+  return { view: section || "home", siteId: null, changesetId: null };
+}
 
 function useHash() {
   const [hash, setHash] = useState(location.hash || "#/");
@@ -77,6 +87,18 @@ function Shell() {
     await refreshChangesets();
   }, [refreshChangesets]);
 
+  useEffect(() => {
+    if (phase === "ready" && me) live.start(me.id);
+    else live.stop();
+  }, [phase, me]);
+  useEffect(() => { live.set({ ...hereOf(hash), cell: null, editing: false }); }, [hash]);
+  useChanged(["changesets", "values"], () => { if (me) void refreshChangesets(); });
+  useChanged(["sites", "access"], () => {
+    if (!me) return;
+    void reloadCatalog();
+    api.me().then((m) => setGrants(m.grants)).catch(() => {});
+  });
+
   if (phase === "loading") return null;
   if (phase !== "ready" || !me) return <Auth needsSetup={phase === "setup"} onDone={() => boot()} />;
 
@@ -116,8 +138,11 @@ function Shell() {
   return (
     <div className="shell">
       <Sidebar hash={hash} navigate={navigate} me={me} grants={grants} sites={sites} currentSite={currentSite}
-        inReview={inReview} demo={demo} onLogout={async () => { await api.logout(); setMe(null); setPhase("login"); }} />
-      <main className="main">{view}</main>
+        inReview={inReview} demo={demo} onLogout={async () => { await api.logout(); live.stop(); setMe(null); setPhase("login"); }} />
+      <main className="main">
+        <Presence sites={sites} defs={defs} hash={hash} navigate={navigate} />
+        {view}
+      </main>
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </div>
   );

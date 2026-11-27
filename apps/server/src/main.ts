@@ -6,6 +6,7 @@ import fastifyStatic from "@fastify/static";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { AppModule } from "./app.module";
+import { LiveService } from "./live/live.service";
 
 async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(
@@ -33,6 +34,15 @@ async function bootstrap() {
       return reply.sendFile("index.html");
     });
   }
+
+  // Presence and live updates: a WebSocket on the same port, at /api/live. After every successful write,
+  // browsers are told which topics to refetch (no data travels on the socket).
+  const live = app.get(LiveService);
+  live.attach(app.getHttpServer());
+  app.getHttpAdapter().getInstance().addHook("onResponse", (req, reply, done) => {
+    if (reply.statusCode < 400 && req.url.startsWith("/api/")) live.changed(LiveService.topicsFor(req.method, req.url));
+    done();
+  });
 
   await app.listen(Number(process.env.PORT ?? 8080), "0.0.0.0");
 }

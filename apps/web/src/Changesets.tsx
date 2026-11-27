@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useChanged } from "./live";
 import {
   api, can, formatValue, type Changeset, type ChangesetItem, type CurrentValue,
   type Definition, type Grant, type Policy, type Site, type User,
@@ -35,6 +36,7 @@ export function ChangesetList({ navigate, me }: { navigate: (h: string) => void;
   const [q, setQ] = useState("");
   const { t, locale } = useI18n();
   useEffect(() => { api.changesets().then(setRows); }, []);
+  useChanged(["changesets"], () => { api.changesets().then(setRows).catch(() => {}); });
   const shown = (rows ?? []).filter((c) => csMatches(c, filter, me)
     && (!q.trim() || `${c.title} ${c.author ?? ""}`.toLowerCase().includes(q.trim().toLowerCase())));
   return (
@@ -91,6 +93,7 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
     setCurrent(new Map(all.map((v) => [`${v.definitionId}|${v.instanceType}|${v.locale}`, v])));
   }
   useEffect(() => { load().catch((e) => setError(e.message)); }, [id]);
+  useChanged(["changesets", "values"], () => { if (!busy) load().catch(() => {}); });
 
   async function act(fn: () => Promise<unknown>, msg: string) {
     setBusy(true); setError(null);

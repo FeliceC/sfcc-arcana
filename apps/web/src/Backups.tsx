@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useChanged } from "./live";
 import { api, type Snapshot } from "./api";
 import { useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/en";
@@ -11,6 +12,7 @@ export function Backups({ toast }: { toast: (m: string) => void }) {
   const { t, locale } = useI18n();
   const load = () => api.backups().then(setRows).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
+  useChanged(["backups"], () => { void load(); });
 
   async function now() {
     setBusy(true);

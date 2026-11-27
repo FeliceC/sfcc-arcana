@@ -20,6 +20,10 @@ services:
       # true = example sites and preferences, plus a demo reviewer account. Never in production.
       ARCANA_DEMO: ${ARCANA_DEMO:-false}
       ARCANA_BACKUP_INTERVAL_HOURS: ${ARCANA_BACKUP_INTERVAL_HOURS:-24}
+      # true when the app is served over HTTPS (behind a proxy): session cookies get the Secure flag.
+      ARCANA_SECURE_COOKIES: ${ARCANA_SECURE_COOKIES:-false}
+      # Extra origins allowed to open the live connection (only if the UI is served from another host).
+      ARCANA_ALLOWED_ORIGINS: ${ARCANA_ALLOWED_ORIGINS:-}
     volumes:
       - app-data:/data
     ports:

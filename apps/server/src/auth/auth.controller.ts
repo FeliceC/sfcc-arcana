@@ -5,6 +5,7 @@ import { z } from "zod";
 import { AuthService, type SessionUser } from "./auth.service";
 import { CurrentUser, parse, SESSION_COOKIE, SessionGuard, tokenFrom } from "../common/http";
 import { PermissionsService } from "../permissions/permissions.service";
+import { LiveService } from "../live/live.service";
 
 const Credentials = z.object({ email: z.string().email(), password: z.string().min(1) });
 const Setup = z.object({ email: z.string().email(), displayName: z.string().min(1), password: z.string().min(12) });
@@ -16,7 +17,7 @@ const cookieOpts = {
 
 @Controller("auth")
 export class AuthController {
-  constructor(private readonly auth: AuthService, private readonly perms: PermissionsService) {}
+  constructor(private readonly auth: AuthService, private readonly perms: PermissionsService, private readonly live: LiveService) {}
 
   @Get("status")
   async status() {
@@ -45,7 +46,7 @@ export class AuthController {
   @HttpCode(204)
   async logout(@Req() req: FastifyRequest, @Res({ passthrough: true }) res: FastifyReply) {
     const token = tokenFrom(req);
-    if (token) await this.auth.logout(token);
+    if (token) { await this.auth.logout(token); this.live.endSession(token); }
     res.clearCookie(SESSION_COOKIE, { path: "/" });
   }
 

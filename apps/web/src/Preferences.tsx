@@ -6,6 +6,8 @@ import {
 import { ValueEditor } from "./ValueEditor";
 import { History } from "./History";
 import { useI18n } from "./i18n";
+import { live, useChanged, usePeers, type Peer } from "./live";
+import { initials, tone } from "./ui";
 
 const keyOf = (definitionId: string, instance: string) => `${definitionId}|${instance}`;
 
@@ -23,6 +25,14 @@ export function Preferences({ site, defs, me, grants, draft, onDraftChange, navi
 
   const load = useCallback(() => api.values(site.id).then(setValues).catch((e) => setError(e.message)), [site.id]);
   useEffect(() => { setValues(null); load(); }, [load]);
+  useChanged(["values"], () => { void load(); });
+  useEffect(() => { live.set({ cell: editing, editing: editing !== null }); }, [editing]);
+  const { peers } = usePeers();
+  const peersAt = useMemo(() => {
+    const m = new Map<string, Peer[]>();
+    for (const p of peers) if (p.view === "prefs" && p.siteId === site.id && p.cell) m.set(p.cell, [...(m.get(p.cell) ?? []), p]);
+    return m;
+  }, [peers, site.id]);
 
   const current = useMemo(() => new Map((values ?? []).filter((v) => v.locale === "").map((v) => [keyOf(v.definitionId, v.instanceType), v])), [values]);
   const pending = useMemo(() => new Map((draft?.items ?? []).filter((i) => i.siteId === site.id && i.locale === "")
@@ -101,12 +111,24 @@ export function Preferences({ site, defs, me, grants, draft, onDraftChange, navi
                     const cur = current.get(k);
                     const pend = pending.get(k);
                     const editable = can(grants, "edit", { siteId: site.id, groupId: d.groupId, instanceType: i });
+                    const others = peersAt.get(k) ?? [];
+                    const marks = others.length > 0 && (
+                      <span className="cell-peers">
+                        {others.map((p) => (
+                          <span key={p.userId} className={`cell-peer${p.editing ? " editing" : ""}`} data-tone={tone(p.name)}
+                            title={t(p.editing ? "live.editingCell" : "live.viewingCell", { name: p.name })}>{initials(p.name)}</span>
+                        ))}
+                      </span>
+                    );
+                    const peerClass = others.length ? ` has-peer${others.some((p) => p.editing) ? " peer-editing" : ""}` : "";
+                    const tone0 = others[0] ? String(tone(others[0].name)) : undefined;
                     if (editing === k) {
-                      return <td key={i}><ValueEditor def={d} initial={pend ? pend.valuePlain : cur?.value} onCancel={() => setEditing(null)} onSave={(v) => save(d, i, v)} /></td>;
+                      return <td key={i} className={peerClass.trim() || undefined} data-tone={tone0}>{marks}<ValueEditor def={d} initial={pend ? pend.valuePlain : cur?.value} onCancel={() => setEditing(null)} onSave={(v) => save(d, i, v)} /></td>;
                     }
                     const shown = d.isSecret ? (cur ? "••••••••" : "") : formatValue(cur?.value);
                     return (
-                      <td key={i}>
+                      <td key={i} className={peerClass.trim() || undefined} data-tone={tone0}>
+                        {marks}
                         <button className={`cell${pend ? " pending" : ""}`} disabled={!editable} onClick={() => setEditing(k)}
                           title={editable ? t("prefs.edit") : t("prefs.cannotEdit")}>
                           {pend ? (

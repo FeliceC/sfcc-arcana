@@ -10,7 +10,7 @@ export function initials(name: string | null | undefined): string {
   return s.toUpperCase();
 }
 
-function tone(seed: string): number {
+export function tone(seed: string): number {
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
   return (h % 5) + 1;
