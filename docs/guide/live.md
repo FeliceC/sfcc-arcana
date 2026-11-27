@@ -9,6 +9,9 @@ Every open tab keeps one WebSocket to `/api/live` on the same port as the app.
 - **Preferences**: a cell another person has open takes their colour and initials; a pencil means they are editing it.
 - **Live updates**: changesets, the "to review" badge, published values and backups refresh by themselves when someone else
   changes them, or when a scheduled publication runs.
+- **Imports**: while an import runs, a bar at the top of every page says who is importing; it turns into "Import
+  finished" (or "did not finish") for a few seconds, and the pages refresh. Only one import runs at a time: a second one
+  is refused until the first ends.
 
 ## How it works
 
@@ -38,5 +41,6 @@ sequenceDiagram
 
 - Presence lives in the memory of the app process: run **one** app container. With several replicas people on different
   replicas would not see each other (a shared bus such as Postgres `LISTEN/NOTIFY` would be needed).
-- Everyone signed in can see the names of who is online.
+- Everyone signed in can see the names of who is online, and who is importing (never which file or sites).
+- The one-import-at-a-time lock is in the same process memory, so it holds with one app container only.
 - Behind a proxy, WebSocket upgrades must be passed through: see [Install](install.md#behind-a-reverse-proxy).
