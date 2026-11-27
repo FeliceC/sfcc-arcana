@@ -57,7 +57,7 @@ export const en = {
   "editor.number": "Number expected",
   "editor.secretRequired": "Enter the new secret value",
   "editor.jsonFormat": "Format",
-  "editor.jsonHint": "JSON. It is saved as it was written: only what you change changes.",
+  "editor.jsonHint": "JSON: saved as written, only your changes change.",
   "editor.jsonProblem": "Line {line}, column {column}: {reason}",
   "json.err.InvalidSymbol": "unexpected character",
   "json.err.InvalidNumberFormat": "the number is not valid",

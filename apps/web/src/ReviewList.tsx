@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { DiffValue } from "./DiffValue";
 import { formatValue, INSTANCES, type ChangesetItem, type CurrentValue, type Definition, type InstanceType, type Site } from "./api";
 import { useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/en";
@@ -149,8 +150,8 @@ export function ReviewList({ csId, contentHash, items, current, defs, sites, can
                         {r.kind === "new" && <em className="rl-tag new">{t("rl.tagNew")}</em>}
                       </span>
                       <span role="cell"><span className="inst" data-inst={r.item.instanceType}>{t(`inst.${r.item.instanceType}` as MessageKey)}</span></span>
-                      <span role="cell" className="rl-val before">{r.before || <i className="muted">{t("common.notSet")}</i>}</span>
-                      <span role="cell" className="rl-val after">{r.after || <i className="muted">{t("common.empty")}</i>}</span>
+                      <span role="cell" className="rl-val before">{r.before ? <DiffValue value={r.before} other={r.after} side="before" /> : <i className="muted">{t("common.notSet")}</i>}</span>
+                      <span role="cell" className="rl-val after">{r.after ? <DiffValue value={r.after} other={r.before} side="after" /> : <i className="muted">{t("common.empty")}</i>}</span>
                     </div>
                   );
                 })}

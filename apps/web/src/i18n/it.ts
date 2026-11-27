@@ -59,7 +59,7 @@ export const it: Messages = {
   "editor.number": "Serve un numero",
   "editor.secretRequired": "Inserisci il nuovo valore segreto",
   "editor.jsonFormat": "Formatta",
-  "editor.jsonHint": "JSON. Si salva com'era scritto: cambia solo quello che modifichi.",
+  "editor.jsonHint": "JSON: si salva com'era, cambia solo ciò che modifichi.",
   "editor.jsonProblem": "Riga {line}, colonna {column}: {reason}",
   "json.err.InvalidSymbol": "carattere inatteso",
   "json.err.InvalidNumberFormat": "numero non valido",

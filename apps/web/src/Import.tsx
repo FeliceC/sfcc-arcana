@@ -3,6 +3,7 @@ import { api, formatValue, type Definition, type ImportReport, type ImportSiteSu
 import { useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/en";
 import { Chip } from "./ui";
+import { DiffValue } from "./DiffValue";
 
 const PAGE = 50;
 const INSTANCES = ["development", "staging", "production"] as const;
@@ -237,10 +238,10 @@ function SiteTable({ report }: { report: ImportReport }) {
                         <span className="inst" data-inst={c.instanceType}>{t(`inst.${c.instanceType}` as MessageKey)}</span>
                       </span>
                     </div>
-                    {c.baseline ? <div className="rev-ln ctx"><i /><span>{formatValue(c.to) || t("common.empty")}</span></div> : <>
-                      {c.from !== null ? <div className="rev-ln del"><i>&minus;</i><span>{formatValue(c.from)}</span></div>
+                    {c.baseline ? <div className="rev-ln ctx"><i /><span>{formatValue(c.to) ? <DiffValue value={formatValue(c.to)} other="" side="after" /> : t("common.empty")}</span></div> : <>
+                      {c.from !== null ? <div className="rev-ln del"><i>&minus;</i><span><DiffValue value={formatValue(c.from)} other={formatValue(c.to)} side="before" /></span></div>
                         : <div className="rev-ln ctx"><i /><span className="muted">{t("common.notSet")}</span></div>}
-                      <div className="rev-ln add"><i>+</i><span>{formatValue(c.to) || t("common.empty")}</span></div>
+                      <div className="rev-ln add"><i>+</i><span>{formatValue(c.to) ? <DiffValue value={formatValue(c.to)} other={formatValue(c.from)} side="after" /> : t("common.empty")}</span></div>
                     </>}
                   </div>
                 ))}
