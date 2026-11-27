@@ -88,6 +88,8 @@ function Shell() {
   }, [refreshChangesets]);
 
   useEffect(() => {
+    // A leftover sign-in error in the address bar means nothing once signed in.
+    if (phase === "ready" && location.search.includes("oidc_error")) history.replaceState(null, "", location.pathname + location.hash);
     if (phase === "ready" && me) live.start(me.id);
     else live.stop();
   }, [phase, me]);
@@ -131,6 +133,8 @@ function Shell() {
     view = <Connections toast={toast} />;
   } else if (section === "audit" && isAdmin) {
     view = <Audit sites={sites} defs={defs} />;
+  } else if (grants.length === 0) {
+    view = <div className="page"><div className="page-head"><div><h1>{t("auth.noRoleTitle")}</h1><p style={{ maxWidth: "60ch" }}>{t("auth.noRoleText")}</p></div></div></div>;
   } else {
     view = <div className="page"><p className="note">{t("nav.noSites")}</p></div>;
   }

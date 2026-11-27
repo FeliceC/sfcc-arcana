@@ -14,6 +14,12 @@ export function SitesAdmin({ sites, onChanged, toast, navigate }: {
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Site | null>(null);
   const [typed, setTyped] = useState("");
+  const [phrase, setPhrase] = useState("");
+  const [copied, setCopied] = useState(false);
+  const close = () => { setDeleting(null); setTyped(""); setPhrase(""); setCopied(false); setError(null); };
+  async function copyId(id: string) {
+    try { await navigator.clipboard.writeText(id); setCopied(true); setTimeout(() => setCopied(false), 1600); } catch { /* clipboard blocked: the id is still selectable */ }
+  }
 
   async function add() {
     setBusy(true); setError(null);
@@ -29,7 +35,7 @@ export function SitesAdmin({ sites, onChanged, toast, navigate }: {
       const r = await api.deleteSite(deleting.id, typed);
       await onChanged();
       toast(t("sites.deleted", { n: r.values }));
-      setDeleting(null); setTyped("");
+      close();
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -77,7 +83,7 @@ export function SitesAdmin({ sites, onChanged, toast, navigate }: {
 
       {deleting && (
         <>
-          <div className="scrim" onClick={() => !busy && setDeleting(null)} />
+          <div className="scrim" onClick={() => !busy && close()} />
           <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="del-h">
             <h2 id="del-h">{t("sites.delTitle", { name: deleting.name })}</h2>
             <p>{t("sites.delBody")}</p>
@@ -87,13 +93,23 @@ export function SitesAdmin({ sites, onChanged, toast, navigate }: {
               <li>{t("sites.delGrants")}</li>
             </ul>
             <p className="hint">{t("sites.delKeep")}</p>
-            <label className="label">{t("sites.delType", { id: deleting.sfccSiteId })}
-              <input className="input mono" autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={deleting.sfccSiteId} />
+            <div className="del-id">
+              <span className="muted">{t("sites.delIdLabel")}</span>
+              <code className="copy-chip">{deleting.sfccSiteId}</code>
+              <button type="button" className="btn ghost small" onClick={() => copyId(deleting.sfccSiteId)}>{copied ? t("sites.copied") : t("sites.copy")}</button>
+            </div>
+            <label className="label"><span>{t("sites.delType1")}</span>
+              <input className="input mono" autoFocus autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)}
+                aria-invalid={typed !== "" && typed !== deleting.sfccSiteId} />
+            </label>
+            <label className="label"><span>{t("sites.delType2")} <b className="mono">{t("sites.delPhrase", { id: deleting.sfccSiteId })}</b></span>
+              <input className="input mono" autoComplete="off" spellCheck={false} value={phrase} onChange={(e) => setPhrase(e.target.value)}
+                aria-invalid={phrase !== "" && phrase.trim() !== t("sites.delPhrase", { id: deleting.sfccSiteId })} />
             </label>
             {error && <p className="error">{error}</p>}
             <div className="row">
-              <button className="btn ghost" disabled={busy} onClick={() => setDeleting(null)}>{t("common.cancel")}</button>
-              <button className="btn danger-solid" disabled={busy || typed !== deleting.sfccSiteId} onClick={remove}>{busy ? t("sites.deleting") : t("sites.delConfirm")}</button>
+              <button className="btn ghost" disabled={busy} onClick={close}>{t("common.cancel")}</button>
+              <button className="btn danger-solid" disabled={busy || typed !== deleting.sfccSiteId || phrase.trim() !== t("sites.delPhrase", { id: deleting.sfccSiteId })} onClick={remove}>{busy ? t("sites.deleting") : t("sites.delConfirm")}</button>
             </div>
           </div>
         </>

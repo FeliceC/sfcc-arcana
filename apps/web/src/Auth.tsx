@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api, type User } from "./api";
 import { Seal } from "./Seal";
 import { useI18n } from "./i18n";
+import type { MessageKey } from "./i18n/en";
 import { LangSwitch } from "./LangSwitch";
 
 export function Auth({ needsSetup, onDone }: { needsSetup: boolean; onDone: (u: User) => void }) {
@@ -11,6 +12,16 @@ export function Auth({ needsSetup, onDone }: { needsSetup: boolean; onDone: (u: 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { t } = useI18n();
+  const [sso, setSso] = useState<string | null>(null);
+  useEffect(() => { api.status().then((s) => setSso(s.oidc?.label ?? null)).catch(() => {}); }, []);
+  // Back from the provider with an error: show it once, then clean the address bar.
+  useEffect(() => {
+    const code = new URLSearchParams(location.search).get("oidc_error");
+    if (!code) return;
+    const known = ["denied", "no_email", "email_taken", "disabled", "provider"];
+    setError(t(`auth.oidcError.${known.includes(code) ? code : "failed"}` as MessageKey));
+    history.replaceState(null, "", location.pathname + location.hash);
+  }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -41,6 +52,12 @@ export function Auth({ needsSetup, onDone }: { needsSetup: boolean; onDone: (u: 
         </label>
         {error && <p className="error">{error}</p>}
         <button className="btn primary" disabled={busy}>{needsSetup ? t("auth.createAdmin") : t("auth.signIn")}</button>
+        {sso && !needsSetup && (
+          <>
+            <div className="auth-or"><span>{t("auth.or")}</span></div>
+            <a className="btn sso" href="/api/auth/oidc/start">{t("auth.withSso", { name: sso })}</a>
+          </>
+        )}
         <LangSwitch />
       </form>
     </div>

@@ -33,7 +33,8 @@ The project is in early development. This table is the honest state of each part
 | Live presence and live updates | Works, single app container |
 | Publishing to SFCC (direct connector or CI) | **Not built yet**: "publish" makes the values current in the app |
 | Drift detection against SFCC | **Comparison logic only**: not yet run against SFCC or shown in the UI |
-| OIDC sign-in, password change | **Not built yet** |
+| Single sign-on with OpenID Connect | Works (configured with environment variables; group → role mapping not yet) |
+| Password change by the user | **Not built yet** |
 | MCP server and skills, built-in AI agent | **Planned** |
 
 Diagrams are written in [Mermaid](https://mermaid.js.org/), so GitHub renders them in place.

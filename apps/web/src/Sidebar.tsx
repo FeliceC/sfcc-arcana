@@ -79,7 +79,7 @@ export function Sidebar({ hash, navigate, me, grants, sites, currentSite, inRevi
 
       <nav className="nav-group" aria-label={t("side.work")}>
         {currentSite && item(`#/sites/${currentSite.id}`, "prefs", t("side.prefs" as MessageKey), { active: hash.startsWith("#/sites/") })}
-        {item("#/changesets", "changesets", t("nav.changesets"), {
+        {grants.length > 0 && item("#/changesets", "changesets", t("nav.changesets"), {
           active: hash.startsWith("#/changesets"),
           badge: inReview > 0 ? <em className="nav-badge" title={t("nav.toReview", { n: inReview })}>{inReview}</em> : null,
         })}

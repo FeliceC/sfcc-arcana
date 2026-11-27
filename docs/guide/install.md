@@ -61,9 +61,47 @@ Put overrides in a `.env` file next to `docker-compose.yml` (see `.env.example`)
 | `ARCANA_ALLOWED_ORIGINS` | | Extra origins allowed to open the live connection |
 | `ARCANA_DEFAULT_REQUIRED_APPROVALS` | `1` | Approvals needed when no approval rule matches |
 | `ARCANA_SCHEDULER_MS` | `30000` | How often scheduled publications are checked |
+| `ARCANA_PUBLIC_URL` | | Public address of the app, e.g. `https://arcana.example.com` (needed for single sign-on) |
+| `ARCANA_OIDC_ISSUER` | | OpenID Connect issuer URL; setting it (with the client id) turns single sign-on on |
+| `ARCANA_OIDC_CLIENT_ID` | | Client id registered at the provider |
+| `ARCANA_OIDC_CLIENT_SECRET_FILE` / `_SECRET` | | Client secret (file preferred); leave empty for a public client with PKCE only |
+| `ARCANA_OIDC_LABEL` | `SSO` | Text on the button: "Sign in with …" |
+| `ARCANA_OIDC_SCOPES` | `openid email profile` | Scopes asked for |
+| `ARCANA_OIDC_LINK_BY_EMAIL` | `true` | Link to an existing local account with the same, provider-verified email |
 
 Variables that only the image or tests use (`PORT`, `DATABASE_URL`, `ARCANA_WEB_DIR`, `ARCANA_SKIP_MIGRATIONS`, …) are set by
 `docker-compose.yml` and need no change.
+
+## Single sign-on (OpenID Connect)
+
+Optional, next to local accounts. Register sfcc-arcana at your provider (Entra ID, Okta, Google, Keycloak, Authentik…) as a
+web application with the redirect URI `<ARCANA_PUBLIC_URL>/api/auth/oidc/callback`, then set `ARCANA_PUBLIC_URL`,
+`ARCANA_OIDC_ISSUER`, `ARCANA_OIDC_CLIENT_ID` and the client secret. The sign-in page shows "Sign in with <label>".
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor P as Person
+  participant A as sfcc-arcana
+  participant I as Identity provider
+  P->>A: Sign in with SSO
+  A-->>P: redirect to the provider (state, nonce, PKCE challenge in a short-lived cookie)
+  P->>I: sign in there
+  I-->>P: redirect to /api/auth/oidc/callback?code&state
+  P->>A: callback
+  A->>I: exchange code + PKCE verifier
+  I-->>A: ID token (signature, issuer, audience, nonce checked)
+  A->>A: same subject? → that user<br/>same verified email? → link<br/>else → new user, no role
+  A-->>P: session cookie, into the app
+```
+
+- **Roles stay in sfcc-arcana.** Someone signing in for the first time gets an account with no role and sees a "waiting for a
+  role" page until an admin assigns one (Users and roles → Users shows them with "No role" and an SSO tag).
+- An existing local account is linked only if the provider says the email is **verified**; otherwise sign-in is refused with
+  an explanation, never silently merged.
+- **Keep a local admin.** Local sign-in stays available, so you can still get in if the provider is down.
+- Disabled users can't sign in either way. Signing out ends the sfcc-arcana session only, not the provider's.
+- Not yet: mapping provider groups to roles, configuring the provider from the UI.
 
 ## Behind a reverse proxy
 

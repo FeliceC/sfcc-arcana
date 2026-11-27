@@ -28,7 +28,7 @@ export interface HistoryEntry {
 }
 export const ACTIONS = ["read", "edit", "approve", "publish", "reveal_secret", "backup", "restore", "manage_sites", "admin"] as const;
 export type Action = (typeof ACTIONS)[number];
-export interface AdminUser { id: string; email: string; displayName: string; disabled: boolean; createdAt: string; roleIds: string[] }
+export interface AdminUser { id: string; email: string; displayName: string; disabled: boolean; createdAt: string; roleIds: string[]; sso: boolean; hasPassword: boolean }
 export interface RoleGrant { action: Action; siteId: string | null; groupId: string | null; instanceType: InstanceType | null }
 export interface Role { id: string; name: string; description: string | null; grants: RoleGrant[]; memberCount: number }
 export interface AuditEntry { id: string; action: string; target: string | null; targetLabel?: string | null; actor: string | null; ip: string | null; details: unknown; createdAt: string }
@@ -66,7 +66,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export const api = {
-  status: () => call<{ needsSetup: boolean; demo: boolean }>("GET", "/auth/status"),
+  status: () => call<{ needsSetup: boolean; demo: boolean; oidc: { label: string } | null }>("GET", "/auth/status"),
   setup: (b: { email: string; displayName: string; password: string }) => call<{ user: User }>("POST", "/auth/setup", b),
   login: (email: string, password: string) => call<{ user: User }>("POST", "/auth/login", { email, password }),
   logout: () => call<void>("POST", "/auth/logout"),

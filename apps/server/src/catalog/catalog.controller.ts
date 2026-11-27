@@ -21,9 +21,14 @@ export class CatalogController {
     private readonly perms: PermissionsService,
   ) {}
 
+  /** Only the sites the person may see: a grant on the site, or a grant without a site (that covers all of them). */
   @Get("sites")
-  sites() {
-    return this.db.select().from(sites).orderBy(asc(sites.name));
+  async sites(@CurrentUser() u: SessionUser) {
+    const all = await this.db.select().from(sites).orderBy(asc(sites.name));
+    const gs = await this.perms.grantsFor(u.id);
+    if (gs.some((g) => g.action === "admin" || !g.siteId)) return all;
+    const ids = new Set(gs.map((g) => g.siteId));
+    return all.filter((s) => ids.has(s.id));
   }
 
   @Get("definitions")

@@ -591,3 +591,19 @@ button.tree-node.env:not(.on):hover { border-color: color-mix(in oklab, var(--ac
 .cell-peer { --h: 60; height: 18px; padding: 0 6px; border-radius: 6px; font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; color: #fff; background: oklch(0.58 0.11 var(--h)); }
 .cell-peer[data-tone="1"] { --h: 40; } .cell-peer[data-tone="2"] { --h: 85; } .cell-peer[data-tone="3"] { --h: 150; } .cell-peer[data-tone="4"] { --h: 220; } .cell-peer[data-tone="5"] { --h: 20; }
 .cell-peer.editing::after { content: "✎"; margin-left: 4px; }
+
+/* single sign-on */
+.auth-or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
+.auth-or::before, .auth-or::after { content: ""; flex: 1; border-top: 1px solid var(--w-line); }
+.btn.sso { display: flex; align-items: center; justify-content: center; text-decoration: none; color: var(--ink); font-weight: 500; }
+.chip.sso-chip { margin-left: 8px; font-size: 10px; letter-spacing: .04em; vertical-align: 2px; }
+.chip.warn-chip { background: #f3e6c8; color: #6b4a12; }
+
+/* delete-site dialog: the id to copy stands out, two typed confirmations */
+.del-id { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 6px 0 14px; border-radius: 10px; background: color-mix(in oklab, var(--danger) 7%, var(--w-bg)); border: 1px solid color-mix(in oklab, var(--danger) 25%, transparent); }
+.copy-chip { font: 600 16px/1.2 var(--mono); padding: 4px 10px; border-radius: 6px; background: var(--w-bg); color: var(--ink); border: 1px solid var(--w-line-2); user-select: all; }
+.del-id .btn { margin-left: auto; }
+.btn.small { height: 28px; padding: 0 10px; font-size: 13px; }
+.dialog .label b.mono { font-weight: 600; color: var(--ink); background: var(--w-fill); padding: 1px 6px; border-radius: 4px; }
+.dialog .label + .label { margin-top: 10px; }
+.input[aria-invalid="true"] { border-color: color-mix(in oklab, var(--danger) 55%, transparent); }

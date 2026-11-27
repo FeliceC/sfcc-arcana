@@ -59,13 +59,20 @@ export class AuthService {
       await this.audit.record({ action: "auth.login_failed", ip, details: { email: email.toLowerCase() } });
       throw new UnauthorizedException("Invalid credentials");
     }
+    return this.startSession(user.id, ip, "password");
+  }
+
+  /** Opens a session for a user already authenticated (password or OIDC). */
+  async startSession(userId: string, ip: string | undefined, method: "password" | "oidc"): Promise<{ token: string; user: SessionUser }> {
+    const [user] = await this.db.select().from(users).where(eq(users.id, userId));
+    if (!user || user.disabled) throw new UnauthorizedException("Invalid credentials");
     const token = randomBytes(32).toString("base64url");
     await this.db.insert(sessions).values({
       tokenHash: sha256(token),
       userId: user.id,
       expiresAt: new Date(Date.now() + SESSION_TTL_MS),
     });
-    await this.audit.record({ actorId: user.id, action: "auth.login", ip });
+    await this.audit.record({ actorId: user.id, action: "auth.login", ip, details: method === "password" ? undefined : { method } });
     return { token, user: { id: user.id, email: user.email, displayName: user.displayName } };
   }
 

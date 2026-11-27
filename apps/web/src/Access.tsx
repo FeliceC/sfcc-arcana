@@ -93,9 +93,9 @@ function Users({ me, users, roles, run }: { me: User; users: AdminUser[]; roles:
           </div>
         ) : (
           <div key={u.id}>
-            <span style={{ fontWeight: 600 }}>{u.displayName}{u.id === me.id && <span className="muted"> · {t("access.you")}</span>}</span>
+            <span style={{ fontWeight: 600 }}>{u.displayName}{u.id === me.id && <span className="muted"> · {t("access.you")}</span>}{u.sso && <span className="chip sso-chip" title={t("access.ssoHint")}>SSO</span>}</span>
             <span className="mono muted">{u.email}</span>
-            <span className="chips">{u.roleIds.length ? u.roleIds.map((r) => <span key={r} className="chip">{roleName.get(r)}</span>) : <span className="muted">—</span>}</span>
+            <span className="chips">{u.roleIds.length ? u.roleIds.map((r) => <span key={r} className="chip">{roleName.get(r)}</span>) : <span className="chip warn-chip">{t("access.noRole")}</span>}</span>
             <span className={`pill ${u.disabled ? "rejected" : "published"}`}>{u.disabled ? t("access.disabled") : t("access.active")}</span>
             <span style={{ justifySelf: "end" }}><button className="btn ghost" onClick={() => setEditing(u.id)}>{t("common.edit")}</button></span>
           </div>

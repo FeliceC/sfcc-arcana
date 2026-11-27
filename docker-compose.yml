@@ -28,6 +28,15 @@ services:
       ARCANA_SCHEDULER_MS: ${ARCANA_SCHEDULER_MS:-30000}
       # true when the app is served over HTTPS (behind a proxy): session cookies get the Secure flag.
       ARCANA_SECURE_COOKIES: ${ARCANA_SECURE_COOKIES:-false}
+      # Optional single sign-on with an OpenID Connect provider (see docs/guide/security.md).
+      ARCANA_PUBLIC_URL: ${ARCANA_PUBLIC_URL:-}
+      ARCANA_OIDC_ISSUER: ${ARCANA_OIDC_ISSUER:-}
+      ARCANA_OIDC_CLIENT_ID: ${ARCANA_OIDC_CLIENT_ID:-}
+      ARCANA_OIDC_CLIENT_SECRET: ${ARCANA_OIDC_CLIENT_SECRET:-}
+      ARCANA_OIDC_CLIENT_SECRET_FILE: ${ARCANA_OIDC_CLIENT_SECRET_FILE:-}
+      ARCANA_OIDC_SCOPES: ${ARCANA_OIDC_SCOPES:-openid email profile}
+      ARCANA_OIDC_LABEL: ${ARCANA_OIDC_LABEL:-SSO}
+      ARCANA_OIDC_LINK_BY_EMAIL: ${ARCANA_OIDC_LINK_BY_EMAIL:-true}
       # Extra origins allowed to open the live connection (only if the UI is served from another host).
       ARCANA_ALLOWED_ORIGINS: ${ARCANA_ALLOWED_ORIGINS:-}
     volumes:

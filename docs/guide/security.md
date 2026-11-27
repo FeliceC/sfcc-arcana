@@ -40,6 +40,9 @@ which must hold the key to use the secrets.
 ## Sign-in and sessions
 
 - Passwords are hashed (scrypt) and at least 12 characters.
+- Optional single sign-on with OpenID Connect: authorization code flow with PKCE, state and nonce; the ID token's signature,
+  issuer, audience and nonce are checked. New people get no role; a local account is linked only to a provider-verified
+  email. See [Install → Single sign-on](install.md#single-sign-on-openid-connect).
 - A session is a random token in an `HttpOnly`, `SameSite=Strict` cookie; only its SHA-256 is stored. Sessions last
   `ARCANA_SESSION_HOURS` (12). Set `ARCANA_SECURE_COOKIES=true` behind HTTPS.
 - Disabling a user ends their sessions at the next request, and closes their live connections within a heartbeat.

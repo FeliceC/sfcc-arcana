@@ -33,9 +33,13 @@ export class AdminService {
   async listUsers() {
     const us = await this.db.select({
       id: users.id, email: users.email, displayName: users.displayName, disabled: users.disabled, createdAt: users.createdAt,
+      oidcSubject: users.oidcSubject, passwordHash: users.passwordHash,
     }).from(users).orderBy(users.displayName);
     const links = await this.db.select().from(userRoles);
-    return us.map((u) => ({ ...u, roleIds: links.filter((l) => l.userId === u.id).map((l) => l.roleId) }));
+    return us.map(({ oidcSubject, passwordHash, ...u }) => ({
+      ...u, sso: oidcSubject !== null, hasPassword: passwordHash !== null,
+      roleIds: links.filter((l) => l.userId === u.id).map((l) => l.roleId),
+    }));
   }
 
   async createUser(actorId: string, email: string, displayName: string, password: string, roleIds: string[]) {
