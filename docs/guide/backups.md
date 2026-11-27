@@ -74,6 +74,15 @@ first, and keeps the list of backup files as it is, so the restore can itself be
 > Clearing a value publishes an empty `<preference>` element in the XML export. That SFCC treats it as "remove the value"
 > is **not yet verified** on a real instance.
 
+## Emptying everything
+
+**Administration → Sites → Empty everything** (admins only) removes every site, preference definition, value with its
+history, changeset, approval and publication record from sfcc-arcana, with the secrets they hold and the permissions and
+approval rules limited to a site. SFCC is never touched. People, roles, global permissions and rules, SFCC connections,
+backups and the audit log stay. You confirm by typing a phrase; a `pre_delete` backup is taken first, so a full restore
+brings everything back, and the audit log records who did it and how much was removed. It is refused while an import is
+running, and everyone connected sees a bar while it runs.
+
 ## Deleting a site
 
 Deleting a site removes its values and their history, its changeset items and encrypted blobs, and the grants and
