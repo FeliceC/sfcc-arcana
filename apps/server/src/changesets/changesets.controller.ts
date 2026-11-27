@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ChangesetsService } from "./changesets.service";
 import { CurrentUser, parse, SessionGuard } from "../common/http";
 import type { SessionUser } from "../auth/auth.service";
+import { BackupService } from "../backup/backup.service";
 
 const Item = z.object({
   siteId: z.string().uuid(),
@@ -15,7 +16,7 @@ const Item = z.object({
 @Controller("changesets")
 @UseGuards(SessionGuard)
 export class ChangesetsController {
-  constructor(private readonly svc: ChangesetsService) {}
+  constructor(private readonly svc: ChangesetsService, private readonly backups: BackupService) {}
 
   @Get()
   list() {
@@ -66,7 +67,10 @@ export class ChangesetsController {
   }
 
   @Post(":id/publish")
-  publish(@CurrentUser() u: SessionUser, @Param("id") id: string) {
+  async publish(@CurrentUser() u: SessionUser, @Param("id") id: string) {
+    // Same as a scheduled publication: a backup first, so the values before it can always be recovered.
+    const cs = await this.svc.get(id);
+    if (cs.status === "approved") await this.backups.create("pre_publish", u.id);
     return this.svc.publish(u.id, id);
   }
 }

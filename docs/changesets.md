@@ -1,0 +1,96 @@
+# Changesets and approvals
+
+Nobody changes a value directly. Edits go into a **changeset**, the changeset is reviewed, and only an approved changeset
+can be published.
+
+## Life of a changeset
+
+```mermaid
+stateDiagram-v2
+  [*] --> draft: first edit
+  draft --> draft: more edits
+  draft --> in_review: submit (rules ask for ≥ 1 approval)
+  draft --> approved: submit (rules ask for 0)
+  in_review --> approved: enough approvals on the same contents
+  in_review --> rejected: a reviewer rejects
+  rejected --> in_review: author fixes and resubmits
+  in_review --> draft: author edits again
+  approved --> draft: author edits again (approvals lapse)
+  approved --> published: publish now
+  approved --> published: scheduled time reached
+  published --> [*]
+```
+
+- Only the **author** edits and submits their changeset.
+- Any edit sends it back to **draft** and clears a schedule. Approvals are bound to a hash of the contents, so the old ones
+  stop counting.
+- Reviewing needs the `approve` permission on **every** item. Publishing needs `publish` on every item.
+
+## From an edit to a published value
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor E as Editor
+  actor R as Reviewer
+  participant App as sfcc-arcana
+  participant DB as Postgres
+  E->>App: edit a cell (Preferences)
+  App->>DB: draft changeset item (secret → encrypted blob)
+  E->>App: submit
+  App->>App: match approval rules → required approvals, author allowed?
+  App->>DB: status in_review, content hash
+  App-->>R: live notice, "to review" badge
+  R->>App: approve
+  App->>DB: approval bound to the content hash
+  App->>App: enough distinct approvers on this hash?
+  App->>DB: status approved
+  E->>App: publish (or schedule)
+  App->>DB: backup (pre_publish)
+  App->>DB: one new version per item, status published
+```
+
+Today **publish makes the values current inside sfcc-arcana** (history, export, matrix). Sending them to SFCC, through the
+direct connector or the CI export, is the next step: see [Environments](environments.md).
+
+## Approval rules
+
+A rule says: *a changeset touching **this site**, **this preference group**, **this instance type** needs **N approvals**,
+and the author may (or may not) be one of them.* An empty field means "any".
+
+```mermaid
+flowchart TD
+  A[Changeset items] --> B[For each item: site × group × instance]
+  B --> C{Rules that match<br/>any item}
+  C -- none --> D[Default:<br/>ARCANA_DEFAULT_REQUIRED_APPROVALS, author excluded]
+  C -- one or more --> E[Strictest wins:<br/>highest N,<br/>author allowed only if every matching rule allows it]
+  E --> F{N = 0?}
+  F -- yes --> G[Submit goes straight to approved]
+  F -- no --> H[In review until N distinct approvers]
+```
+
+In the UI (**Approval rules**) each rule is drawn as a tree: *a changeset on* site and group, branching into the three
+environments, with a "gate" showing how many people must approve. On the side:
+
+- **In plain words**: every rule as a sentence;
+- **What actually applies**: a site × environment grid with the effective number after overlaps;
+- **Try it**: pick a site, a group and an environment and read the answer.
+
+The grid and "Try it" look at one place at a time. A changeset that touches several places takes the strictest of all of
+them. The UI assumes a default of 1 approval when no rule matches; if you change `ARCANA_DEFAULT_REQUIRED_APPROVALS`, the
+server follows your value but the UI hint does not yet.
+
+## Scheduling
+
+An approved changeset can be scheduled for a time at least one minute ahead. Every 30 seconds the scheduler publishes what
+is due, **as the person who scheduled it**, and checks everything again first.
+
+```mermaid
+flowchart LR
+  A[approved] -->|schedule at T<br/>needs publish| B[scheduled]
+  B -->|author edits| C[draft, schedule cleared]
+  B -->|cancel: who scheduled it or an admin| A
+  B -->|T reached| D{still approved,<br/>same contents,<br/>still allowed?}
+  D -- yes --> E[backup, then published]
+  D -- no --> F[not published,<br/>reason kept on the changeset]
+```

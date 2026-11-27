@@ -8,6 +8,12 @@ approvals and backups, and publishes them to SFCC.
 
 > Status: early development. Nothing here is production-ready yet.
 
+## Documentation
+
+Guides with flow diagrams are in [docs/](docs/README.md): install and settings, architecture, changesets and approvals,
+permissions, environments and SFCC, import and export, security, backups, live presence. The docs also list what is
+built and what is not yet.
+
 ## Goals
 
 - **History**: every change is an immutable version with author and reason.
@@ -55,32 +61,7 @@ docker compose cp app:/data/keys/master.key ./master.key.backup
 
 Optional settings (port, database password, external master key, demo mode) go in a `.env` file: see `.env.example`.
 
-### Behind a reverse proxy
-
-The app serves the UI, the API and a WebSocket (`/api/live`, for presence and live updates) on one port.
-A proxy in front of it must pass WebSocket upgrades and the original host.
-
-nginx:
-
-```nginx
-location / {
-    proxy_pass http://127.0.0.1:8080;
-    proxy_http_version 1.1;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection $connection_upgrade;  # map $http_upgrade $connection_upgrade { default upgrade; '' close; }
-    proxy_read_timeout 1h;                            # keeps idle live connections open
-    client_max_body_size 50m;                         # imports (ARCANA_IMPORT_MAX_MB)
-}
-```
-
-Caddy needs nothing special: `reverse_proxy 127.0.0.1:8080`.
-
-With HTTPS in front, set `ARCANA_SECURE_COOKIES=true`. The live connection only accepts handshakes from the page's own origin
-(`Host` or `X-Forwarded-Host`); add others with `ARCANA_ALLOWED_ORIGINS`. Presence is kept in memory by the app process,
-so run one app container: with several replicas, people on different replicas would not see each other.
+Behind a reverse proxy, WebSocket upgrades must be passed through: see [docs/install.md](docs/install.md#behind-a-reverse-proxy).
 
 ### Try it without SFCC
 
