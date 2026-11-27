@@ -1,17 +1,25 @@
 import { useState } from "react";
 import type { Definition } from "./api";
 import { useI18n } from "./i18n";
+import type { MessageKey } from "./i18n/en";
+import { jsonProblem, jsonToSave, looksLikeJson, prettyJson } from "./json";
 
 /** Picks the right control for each SFCC value type. Returns the parsed value. */
 export function ValueEditor({ def, initial, onSave, onCancel }: {
   def: Definition; initial: unknown; onSave: (v: unknown) => void; onCancel: () => void;
 }) {
+  const { t: tr } = useI18n();
   const t = def.valueType;
+  const original = typeof initial === "string" ? initial : "";
+  // Only a value that is valid JSON today is edited as JSON, so a value that merely starts with "{" is never blocked.
+  const isJson = !def.isSecret && (t === "string" || t === "text" || t === "html") && looksLikeJson(original);
   const [text, setText] = useState(() =>
-    def.isSecret ? "" : Array.isArray(initial) ? initial.join("\n") : initial === null || initial === undefined ? "" : String(initial));
+    isJson ? prettyJson(original)
+      : def.isSecret ? "" : Array.isArray(initial) ? initial.join("\n") : initial === null || initial === undefined ? "" : String(initial));
+  const problem = isJson ? jsonProblem(text) : null;
+  const problemText = problem && tr("editor.jsonProblem", { line: problem.line, column: problem.column, reason: tr(`json.err.${problem.code}` as MessageKey) });
   const [bool, setBool] = useState(initial === true);
   const [error, setError] = useState<string | null>(null);
-  const { t: tr } = useI18n();
 
   function save() {
     setError(null);
@@ -30,6 +38,10 @@ export function ValueEditor({ def, initial, onSave, onCancel }: {
         const parts = text.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
         return onSave(t === "set_of_string" ? parts : parts.map(Number));
       }
+      if (isJson) {
+        if (problemText) throw new Error(problemText);
+        return onSave(jsonToSave(text, original));
+      }
       if (def.isSecret && text === "") throw new Error(tr("editor.secretRequired"));
       onSave(text);
     } catch (e) {
@@ -43,7 +55,18 @@ export function ValueEditor({ def, initial, onSave, onCancel }: {
   };
 
   let control;
-  if (t === "boolean") {
+  if (isJson) {
+    control = (
+      <>
+        <textarea className="input mono json-input" autoFocus spellCheck={false} value={text} onChange={(e) => setText(e.target.value)}
+          rows={Math.min(Math.max(text.split("\n").length, 4), 22)} aria-invalid={!!problem} />
+        <div className="json-tools">
+          <button className="btn ghost" type="button" disabled={!!problem} onClick={() => setText(prettyJson(text))}>{tr("editor.jsonFormat")}</button>
+          <span className={problem ? "error" : "hint"}>{problemText ?? tr("editor.jsonHint")}</span>
+        </div>
+      </>
+    );
+  } else if (t === "boolean") {
     control = (
       <div className="switch" role="group">
         <button type="button" aria-pressed={bool} onClick={() => setBool(true)}>true</button>
