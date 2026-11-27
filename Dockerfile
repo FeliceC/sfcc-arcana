@@ -13,8 +13,8 @@ ENV NODE_ENV=production
 COPY package.json package-lock.json ./
 COPY apps/server/package.json apps/server/
 RUN npm ci --omit=dev && npm cache clean --force
-COPY --from=build /app/apps/server/dist apps/server/dist
-COPY apps/server/drizzle apps/server/drizzle
+COPY --chown=node:node --from=build /app/apps/server/dist apps/server/dist
+COPY --chown=node:node apps/server/drizzle apps/server/drizzle
 RUN mkdir -p /data/keys && chown -R node:node /data
 USER node
 VOLUME ["/data"]
