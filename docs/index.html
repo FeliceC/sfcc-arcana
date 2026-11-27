@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="soft" data-ground="sky" data-buttons="tonal" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>sfcc-arcana: site preference manager for SFCC teams</title>
+<meta name="description" content="Open source, self-hosted tool that versions Salesforce B2C Commerce site preferences, reviews every change and checks each instance for drift.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="sfcc-arcana: site preference manager for SFCC teams">
+<meta property="og:description" content="Versioned, reviewed and drift-checked site preferences for Salesforce B2C Commerce, self-hosted.">
+<meta property="og:image" content="share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#dfdedb">
+<!-- <link rel="canonical" href="https://[the project's domain]/"> -->
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400..700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/system.css">
+<link rel="stylesheet" href="assets/ui/cards.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="assets/layout/layout.css">
+<link rel="stylesheet" href="assets/icons/icon.css">
+<style>
+:root {
+  --p-bg: #dfdedb; --p-surface: #d3d2ce; --p-ink: #26251e; --p-muted: #5a5850;
+  --p-accent: #2456d6; --p-accent-ink: #ffffff; --p-action: #2456d6; --p-action-ink: #ffffff;
+  --p-inv-bg: #26251e; --p-inv-surface: #313029; --p-inv-ink: #dfdedb; --p-inv-muted: #9e9d99;
+  --p-inv-accent: #dfdedb; --p-inv-accent-ink: #26251e; --p-inv-action: #dfdedb; --p-inv-action-ink: #26251e;
+  --font-display: "Urbanist", system-ui, sans-serif;
+  --font-text: "Urbanist", system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.03em;
+  --display-tracking-xl: -0.04em;
+}
+</style>
+<link rel="stylesheet" href="assets/ui/base.css">
+<link rel="stylesheet" href="assets/ui/window/fragment.css">
+<link rel="stylesheet" href="assets/ui/checklist/fragment.css">
+<link rel="stylesheet" href="assets/ui/diff-review/fragment.css">
+<link rel="stylesheet" href="assets/ui/notify/fragment.css">
+<link rel="stylesheet" href="assets/ui/toggles/fragment.css">
+<link rel="stylesheet" href="assets/ui/files/fragment.css">
+<link rel="stylesheet" href="assets/diagrams/diagram.css">
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="assets/moments/moments.js">
+<link rel="modulepreload" href="assets/moments/lib.js">
+<link rel="modulepreload" href="assets/moments/liquid-type/moment.js">
+<style>
+  /* the project's own mark (the logo): a seal ring, a diamond, the value at its centre */
+  .nav__logo .arc-mark { width: 24px; height: 24px; flex: none; }
+  /* hero: the window and the changeset card on the lit ground */
+  .hero__art > .ly-piece--note { left: var(--s-6); bottom: var(--s-6); width: 300px; }
+  /* app-frame (sections-library.md, the whole recipe) */
+  .app.ui { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); margin-top: var(--s-7); background: var(--u-bg); border: 1px solid var(--u-border); border-radius: var(--u-r); box-shadow: var(--u-shadow); }
+  .app > .app__pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+  .app > .app__pane + .app__pane { border-left: 1px solid var(--u-line); }
+  .app > .app__pane > .ui-panel { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+  .app > .app__pane::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, var(--u-bg)); pointer-events: none; }
+  @media (min-width: 1024px) and (max-width: 1279px) { .app.ui { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
+  @media (max-width: 1023px) {
+    .app.ui { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .app > .app__pane--list { max-height: 252px; }
+    .app > .app__pane--list::after { display: none; }
+    .app .ui-win__side { display: none; }
+    .app .ui-win__body { grid-template-columns: minmax(0, 1fr); }
+    .app > .app__pane + .app__pane { border-left: 0; border-top: 1px solid var(--u-line); }
+  }
+  @media (max-width: 639px) {
+    .app.ui { grid-template-rows: minmax(0, 1fr); }
+    .app > .app__pane--list { display: none; }
+    .app > .app__pane + .app__pane { border-top: 0; }
+  }
+  #features .panel { --p-h: 300px; }
+  @media (max-width: 639px) { #features .panel { --p-h: 176px; } }
+  @media (max-width: 359px) { .close--type .btn--xl { white-space: normal; height: auto; padding-block: var(--s-3); } }
+  @media (min-width: 640px) and (max-width: 1023px) { #statement .rows > li { padding-block: var(--s-6); } }
+  @media (min-width: 1024px) { #routing .frame--split { height: 100%; } }
+  @media (max-width: 1023px) { #routing .frame--split { height: auto; min-height: 440px; } #routing > .wrap > .grid.fill { flex: 0 0 auto; } }
+  @media (max-width: 639px) { #review { padding-bottom: var(--s-5); } }
+  #faq .ui-checks { max-width: 440px; }
+  @media (min-width: 1024px) { #faq .faq > .faq__item { padding-block: var(--s-6); } #faq .faq > .faq__item:first-child { padding-top: 0; } }
+</style>
+</head>
+<body>
+<!-- type: software (developer tool: an open source, self-hosted manager for SFCC site preferences)
+     deal: palette stone-blueprint (a drafting-table stone with one blueprint blue: the tool is a record
+     of what each instance should hold, read like a plan), type urbanist, hero collage, nav nav-centre
+     (dealt nav-cards: no photographs, dealt again per sections.md), close close-type, footer footer-dark,
+     rhythm space, buttons tonal, mark dots (replaced by the project's own mark), effect grain-gradient
+     in the hero frame, card grounds none (pick: no match), ground sky.
+     moments: liquid-type on the statement section (why: the one sentence the product is built on). -->
+
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="#top"><svg class="arc-mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 4.5 19.5 12 12 19.5 4.5 12Z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="12" r="2.4" fill="#2456d6"/></svg>sfcc-arcana</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="#review">Changesets</a></div>
+      <div class="nav__item"><a class="nav__link" href="#features">Features</a></div>
+      <div class="nav__item"><a class="nav__link" href="#routing">Publishing</a></div>
+      <div class="nav__item"><a class="nav__link" href="#faq">Questions</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="btn btn--primary" href="https://github.com/FeliceC/sfcc-arcana">Watch releases on GitHub</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero hero--collage" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text grid hero__grid">
+      <div class="hero__text span-5">
+        <h1 id="hero-h">Site preference manager for SFCC teams</h1>
+        <p class="hero__lead">sfcc-arcana keeps every site preference value per instance type, with its author and reason, reads each instance for drift and publishes only reviewed changes.</p>
+        <div class="btn-row"><a class="btn btn--primary" href="https://github.com/FeliceC/sfcc-arcana">Watch releases on GitHub</a><a class="btn btn--secondary" href="#statement">See where values go</a></div>
+        <p class="hero__proof">Open source under AGPL-3.0. In development, no release yet.</p>
+      </div>
+      <div class="hero__art span-6 start-7" data-fx="grain-gradient" data-fx-seed="14" role="img" aria-label="The checkout preferences of a site, one of them flagged for drift on staging, and a changeset that was approved and exported to staging">
+        <div class="ly-piece ly-piece--main" aria-hidden="true">
+          <div class="ui ui-panel ui-win" data-ui="window" data-ui-still data-open="Changed" data-work="Checking" data-done="In sync">
+            <div class="ui-win__bar">
+              <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="ui-win__crumb">RefArch <i>/</i> <b>Checkout</b></span>
+              <span class="ui-spacer"></span>
+              <span class="ui-win__search" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="ui-win__ph">Search</span><span class="ui-kbd">/</span></span>
+            </div>
+            <div class="ui-win__body">
+              <nav class="ui-win__side" aria-hidden="true">
+                <span class="ui-win__nav is-on"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M3 4.5h10M3 8h10M3 11.5h6"/></svg>Preferences<em>38</em></span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg>Changesets<em>2</em></span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>Drift<em>1</em></span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M3 4h10v3H3zM3 9h10v3H3z"/></svg>Backups</span>
+                <span class="ui-win__label">Groups</span>
+                <span class="ui-win__nav"><span class="ui-win__hash">#</span>Checkout</span>
+                <span class="ui-win__nav"><span class="ui-win__hash">#</span>Payments</span>
+              </nav>
+              <div class="ui-win__main">
+                <div class="ui-win__cols" aria-hidden="true"><span>Preference</span><span>Value</span><span>Status</span><span class="ly-cut-hide">Type</span></div>
+                <ul class="ui-win__rows">
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">FS</span><span class="ui-win__who">freeShippingThreshold</span><span class="ui-win__sub">49.00 on staging</span><span class="ui-win__st is-done" data-st>In sync</span><span class="ui-win__age ly-cut-hide">prod</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">MB</span><span class="ui-win__who">maxBasketItems</span><span class="ui-win__sub">50, SFCC reads 60</span><span class="ui-win__st is-you" data-st>Drift</span><span class="ui-win__age ly-cut-hide">stg</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">GC</span><span class="ui-win__who">enableGuestCheckout</span><span class="ui-win__sub">true</span><span class="ui-win__st is-done" data-st>In sync</span><span class="ui-win__age ly-cut-hide">all</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">PK</span><span class="ui-win__who">paymentGatewayKey</span><span class="ui-win__sub">Secret, hidden</span><span class="ui-win__st is-done" data-st>In sync</span><span class="ui-win__age ly-cut-hide">prod</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">AV</span><span class="ui-win__who">addressVerification</span><span class="ui-win__sub">strict</span><span class="ui-win__st" data-st>Changed</span><span class="ui-win__age ly-cut-hide">dev</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">OT</span><span class="ui-win__who">orderTimeoutMinutes</span><span class="ui-win__sub">30</span><span class="ui-win__st is-done" data-st>In sync</span><span class="ui-win__age ly-cut-hide">all</span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="ly-piece ly-piece--note" aria-hidden="true">
+          <div class="ui ui-panel ui-checks" data-ui="checklist" data-ui-loop>
+            <div class="ui-checks__head"><div class="ui-title">Changeset 14 · Checkout</div><span class="ui-spacer"></span><div class="ui-meta" data-checks-count>1 of 3</div></div>
+            <div class="ui-checks__bar"><i data-checks-bar style="--k:0.33"></i></div>
+            <ul class="ui-checks__list">
+              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">2 values changed, reason given</span></li>
+              <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Approved by a release manager</span></li>
+              <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Exported to staging as XML</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="section" id="review" aria-labelledby="review-h">
+    <div class="wrap">
+      <div class="grid">
+        <h2 id="review-h" class="span-5">Every preference change, reviewed</h2>
+        <p class="span-6 start-7">Edits collect in a changeset. A reviewer reads each value as a diff against what the instance holds today, then approves it. Only approved changesets publish. <a class="link" href="#faq">Read the questions</a></p>
+      </div>
+      <div class="ui app fill" role="img" aria-label="A list of changesets beside one open changeset: the site preferences XML as a diff, with a reviewer's comment on the free shipping threshold" data-ui-pause-host>
+        <div class="app__pane app__pane--list">
+          <div class="ui ui-panel ui-win" data-ui="window" data-ui-still data-open="Open" data-work="In review" data-done="Approved">
+            <div class="ui-win__bar">
+              <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="ui-win__crumb">sfcc-arcana <i>/</i> <b>Changesets</b></span>
+              <span class="ui-spacer"></span>
+              <span class="ui-win__search" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="ui-win__ph">Search</span><span class="ui-kbd">/</span></span>
+            </div>
+            <div class="ui-win__body">
+              <nav class="ui-win__side" aria-hidden="true">
+                <span class="ui-win__nav is-on">Open<em>3</em></span>
+                <span class="ui-win__nav">Mine<em>1</em></span>
+                <span class="ui-win__nav">Approved</span>
+                <span class="ui-win__nav">Published</span>
+              </nav>
+              <div class="ui-win__main">
+                <div class="ui-win__cols" aria-hidden="true"><span>Team</span><span>Changeset</span><span>Status</span><span>Age</span></div>
+                <ul class="ui-win__rows">
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">CT</span><span class="ui-win__who">Catalog team</span><span class="ui-win__sub">14 · Checkout for Q4 · 2 values</span><span class="ui-win__st is-you" data-st>In review</span><span class="ui-win__age">2h</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">DV</span><span class="ui-win__who">Developers</span><span class="ui-win__sub">13 · New search tuning · 4 values</span><span class="ui-win__st" data-st>Open</span><span class="ui-win__age">5h</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">PM</span><span class="ui-win__who">Payments</span><span class="ui-win__sub">12 · Rotate gateway key · secret</span><span class="ui-win__st" data-st>Open</span><span class="ui-win__age">1d</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">CT</span><span class="ui-win__who">Catalog team</span><span class="ui-win__sub">11 · Basket limit to 50</span><span class="ui-win__st is-done" data-st>Approved</span><span class="ui-win__age">2d</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">DV</span><span class="ui-win__who">Developers</span><span class="ui-win__sub">10 · Align dev with staging</span><span class="ui-win__st is-done" data-st>Approved</span><span class="ui-win__age">3d</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">MK</span><span class="ui-win__who">Marketing</span><span class="ui-win__sub">9 · Newsletter opt-in text</span><span class="ui-win__st is-done" data-st>Approved</span><span class="ui-win__age">4d</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">DV</span><span class="ui-win__who">Developers</span><span class="ui-win__sub">8 · Cache TTL for PDP</span><span class="ui-win__st is-done" data-st>Approved</span><span class="ui-win__age">6d</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">PM</span><span class="ui-win__who">Payments</span><span class="ui-win__sub">7 · 3-D Secure threshold</span><span class="ui-win__st is-done" data-st>Approved</span><span class="ui-win__age">1w</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">CT</span><span class="ui-win__who">Catalog team</span><span class="ui-win__sub">6 · Initial import from staging</span><span class="ui-win__st is-done" data-st>Approved</span><span class="ui-win__age">2w</span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="app__pane app__pane--open" data-ui-loop>
+          <div class="ui ui-panel ui-diff" data-ui="diff-review">
+            <div class="ui-diff__head">
+              <svg class="ui-icon ui-diff__fold" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.25 3.5 3.5 3.5-3.5"/></svg>
+              <span class="ui-diff__repo">RefArch</span><i class="ui-diff__slash" aria-hidden="true">/</i>
+              <span class="ui-diff__path"><span class="ui-diff__dir">sites/RefArch/</span><b>preferences.xml</b></span>
+              <span class="ui-spacer"></span>
+              <span class="ui-diff__stat"><b class="is-add"><span class="ui-diff__was">+2</span><span class="ui-diff__now">+3</span></b><b class="is-del"><span class="ui-diff__was">&minus;2</span><span class="ui-diff__now">&minus;3</span></b><span class="ui-diff__bar" aria-hidden="true"><i class="is-add"></i><i class="is-add"></i><i class="is-del"></i><i class="is-del"></i></span></span>
+            </div>
+            <div class="ui-diff__hunk"><span>@@ -12,9 +12,9 @@</span> <em class="ui-diff__sig">&lt;custom-preferences&gt; production</em></div>
+            <div class="ui-diff__lines">
+              <div class="ui-diff__ln"><i>12</i><i>12</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"enableGuestCheckout"</span>&gt;true&lt;/<span class="k">preference</span>&gt;</span></div>
+              <div class="ui-diff__ln is-del"><i>13</i><i></i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"freeShippingThreshold"</span>&gt;<mark class="ui-diff__w"><span class="n">49.00</span></mark>&lt;/<span class="k">preference</span>&gt;</span></div>
+              <div class="ui-diff__ln is-target" data-diff-target><i></i><i>13</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"freeShippingThreshold"</span>&gt;<mark class="ui-diff__w"><span class="n">59.00</span></mark>&lt;/<span class="k">preference</span>&gt;</span></div>
+              <div class="ui-diff__sug" data-diff-sug><div class="ui-diff__ln is-add"><i></i><i>13</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"freeShippingThreshold"</span>&gt;<mark class="ui-diff__w"><span class="n">55.00</span></mark>&lt;/<span class="k">preference</span>&gt;</span></div></div>
+              <div class="ui-diff__thread">
+                <div class="ui-diff__by">
+                  <span class="ui-avatar" data-tone="4">RM</span>
+                  <span class="ui-diff__name">Release manager</span>
+                  <span class="ui-diff__time">2m</span>
+                  <span class="ui-spacer"></span>
+                  <span class="ui-diff__act" data-diff-act>
+                    <button class="ui-btn ui-btn--sm ui-diff__apply" type="button" tabindex="-1" data-diff-apply><span class="ui-diff__lbl">Apply suggestion</span><i class="ui-diff__spin" aria-hidden="true"></i></button>
+                    <span class="ui-chip ui-diff__done"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 8.4 2.6 2.6L12 5.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Applied</span>
+                  </span>
+                </div>
+                <div class="ui-diff__msg">The Q4 brief says <code>55.00</code>, not 59.</div>
+              </div>
+              <div class="ui-diff__ln"><i>14</i><i>14</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"orderTimeoutMinutes"</span>&gt;<span class="n">30</span>&lt;/<span class="k">preference</span>&gt;</span></div>
+              <div class="ui-diff__ln is-del"><i>15</i><i></i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"maxBasketItems"</span>&gt;<mark class="ui-diff__w"><span class="n">60</span></mark>&lt;/<span class="k">preference</span>&gt;</span></div>
+              <div class="ui-diff__ln is-add"><i></i><i>15</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"maxBasketItems"</span>&gt;<mark class="ui-diff__w"><span class="n">50</span></mark>&lt;/<span class="k">preference</span>&gt;</span></div>
+              <div class="ui-diff__ln"><i>16</i><i>16</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"addressVerification"</span>&gt;strict&lt;/<span class="k">preference</span>&gt;</span></div>
+              <div class="ui-diff__ln"><i>17</i><i>17</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"paymentGatewayKey"</span>&gt;<span class="s">********</span>&lt;/<span class="k">preference</span>&gt;</span></div>
+              <div class="ui-diff__ln"><i>18</i><i>18</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"searchSuggestionCount"</span>&gt;<span class="n">8</span>&lt;/<span class="k">preference</span>&gt;</span></div>
+              <div class="ui-diff__ln"><i>19</i><i>19</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"pdpCacheMinutes"</span>&gt;<span class="n">60</span>&lt;/<span class="k">preference</span>&gt;</span></div>
+              <div class="ui-diff__ln"><i>20</i><i>20</i><span class="ui-diff__code" data-i="0">&lt;/<span class="k">custom-preferences</span>&gt;</span></div>
+              <div class="ui-diff__ln"><i>21</i><i>21</i><span class="ui-diff__code" data-i="0">&lt;<span class="k">custom-preferences</span> <span class="f">instance-type</span>=<span class="s">"staging"</span>&gt;</span></div>
+              <div class="ui-diff__ln"><i>22</i><i>22</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"enableGuestCheckout"</span>&gt;true&lt;/<span class="k">preference</span>&gt;</span></div>
+              <div class="ui-diff__ln"><i>23</i><i>23</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"freeShippingThreshold"</span>&gt;<span class="n">49.00</span>&lt;/<span class="k">preference</span>&gt;</span></div>
+              <div class="ui-diff__ln"><i>24</i><i>24</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"orderTimeoutMinutes"</span>&gt;<span class="n">30</span>&lt;/<span class="k">preference</span>&gt;</span></div>
+              <div class="ui-diff__ln"><i>25</i><i>25</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"maxBasketItems"</span>&gt;<span class="n">50</span>&lt;/<span class="k">preference</span>&gt;</span></div>
+              <div class="ui-diff__ln"><i>26</i><i>26</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"addressVerification"</span>&gt;relaxed&lt;/<span class="k">preference</span>&gt;</span></div>
+              <div class="ui-diff__ln"><i>27</i><i>27</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"searchSuggestionCount"</span>&gt;<span class="n">8</span>&lt;/<span class="k">preference</span>&gt;</span></div>
+              <div class="ui-diff__ln"><i>28</i><i>28</i><span class="ui-diff__code" data-i="0">&lt;/<span class="k">custom-preferences</span>&gt;</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section g2" id="features" aria-labelledby="features-h">
+    <div class="wrap">
+      <div class="group">
+        <div class="section-head">
+          <h2 id="features-h">What sfcc-arcana guards. <span class="muted">Values, access, secrets and backups.</span></h2>
+        </div>
+        <div class="grid">
+          <article class="card card--row card--open span-6 m-nolift">
+            <h3>Drift checks against SFCC</h3>
+            <p>On open it reads each instance. A value changed in Business Manager is flagged for a person, never overwritten.</p>
+            <div class="panel frame--lit">
+              <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:380px;--ax:32px;--ay:calc(100% - 180px);--ay-sm:calc(100% - 180px)" data-ui-loop>
+                <div class="ui ui-notify" data-ui="notify">
+                  <ul class="ui-notify__list" data-notify-list>
+                    <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.5M8 10.8v.2"/></svg></span><span class="ui-note__text"><span class="ui-note__title">Drift on staging<time>now</time></span><span class="ui-note__body">maxBasketItems reads 60, the record says 50</span></span><span class="ui-btn ui-btn--sm ui-note__btn">Review</span></li>
+                    <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ui-note__text"><span class="ui-note__title">Development sandbox in sync<time>now</time></span><span class="ui-note__body">38 preferences read, none differ</span></span></li>
+                    <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ui-note__text"><span class="ui-note__title">Production values on staging<time>now</time></span><span class="ui-note__body">All match the approved record</span></span></li>
+                  </ul>
+                </div>
+              </div></div>
+            </div>
+          </article>
+          <article class="card card--row card--open span-6 m-nolift">
+            <h3>Permissions per site and action</h3>
+            <p>Grants per site, preference group, instance type and action. Approving your own changeset is off by default.</p>
+            <div class="panel frame--lit">
+              <div class="stage stage--fade-b"><div class="at-right to-edge" style="--ax:32px;--ay:48px">
+                <div class="ui ui-panel ui-toggles" data-ui="toggles">
+                  <div class="ui-head">
+                    <svg class="ui-icon ui-toggles__ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 13 4v3.6c0 3-2.1 5.4-5 6.6-2.9-1.2-5-3.6-5-6.6V4z"/><path d="m5.8 8 1.6 1.6 3-3.2"/></svg>
+                    <div class="ui-title">Catalog team on RefArch</div>
+                    <span class="ui-spacer"></span>
+                    <div class="ui-meta" data-tg-count>3 of 5 on</div>
+                  </div>
+                  <ul class="ui-toggles__list">
+                    <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Edit checkout values</span><span class="ui-tg__sub">Development and staging</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="Edit checkout values"><i></i></button></li>
+                    <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Approve changesets</span><span class="ui-tg__sub">Not their own</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="Approve changesets"><i></i></button></li>
+                    <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Publish to staging</span><span class="ui-tg__sub">After approval</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="Publish to staging"><i></i></button></li>
+                    <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Reveal secrets</span><span class="ui-tg__sub">Each reveal is logged</span></span><button class="ui-switch" type="button" role="switch" aria-checked="false" aria-label="Reveal secrets"><i></i></button></li>
+                    <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Restore backups</span><span class="ui-tg__sub">Admins only</span></span><button class="ui-switch" type="button" role="switch" aria-checked="false" aria-label="Restore backups"><i></i></button></li>
+                  </ul>
+                </div>
+              </div></div>
+            </div>
+          </article>
+        </div>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-6 m-nolift">
+          <h3>Encrypted secret preferences</h3>
+          <p>Password-type values are stored with AES-256-GCM. The key lives outside the database and its backups.</p>
+          <div class="panel frame--lit">
+            <div class="dg" data-diagram data-dg-still><script type="application/json">{"layout":"free","alt":"A secret value is encrypted with a key held as a Docker secret and stored in PostgreSQL; backups carry only the encrypted value, never the key.","nodes":[{"id":"val","label":"Secret value","icon":"ui:lock","at":[0.16,0.5],"atCompact":[0.5,0.14]},{"id":"enc","label":"AES-256-GCM","icon":"ui:shield","at":[0.46,0.5],"atCompact":[0.5,0.42]},{"id":"db","label":"PostgreSQL","icon":"si:postgresql","meta":"encrypted","done":true,"at":[0.8,0.29],"atCompact":[0.27,0.74]},{"id":"bak","label":"Backups","icon":"ui:archive","meta":"no key inside","at":[0.46,0.16],"atCompact":[0.27,0.95]},{"id":"key","label":"Master key","icon":"si:docker","meta":"Docker secret","at":[0.8,0.71],"atCompact":[0.73,0.74]}],"edges":[{"from":"val","to":"enc"},{"from":"enc","to":"db","curve":"elbow"},{"from":"db","to":"bak"},{"from":"key","to":"enc","curve":"elbow"}]}</script></div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-6 m-nolift">
+          <h3>Preference backups before each publish</h3>
+          <p>Backups also run on a schedule and on demand. Restoring one needs its own permission.</p>
+          <div class="panel frame--lit">
+            <div class="stage stage--fade-br"><div class="at-corner wide" style="--w:680px;--ax:32px;--ay:40px">
+              <div class="ui ui-files" data-ui="files">
+                <div class="ui-files__status"><span class="ui-dot"></span><span data-files-status>6 backups kept</span></div>
+                <ul class="ui-files__grid">
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img data-icon="si:postgresql" src="assets/icons/postgresql.svg" alt=""></span><span class="ui-file__name">Before changeset 14</span><span class="ui-file__kind">Today 16:02</span><span class="ui-file__bar"><i></i></span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img data-icon="si:postgresql" src="assets/icons/postgresql.svg" alt=""></span><span class="ui-file__name">Nightly</span><span class="ui-file__kind">Today 02:00</span><span class="ui-file__bar"><i></i></span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img data-icon="si:postgresql" src="assets/icons/postgresql.svg" alt=""></span><span class="ui-file__name">On demand</span><span class="ui-file__kind">Yesterday 11:40</span><span class="ui-file__bar"><i></i></span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img data-icon="si:postgresql" src="assets/icons/postgresql.svg" alt=""></span><span class="ui-file__name">Before changeset 13</span><span class="ui-file__kind">Yesterday 09:15</span><span class="ui-file__bar"><i></i></span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img data-icon="si:postgresql" src="assets/icons/postgresql.svg" alt=""></span><span class="ui-file__name">Nightly</span><span class="ui-file__kind">Yesterday 02:00</span><span class="ui-file__bar"><i></i></span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img data-icon="si:postgresql" src="assets/icons/postgresql.svg" alt=""></span><span class="ui-file__name">Nightly</span><span class="ui-file__kind">Monday 02:00</span><span class="ui-file__bar"><i></i></span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                </ul>
+              </div>
+            </div></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="statement" aria-labelledby="statement-h">
+    <div class="wrap">
+      <div data-moment="liquid-type" class="section-head" style="max-width:none">
+        <h2 id="statement-h" class="mo-lt__type t-h1">Production is never written directly</h2>
+        <p>Production values are published to staging. SFCC replication carries them to production, the way your team already releases.</p>
+      </div>
+      <ul class="rows">
+        <li><span class="rows__name">Development values</span><p>The development sandbox, and the development values on staging.</p><span class="rows__value">2 targets</span></li>
+        <li><span class="rows__name">Staging values</span><p>The staging instance.</p><span class="rows__value">1 target</span></li>
+        <li><span class="rows__name">Production values</span><p>The production values on staging, then SFCC replication.</p><span class="rows__value">Staging only</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="routing" aria-labelledby="routing-h">
+    <div class="wrap">
+      <div class="grid fill">
+        <div class="span-5 stack-6">
+          <h2 id="routing-h">Preferences published by XML or direct connection</h2>
+          <p class="t-lead">Approved changesets leave sfcc-arcana in one of two ways. Pick per environment, and switch later without losing history.</p>
+          <ul class="stack-3">
+            <li>Site import XML, downloaded and imported by your CI</li>
+            <li>A direct connection that writes the values through the SFCC API</li>
+            <li>Either way, a backup is taken first</li>
+          </ul>
+          <a class="link" href="#faq">Read the questions</a>
+        </div>
+        <div class="frame frame--split frame--lit span-6 start-7">
+          <div class="dg" data-diagram><script type="application/json">{"layout":"free","alt":"Development values go to the development sandbox and to staging; staging and production values go to staging; staging replicates to production; nothing is written to production directly.","nodes":[{"id":"dv","label":"Development","icon":"ui:file-text","meta":"values","at":[0.16,0.2],"atCompact":[0.27,0.08]},{"id":"sv","label":"Staging","icon":"ui:file-text","meta":"values","at":[0.16,0.5],"atCompact":[0.5,0.27]},{"id":"pv","label":"Production","icon":"ui:file-text","meta":"values","at":[0.16,0.8],"atCompact":[0.73,0.08]},{"id":"dev","label":"Dev sandbox","icon":"ui:server","at":[0.8,0.2],"atCompact":[0.27,0.56]},{"id":"stg","label":"Staging","icon":"ui:server","meta":"3 value sets","done":true,"at":[0.8,0.5],"atCompact":[0.73,0.56]},{"id":"prd","label":"Production","icon":"ui:server","meta":"by replication","at":[0.8,0.82],"atCompact":[0.73,0.88]}],"edges":[{"from":"dv","to":"dev"},{"from":"dv","to":"stg","curve":"elbow"},{"from":"sv","to":"stg"},{"from":"pv","to":"stg","curve":"elbow"},{"from":"stg","to":"prd"},{"from":"pv","to":"prd","idle":true}]}</script></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq" aria-labelledby="faq-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5 stack-4">
+          <h2 id="faq-h">Questions</h2>
+          <p class="muted">What exists today and what is planned.</p>
+          <div class="ui ui-panel ui-checks" data-ui="checklist">
+            <div class="ui-checks__head"><div class="ui-title">Roadmap</div><span class="ui-spacer"></span><div class="ui-meta">0 of 4 released</div></div>
+            <div class="ui-checks__bar"><i style="--k:0"></i></div>
+            <ul class="ui-checks__list">
+              <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Read, compare and export values</span></li>
+              <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Changesets with review and approval</span></li>
+              <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Direct connection to SFCC</span></li>
+              <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">MCP server for AI clients</span></li>
+            </ul>
+          </div>
+          <div class="ic-row" style="display:flex;gap:12px;align-items:center"><img src="assets/icons/github.svg" data-icon="si:github" alt="GitHub" width="40" height="40"><img src="assets/icons/docker.svg" data-icon="si:docker" alt="Docker" width="40" height="40"><img src="assets/icons/postgresql.svg" data-icon="si:postgresql" alt="PostgreSQL" width="40" height="40"></div>
+          <a class="link" href="https://github.com/FeliceC/sfcc-arcana/issues">Ask on GitHub</a>
+        </div>
+        <div class="faq span-6 start-7">
+          <div class="faq__item"><h3>Can I use sfcc-arcana today?</h3><p>Not yet. There is no release so far.</p></div>
+          <div class="faq__item"><h3>Does sfcc-arcana write to production?</h3><p>No. SFCC replication moves values there from staging.</p></div>
+          <div class="faq__item"><h3>Does it manage preference definitions?</h3><p>No. Attribute metadata stays in your code. sfcc-arcana manages the values.</p></div>
+          <div class="faq__item"><h3>How do people sign in to sfcc-arcana?</h3><p>Local accounts, or your OpenID Connect provider.</p></div>
+          <div class="faq__item"><h3>What licence does sfcc-arcana use?</h3><p>AGPL-3.0, so changed versions offered over a network share their source.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer closing footer--dark ground-inverse" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--type">
+      <div class="section-head">
+        <h2 id="close-h">Release notices on GitHub</h2>
+        <p>On GitHub, choose Watch, then Releases.</p>
+      </div>
+      <a class="btn btn--primary btn--xl btn--wide" href="https://github.com/FeliceC/sfcc-arcana">Watch releases on GitHub<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-6 stack-4">
+          <a class="nav__logo" href="#top"><svg class="arc-mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 4.5 19.5 12 12 19.5 4.5 12Z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="12" r="2.4" fill="#7d9cf0"/></svg>sfcc-arcana</a>
+          <p class="footer__lede">Self-hosted site preference manager for Salesforce B2C Commerce.</p>
+        </div>
+        <div class="span-3 footer__col"><h3>Product</h3><ul><li><a href="#review">Changesets</a></li><li><a href="#features">Features</a></li><li><a href="#routing">Publishing</a></li></ul></div>
+        <div class="span-3 footer__col"><h3>Project</h3><ul><li><a href="#faq">Questions</a></li><li><a href="https://github.com/FeliceC/sfcc-arcana">Source code</a></li><li><a href="https://github.com/FeliceC/sfcc-arcana/blob/main/LICENSE">Licence</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 sfcc-arcana contributors</span>
+        <span>Salesforce and Commerce Cloud are trademarks of Salesforce, Inc. This project is not affiliated with Salesforce.</span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<nav class="actionbar" aria-label="Quick actions">
+  <a class="btn btn--primary" href="https://github.com/FeliceC/sfcc-arcana">Watch releases on GitHub</a>
+</nav>
+
+<script type="module" src="assets/system.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+<script type="module" src="assets/layout/layout.js"></script>
+<script type="module" src="assets/diagrams/mount.js"></script>
+</body>
+</html>
