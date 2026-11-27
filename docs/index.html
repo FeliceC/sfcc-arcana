@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>sfcc-arcana: site preference manager for SFCC teams</title>
-<meta name="description" content="Open source, self-hosted tool that versions Salesforce B2C Commerce site preferences, reviews every change and checks each instance for drift.">
+<meta name="description" content="Open source, self-hosted tool that versions Salesforce B2C Commerce site preferences, reviews every change, with drift checks against each instance on the way.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="sfcc-arcana: site preference manager for SFCC teams">
-<meta property="og:description" content="Versioned, reviewed and drift-checked site preferences for Salesforce B2C Commerce, self-hosted.">
+<meta property="og:description" content="Versioned and reviewed site preferences for Salesforce B2C Commerce, self-hosted. Drift checks are on the way.">
 <meta property="og:image" content="share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -121,7 +121,7 @@
     <div class="wrap"><div class="hero-text grid hero__grid">
       <div class="hero__text span-5">
         <h1 id="hero-h">Site preference manager for SFCC teams</h1>
-        <p class="hero__lead">sfcc-arcana keeps every site preference value per instance type, with its author and reason, reads each instance for drift and publishes only reviewed changes.</p>
+        <p class="hero__lead">sfcc-arcana keeps every site preference value per instance type, with its author and reason, and lets only reviewed changes through. Drift checks and publishing to SFCC are on the way.</p>
         <div class="btn-row"><a class="btn btn--primary" href="https://github.com/FeliceC/sfcc-arcana">Watch releases on GitHub</a><a class="btn btn--secondary" href="#statement">See where values go</a></div>
         <p class="hero__proof">Open source under AGPL-3.0. In development, no release yet.</p>
       </div>
@@ -177,7 +177,7 @@
     <div class="wrap">
       <div class="grid">
         <h2 id="review-h" class="span-5">Every preference change, reviewed</h2>
-        <p class="span-6 start-7">Edits collect in a changeset. A reviewer reads each value as a diff against what the instance holds today, then approves it. Only approved changesets publish. <a class="link" href="#faq">Read the questions</a></p>
+        <p class="span-6 start-7">Edits collect in a changeset. A reviewer reads each value as a diff against its current value, then approves it. Only approved changesets publish. <a class="link" href="#faq">Read the questions</a></p>
       </div>
       <div class="ui app fill" role="img" aria-label="A list of changesets beside one open changeset: the site preferences XML as a diff, with a reviewer's comment on the free shipping threshold" data-ui-pause-host>
         <div class="app__pane app__pane--list">
@@ -272,7 +272,7 @@
         <div class="grid">
           <article class="card card--row card--open span-6 m-nolift">
             <h3>Drift checks against SFCC</h3>
-            <p>On open it reads each instance. A value changed in Business Manager is flagged for a person, never overwritten.</p>
+            <p>Planned. On open it will read each instance, and a value changed in Business Manager will be flagged for a person, never overwritten.</p>
             <div class="panel frame--lit">
               <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:380px;--ax:32px;--ay:calc(100% - 180px);--ay-sm:calc(100% - 180px)" data-ui-loop>
                 <div class="ui ui-notify" data-ui="notify">
@@ -302,7 +302,7 @@
                     <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Approve changesets</span><span class="ui-tg__sub">Not their own</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="Approve changesets"><i></i></button></li>
                     <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Publish to staging</span><span class="ui-tg__sub">After approval</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="Publish to staging"><i></i></button></li>
                     <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Reveal secrets</span><span class="ui-tg__sub">Each reveal is logged</span></span><button class="ui-switch" type="button" role="switch" aria-checked="false" aria-label="Reveal secrets"><i></i></button></li>
-                    <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Restore backups</span><span class="ui-tg__sub">Admins only</span></span><button class="ui-switch" type="button" role="switch" aria-checked="false" aria-label="Restore backups"><i></i></button></li>
+                    <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Restore backups</span><span class="ui-tg__sub">Planned, admins only</span></span><button class="ui-switch" type="button" role="switch" aria-checked="false" aria-label="Restore backups"><i></i></button></li>
                   </ul>
                 </div>
               </div></div>
@@ -320,7 +320,7 @@
         </article>
         <article class="card card--row card--open span-6 m-nolift">
           <h3>Preference backups before each publish</h3>
-          <p>Backups also run on a schedule and on demand. Restoring one needs its own permission.</p>
+          <p>Backups also run on a schedule and on demand. Restore is planned, behind its own permission.</p>
           <div class="panel frame--lit">
             <div class="stage stage--fade-br"><div class="at-corner wide" style="--w:680px;--ax:32px;--ay:40px">
               <div class="ui ui-files" data-ui="files">
@@ -345,7 +345,7 @@
     <div class="wrap">
       <div data-moment="liquid-type" class="section-head" style="max-width:none">
         <h2 id="statement-h" class="mo-lt__type t-h1">Production is never written directly</h2>
-        <p>Production values are published to staging. SFCC replication carries them to production, the way your team already releases.</p>
+        <p>Production values will be published to staging. SFCC replication carries them to production, the way your team already releases.</p>
       </div>
       <ul class="rows">
         <li><span class="rows__name">Development values</span><p>The development sandbox, and the development values on staging.</p><span class="rows__value">2 targets</span></li>
@@ -360,10 +360,10 @@
       <div class="grid fill">
         <div class="span-5 stack-6">
           <h2 id="routing-h">Preferences published by XML or direct connection</h2>
-          <p class="t-lead">Approved changesets leave sfcc-arcana in one of two ways. Pick per environment, and switch later without losing history.</p>
+          <p class="t-lead">Approved changesets leave sfcc-arcana as site import XML today. A direct connection is planned: you will pick per environment, and switch later without losing history.</p>
           <ul class="stack-3">
             <li>Site import XML, downloaded and imported by your CI</li>
-            <li>A direct connection that writes the values through the SFCC API</li>
+            <li>Planned: a direct connection that writes the values through the SFCC API</li>
             <li>Either way, a backup is taken first</li>
           </ul>
           <a class="link" href="#faq">Read the questions</a>
@@ -398,7 +398,7 @@
           <div class="faq__item"><h3>Can I use sfcc-arcana today?</h3><p>Not yet. There is no release so far.</p></div>
           <div class="faq__item"><h3>Does sfcc-arcana write to production?</h3><p>No. SFCC replication moves values there from staging.</p></div>
           <div class="faq__item"><h3>Does it manage preference definitions?</h3><p>No. Attribute metadata stays in your code. sfcc-arcana manages the values.</p></div>
-          <div class="faq__item"><h3>How do people sign in to sfcc-arcana?</h3><p>Local accounts, or your OpenID Connect provider.</p></div>
+          <div class="faq__item"><h3>How do people sign in to sfcc-arcana?</h3><p>Local accounts today. OpenID Connect is on the way.</p></div>
           <div class="faq__item"><h3>What licence does sfcc-arcana use?</h3><p>AGPL-3.0, so changed versions offered over a network share their source.</p></div>
         </div>
       </div>
