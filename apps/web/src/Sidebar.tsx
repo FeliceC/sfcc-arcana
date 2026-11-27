@@ -16,6 +16,7 @@ const I = {
   access: <><circle cx="6" cy="5.5" r="2.3" /><path d="M2 13c.4-2.2 2-3.5 4-3.5s3.6 1.3 4 3.5" /><path d="M10.5 3.5a2.2 2.2 0 0 1 0 4.2M12 9.8c1 .5 1.8 1.6 2 3.2" /></>,
   rules: <><path d="M8 1.8 13 4v3.6c0 3-2.1 5.4-5 6.6-2.9-1.2-5-3.6-5-6.6V4z" /><path d="m5.8 8 1.6 1.6 3-3.2" /></>,
   audit: <><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3l2 1.5" /></>,
+  sso: <><circle cx="5.5" cy="8" r="2.5" /><path d="M8 8h6M12 8v2.5M14 8v2" /></>,
   logout: <><path d="M6 13.5H3.5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1H6" /><path d="M10 11l3-3-3-3M13 8H6" /></>,
   chevron: <path d="m4.5 6.25 3.5 3.5 3.5-3.5" />,
   check: <path d="m4 8.4 2.6 2.6L12 5.4" />,
@@ -93,6 +94,7 @@ export function Sidebar({ hash, navigate, me, grants, sites, currentSite, inRevi
           {item("#/manage-sites", "sites", t("nav.manageSites"))}
           {item("#/connections", "connections", t("nav.connections"))}
           {item("#/access", "access", t("nav.access"))}
+          {item("#/sso", "sso", t("nav.sso"))}
           {item("#/rules", "rules", t("nav.rules"))}
           {item("#/audit", "audit", t("nav.audit"))}
         </nav>

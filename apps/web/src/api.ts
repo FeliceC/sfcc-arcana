@@ -63,6 +63,12 @@ export interface NotLoaded {
   count: number; items: { name: string; count: number }[];
 }
 
+export interface SsoSettingsInput {
+  enabled: boolean; issuer: string; clientId: string; clientSecret?: string; scopes: string; label: string; publicUrl: string; linkByEmail: boolean;
+}
+/** The client secret is never sent back: only whether one is stored. */
+export interface SsoSettings extends Omit<SsoSettingsInput, "clientSecret"> { managedByEnv: boolean; hasClientSecret: boolean; callbackUrl: string | null }
+
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
@@ -122,6 +128,9 @@ export const api = {
   testEnvironment: (id: string) => call<{ ok: boolean; message: string }>("POST", `/admin/environments/${id}/test`),
   audit: () => call<AuditEntry[]>("GET", "/admin/audit"),
   createSite: (b: { sfccSiteId: string; name?: string }) => call<Site>("POST", "/sites", b),
+  ssoSettings: () => call<SsoSettings>("GET", "/admin/sso"),
+  saveSsoSettings: (b: SsoSettingsInput) => call<SsoSettings>("PUT", "/admin/sso", b),
+  testSsoIssuer: (issuer: string) => call<{ ok: boolean; issuer?: string; error?: string }>("POST", "/admin/sso/test", { issuer }),
   /** Empties sfcc-arcana (admin only); the server expects this exact phrase once the person has typed it in their language. */
   resetAllData: () => call<{ ok: true; backupId: string; sites: number; definitions: number; values: number; changesets: number }>("POST", "/sites/reset", { confirm: "delete all data" }),
   deleteSite: (id: string, confirm: string) => call<{ ok: true; backupId: string; values: number; pendingItems: number }>("DELETE", `/sites/${id}`, { confirm }),

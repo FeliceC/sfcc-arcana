@@ -8,6 +8,7 @@ import { Access } from "./Access";
 import { Rules } from "./Rules";
 import { Audit } from "./Audit";
 import { Connections } from "./Connections";
+import { Sso } from "./Sso";
 import { Import } from "./Import";
 import { SitesAdmin } from "./SitesAdmin";
 import { I18nProvider, useI18n } from "./i18n";
@@ -132,6 +133,8 @@ function Shell() {
     view = <Rules sites={sites} defs={defs} toast={toast} />;
   } else if (section === "connections" && isAdmin) {
     view = <Connections toast={toast} />;
+  } else if (section === "sso" && isAdmin) {
+    view = <Sso toast={toast} />;
   } else if (section === "audit" && isAdmin) {
     view = <Audit sites={sites} defs={defs} />;
   } else if (grants.length === 0) {
