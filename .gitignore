@@ -5,3 +5,5 @@ dist/
 backups/
 secrets/
 *.tsbuildinfo
+
+.design/
