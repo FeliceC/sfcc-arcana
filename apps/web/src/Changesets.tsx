@@ -1,29 +1,28 @@
 import { useEffect, useState } from "react";
 import {
-  api, can, formatValue, instanceLabel, type Changeset, type ChangesetItem, type CurrentValue,
+  api, can, formatValue, type Changeset, type ChangesetItem, type CurrentValue,
   type Definition, type Grant, type Policy, type Site, type User,
 } from "./api";
+import { useI18n, formatDate } from "./i18n";
 
-const statusLabel: Record<string, string> = {
-  draft: "draft", in_review: "in review", approved: "approved", rejected: "rejected", published: "published", rolled_back: "rolled back",
-};
 
 export function ChangesetList({ navigate }: { navigate: (h: string) => void }) {
   const [rows, setRows] = useState<Changeset[] | null>(null);
+  const { t, locale } = useI18n();
   useEffect(() => { api.changesets().then(setRows); }, []);
   return (
     <div className="page">
-      <div className="page-head"><div><h1>Changesets</h1><p>Every change goes through here: draft, review, approval, publication.</p></div></div>
-      {rows === null ? <p className="muted">Loading…</p> : rows.length === 0 ? <p className="note">No changesets yet. Edit a value in a site to start one.</p> : (
+      <div className="page-head"><div><h1>{t("cs.title")}</h1><p>{t("cs.intro")}</p></div></div>
+      {rows === null ? <p className="muted">{t("common.loading")}</p> : rows.length === 0 ? <p className="note">{t("cs.none")}</p> : (
         <div className="list">
-          <div className="head"><span>Title</span><span>Author</span><span>Status</span><span>Changes</span><span>Created</span></div>
+          <div className="head"><span>{t("cs.colTitle")}</span><span>{t("cs.colAuthor")}</span><span>{t("cs.colStatus")}</span><span>{t("cs.colChanges")}</span><span>{t("cs.colCreated")}</span></div>
           {rows.map((c) => (
             <a key={c.id} className="rowlink" href={`#/changesets/${c.id}`} onClick={(e) => { e.preventDefault(); navigate(`#/changesets/${c.id}`); }}>
               <span style={{ fontWeight: 600 }}>{c.title}</span>
               <span className="muted">{c.author}</span>
-              <span className={`pill ${c.status}`}>{statusLabel[c.status]}</span>
+              <span className={`pill ${c.status}`}>{t(`status.${c.status}`)}</span>
               <span className="mono">{c.itemCount}</span>
-              <span className="mono muted">{new Date(c.createdAt).toLocaleString()}</span>
+              <span className="mono muted">{formatDate(c.createdAt, locale)}</span>
             </a>
           ))}
         </div>
@@ -41,6 +40,7 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [comment, setComment] = useState("");
+  const { t, locale } = useI18n();
   const [policies, setPolicies] = useState<Policy[]>([]);
   useEffect(() => { api.policies().then(setPolicies).catch(() => {}); }, []);
 
@@ -60,7 +60,7 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
     finally { setBusy(false); }
   }
 
-  if (!data) return <div className="page">{error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}</div>;
+  if (!data) return <div className="page">{error ? <p className="error">{error}</p> : <p className="muted">{t("common.loading")}</p>}</div>;
   const { changeset: cs, items } = data;
   const defById = new Map(defs.map((d) => [d.id, d]));
   const siteById = new Map(sites.map((s) => [s.id, s]));
@@ -80,54 +80,54 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
     <div className="page">
       <div className="page-head">
         <div>
-          <span className={`pill ${cs.status}`}>{statusLabel[cs.status]}</span>
+          <span className={`pill ${cs.status}`}>{t(`status.${cs.status}`)}</span>
           <h1 style={{ marginTop: 10 }}>{cs.title}</h1>
-          <p>By {cs.author ?? (mine ? me.displayName : "someone")} · {new Date(cs.createdAt).toLocaleString()}</p>
+          <p>{t("cs.by", { name: cs.author ?? me.displayName, date: formatDate(cs.createdAt, locale) })}</p>
         </div>
       </div>
 
       <div className="diff">
-        <div className="h">Preference</div><div className="h">Where</div><div className="h">Live now</div><div className="h">Proposed</div>
+        <div className="h">{t("prefs.preference")}</div><div className="h">{t("cs.colWhere")}</div><div className="h">{t("cs.colLive")}</div><div className="h">{t("cs.colProposed")}</div>
         {items.map((i) => {
           const d = defById.get(i.definitionId);
           const cur = current.get(`${i.definitionId}|${i.instanceType}|${i.locale}`);
           return [
             <div key={i.id + "a"}><strong>{d?.attributeId}</strong><div className="mono muted">{siteById.get(i.siteId)?.name} · {d?.groupId}</div></div>,
-            <div key={i.id + "b"}>{instanceLabel[i.instanceType]}</div>,
+            <div key={i.id + "b"}>{t(`inst.${i.instanceType}`)}</div>,
             (() => {
               const live = i.secret ? (cur ? "••••••••" : "") : formatValue(cur?.value);
-              return live ? <div key={i.id + "c"} className="old">{live}</div> : <div key={i.id + "c"} className="unset">not set</div>;
+              return live ? <div key={i.id + "c"} className="old">{live}</div> : <div key={i.id + "c"} className="unset">{t("common.notSet")}</div>;
             })(),
-            <div key={i.id + "d"} className="new">{i.secret ? "new secret (encrypted)" : formatValue(i.valuePlain) || "empty"}</div>,
+            <div key={i.id + "d"} className="new">{i.secret ? t("cs.newSecretEnc") : formatValue(i.valuePlain) || t("common.empty")}</div>,
           ];
         })}
       </div>
 
-      {touchesProd && <p className="note">Production values are never written to production directly. On publication they go to staging, and reach production with your next replication.</p>}
+      {touchesProd && <p className="note">{t("cs.prodNote")}</p>}
 
       {error && <p className="error" style={{ marginTop: 14 }}>{error}</p>}
       <div className="actions">
         {mine && (cs.status === "draft" || cs.status === "rejected") && (
-          <button className="btn primary" disabled={busy || items.length === 0} onClick={() => act(() => api.submit(id), "Submitted for review")}>Submit for review</button>
+          <button className="btn primary" disabled={busy || items.length === 0} onClick={() => act(() => api.submit(id), t("cs.submitted"))}>{t("cs.submit")}</button>
         )}
         {cs.status === "in_review" && mayApprove && (
           <>
-            <input className="input" style={{ maxWidth: 320 }} placeholder="Comment (optional)" value={comment} onChange={(e) => setComment(e.target.value)} />
-            <button className="btn primary" disabled={busy} onClick={() => act(() => api.review(id, "approved", comment || undefined), "Approved")}>Approve</button>
-            <button className="btn danger" disabled={busy} onClick={() => act(() => api.review(id, "rejected", comment || undefined), "Rejected")}>Reject</button>
+            <input className="input" style={{ maxWidth: 320 }} placeholder={t("cs.comment")} value={comment} onChange={(e) => setComment(e.target.value)} />
+            <button className="btn primary" disabled={busy} onClick={() => act(() => api.review(id, "approved", comment || undefined), t("cs.approved"))}>{t("cs.approve")}</button>
+            <button className="btn danger" disabled={busy} onClick={() => act(() => api.review(id, "rejected", comment || undefined), t("cs.rejected"))}>{t("cs.reject")}</button>
           </>
         )}
         {cs.status === "in_review" && blockedAsAuthor && mayApproveScope && (
-          <span className="muted">You wrote this changeset, and the rules for these environments need {required === 1 ? "another person" : `${required} other people`} to approve it.</span>
+          <span className="muted">{required === 1 ? t("cs.selfBlockedOne") : t("cs.selfBlockedMany", { n: required })}</span>
         )}
-        {cs.status === "in_review" && !mayApproveScope && <span className="muted">Waiting for someone with approve permission on every change.</span>}
+        {cs.status === "in_review" && !mayApproveScope && <span className="muted">{t("cs.waitingApprover")}</span>}
         {cs.status === "approved" && mayPublish && (
-          <button className="btn primary" disabled={busy} onClick={() => act(() => api.publish(id), "Published")}>Publish</button>
+          <button className="btn primary" disabled={busy} onClick={() => act(() => api.publish(id), t("cs.publishedToast"))}>{t("cs.publish")}</button>
         )}
-        {cs.status === "approved" && !mayPublish && <span className="muted">Approved. Waiting for someone with publish permission.</span>}
-        {cs.status === "published" && <span className="muted">Published. The values are now the current ones in sfcc-arcana. Pushing them to SFCC is the next development step.</span>}
+        {cs.status === "approved" && !mayPublish && <span className="muted">{t("cs.waitingPublisher")}</span>}
+        {cs.status === "published" && <span className="muted">{t("cs.publishedNote")}</span>}
       </div>
-      {mine && cs.status === "draft" && <p className="hint" style={{ marginTop: 10 }}>Editing a changeset after submission sends it back to draft, and earlier approvals no longer count.</p>}
+      {mine && cs.status === "draft" && <p className="hint" style={{ marginTop: 10 }}>{t("cs.editHint")}</p>}
     </div>
   );
 }

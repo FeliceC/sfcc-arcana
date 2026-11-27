@@ -25,6 +25,12 @@ export interface HistoryEntry {
   versionId: string; version: number; value: unknown; secret: boolean; author: string;
   reason: string | null; changesetId: string | null; createdAt: string;
 }
+export const ACTIONS = ["read", "edit", "approve", "publish", "reveal_secret", "backup", "restore", "admin"] as const;
+export type Action = (typeof ACTIONS)[number];
+export interface AdminUser { id: string; email: string; displayName: string; disabled: boolean; createdAt: string; roleIds: string[] }
+export interface RoleGrant { action: Action; siteId: string | null; groupId: string | null; instanceType: InstanceType | null }
+export interface Role { id: string; name: string; description: string | null; grants: RoleGrant[]; memberCount: number }
+export interface AuditEntry { id: string; action: string; target: string | null; actor: string | null; ip: string | null; details: unknown; createdAt: string }
 export interface Policy { siteId: string | null; groupId: string | null; instanceType: InstanceType | null; requiredApprovals: number; allowSelfApproval: boolean }
 export interface Snapshot { id: string; trigger: string; checksum: string; createdAt: string; storageUri: string }
 
@@ -67,6 +73,16 @@ export const api = {
     call<Changeset>("POST", `/changesets/${id}/review`, { decision, comment }),
   publish: (id: string) => call<Changeset>("POST", `/changesets/${id}/publish`),
   policies: () => call<Policy[]>("GET", "/policies"),
+  adminUsers: () => call<AdminUser[]>("GET", "/admin/users"),
+  createUser: (b: { email: string; displayName: string; password: string; roleIds: string[] }) => call<{ id: string }>("POST", "/admin/users", b),
+  updateUser: (id: string, b: Partial<{ displayName: string; disabled: boolean; roleIds: string[]; password: string }>) =>
+    call<{ ok: true }>("PATCH", `/admin/users/${id}`, b),
+  roles: () => call<Role[]>("GET", "/admin/roles"),
+  createRole: (b: { name: string; description?: string; grants: RoleGrant[] }) => call<{ id: string }>("POST", "/admin/roles", b),
+  updateRole: (id: string, b: { name?: string; description?: string; grants?: RoleGrant[] }) => call<{ ok: true }>("PUT", `/admin/roles/${id}`, b),
+  deleteRole: (id: string) => call<{ ok: true }>("DELETE", `/admin/roles/${id}`),
+  savePolicies: (policies: Omit<Policy, never>[]) => call<{ ok: true }>("PUT", "/admin/policies", { policies }),
+  audit: () => call<AuditEntry[]>("GET", "/admin/audit"),
   backups: () => call<Snapshot[]>("GET", "/backups"),
   backupNow: () => call<Snapshot>("POST", "/backups"),
 };
@@ -86,6 +102,4 @@ export function formatValue(v: unknown): string {
   return String(v);
 }
 
-export const instanceLabel: Record<InstanceType, string> = {
-  sandbox: "Sandbox", development: "Development", staging: "Staging", production: "Production",
-};
+

@@ -15,13 +15,15 @@ import { BackupService } from "./backup/backup.service";
 import { BackupController } from "./backup/backup.controller";
 import { DemoService } from "./demo/demo.service";
 import { SessionGuard } from "./common/http";
+import { AdminService } from "./admin/admin.service";
+import { AdminController } from "./admin/admin.controller";
 
 @Module({
   imports: [CryptoModule, DatabaseModule, SfccModule],
-  controllers: [HealthController, AuthController, CatalogController, ChangesetsController, BackupController],
+  controllers: [HealthController, AuthController, CatalogController, ChangesetsController, BackupController, AdminController],
   providers: [
     AuditService, AuthService, PermissionsService, ChangesetsService, ValuesService,
-    BackupService, DemoService, SessionGuard,
+    BackupService, DemoService, SessionGuard, AdminService,
   ],
 })
 export class AppModule {}

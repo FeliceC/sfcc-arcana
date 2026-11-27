@@ -5,6 +5,11 @@ import { Seal } from "./Seal";
 import { Preferences } from "./Preferences";
 import { ChangesetDetail, ChangesetList } from "./Changesets";
 import { Backups } from "./Backups";
+import { Access } from "./Access";
+import { Rules } from "./Rules";
+import { Audit } from "./Audit";
+import { I18nProvider, useI18n } from "./i18n";
+import { LangSwitch } from "./LangSwitch";
 
 function useHash() {
   const [hash, setHash] = useState(location.hash || "#/");
@@ -17,6 +22,11 @@ function useHash() {
 }
 
 export function App() {
+  return <I18nProvider><Shell /></I18nProvider>;
+}
+
+function Shell() {
+  const { t } = useI18n();
   const [phase, setPhase] = useState<"loading" | "setup" | "login" | "ready">("loading");
   const [me, setMe] = useState<User | null>(null);
   const [grants, setGrants] = useState<Grant[]>([]);
@@ -64,6 +74,7 @@ export function App() {
   const site = section === "sites" ? sites.find((s) => s.id === id) : undefined;
   if (!section && sites[0]) { navigate(`#/sites/${sites[0].id}`); return null; }
 
+  const isAdmin = can(grants, "admin");
   let view;
   if (section === "sites" && site) {
     view = <Preferences key={site.id} site={site} defs={defs} me={me} grants={grants} draft={draft}
@@ -74,8 +85,14 @@ export function App() {
     view = <ChangesetList navigate={navigate} />;
   } else if (section === "backups") {
     view = <Backups toast={toast} />;
+  } else if (section === "access" && isAdmin) {
+    view = <Access me={me} sites={sites} defs={defs} toast={toast} onChanged={() => { api.me().then((m) => setGrants(m.grants)); }} />;
+  } else if (section === "rules" && isAdmin) {
+    view = <Rules sites={sites} defs={defs} toast={toast} />;
+  } else if (section === "audit" && isAdmin) {
+    view = <Audit />;
   } else {
-    view = <div className="page"><p className="note">No sites yet. They will be imported from SFCC once a sandbox is connected.</p></div>;
+    view = <div className="page"><p className="note">{t("nav.noSites")}</p></div>;
   }
 
   const link = (h: string, label: string, extra?: React.ReactNode) => (
@@ -88,21 +105,32 @@ export function App() {
       <aside className="rail">
         <div className="brand"><Seal />sfcc-arcana</div>
         <div>
-          <h6>Sites</h6>
+          <h6>{t("nav.sites")}</h6>
           <nav>{sites.map((s) => <span key={s.id}>{link(`#/sites/${s.id}`, s.name)}</span>)}</nav>
         </div>
         <div>
-          <h6>Workflow</h6>
+          <h6>{t("nav.workflow")}</h6>
           <nav>
-            {link("#/changesets", "Changesets", inReview > 0 ? <span className="count">{inReview} to review</span> : null)}
-            {can(grants, "backup") && link("#/backups", "Backups")}
+            {link("#/changesets", t("nav.changesets"), inReview > 0 ? <span className="count">{t("nav.toReview", { n: inReview })}</span> : null)}
+            {can(grants, "backup") && link("#/backups", t("nav.backups"))}
           </nav>
         </div>
-        {demo && <div><span className="demo">Demo data, no SFCC</span></div>}
+        {isAdmin && (
+          <div>
+            <h6>{t("nav.admin")}</h6>
+            <nav>
+              {link("#/access", t("nav.access"))}
+              {link("#/rules", t("nav.rules"))}
+              {link("#/audit", t("nav.audit"))}
+            </nav>
+          </div>
+        )}
+        {demo && <div><span className="demo">{t("nav.demo")}</span></div>}
         <div className="me">
           <div style={{ fontWeight: 600 }}>{me.displayName}</div>
           <div className="mono muted" style={{ fontSize: 12 }}>{me.email}</div>
-          <button onClick={async () => { await api.logout(); setMe(null); setPhase("login"); }}>Sign out</button>
+          <button onClick={async () => { await api.logout(); setMe(null); setPhase("login"); }}>{t("auth.signOut")}</button>
+          <div style={{ marginTop: 10 }}><LangSwitch /></div>
         </div>
       </aside>
       <main className="main">{view}</main>

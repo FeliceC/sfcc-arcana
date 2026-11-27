@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { api, can, formatValue, INSTANCES, instanceLabel, type Definition, type Grant, type HistoryEntry, type InstanceType, type Site } from "./api";
+import { useI18n, formatDate } from "./i18n";
+import { api, can, formatValue, INSTANCES, type Definition, type Grant, type HistoryEntry, type InstanceType, type Site } from "./api";
 
 export function History({ site, def, grants, initial, onClose }: {
   site: Site; def: Definition; grants: Grant[]; initial: InstanceType; onClose: () => void;
@@ -8,6 +9,7 @@ export function History({ site, def, grants, initial, onClose }: {
   const [rows, setRows] = useState<HistoryEntry[] | null>(null);
   const [revealed, setRevealed] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const { t, locale } = useI18n();
   const mayReveal = can(grants, "reveal_secret", { siteId: site.id, groupId: def.groupId, instanceType: tab });
 
   useEffect(() => {
@@ -34,40 +36,40 @@ export function History({ site, def, grants, initial, onClose }: {
   return (
     <>
       <div className="scrim" onClick={onClose} />
-      <aside className="drawer" role="dialog" aria-label={`History of ${def.attributeId}`}>
+      <aside className="drawer" role="dialog" aria-label={t("history.title", { attr: def.attributeId })}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start" }}>
           <div>
             <h2>{def.attributeId}</h2>
             <span className="mono muted">{def.groupId} · {def.valueType}</span>
           </div>
-          <button className="btn ghost" onClick={onClose} aria-label="Close">Close</button>
+          <button className="btn ghost" onClick={onClose} aria-label={t("common.close")}>{t("common.close")}</button>
         </div>
         <div className="tabs" role="tablist">
           {INSTANCES.map((i) => (
-            <button key={i} role="tab" aria-selected={tab === i} onClick={() => setTab(i)}>{instanceLabel[i]}</button>
+            <button key={i} role="tab" aria-selected={tab === i} onClick={() => setTab(i)}>{t(`inst.${i}`)}</button>
           ))}
         </div>
         {error && <p className="error">{error}</p>}
-        {rows === null ? <p className="muted">Loading…</p> : rows.length === 0 ? (
-          <p className="muted">No published value yet for {instanceLabel[tab].toLowerCase()}.</p>
+        {rows === null ? <p className="muted">{t("common.loading")}</p> : rows.length === 0 ? (
+          <p className="muted">{t("history.none", { inst: t(`inst.${tab}`) })}</p>
         ) : (
           <ol className="timeline">
             {rows.map((r) => (
               <li key={r.versionId}>
-                <div className="meta">v{r.version} · {r.author} · {new Date(r.createdAt).toLocaleString()}</div>
+                <div className="meta">v{r.version} · {r.author} · {formatDate(r.createdAt, locale)}</div>
                 {r.reason && <div style={{ fontSize: 14 }}>{r.reason}</div>}
                 {r.secret ? (
                   <div className="v" style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
                     <span>{revealed[r.versionId] ?? "••••••••••••"}</span>
-                    {mayReveal && !revealed[r.versionId] && <button className="btn ghost" onClick={() => reveal(r.versionId)}>Reveal</button>}
+                    {mayReveal && !revealed[r.versionId] && <button className="btn ghost" onClick={() => reveal(r.versionId)}>{t("history.reveal")}</button>}
                   </div>
-                ) : <div className="v">{formatValue(r.value) || <span className="muted">empty</span>}</div>}
+                ) : <div className="v">{formatValue(r.value) || <span className="muted">{t("common.empty")}</span>}</div>}
               </li>
             ))}
           </ol>
         )}
-        {def.isSecret && !mayReveal && <p className="note">You can change this secret but not read it. Ask an admin for reveal permission.</p>}
-        {def.isSecret && mayReveal && <p className="note">Revealed values hide again after 30 seconds. Every reveal is written to the audit log.</p>}
+        {def.isSecret && !mayReveal && <p className="note">{t("history.cannotReveal")}</p>}
+        {def.isSecret && mayReveal && <p className="note">{t("history.revealNote")}</p>}
       </aside>
     </>
   );

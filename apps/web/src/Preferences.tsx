@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  api, can, formatValue, INSTANCES, instanceLabel, type Changeset, type ChangesetItem, type CurrentValue,
+  api, can, formatValue, INSTANCES, type Changeset, type ChangesetItem, type CurrentValue,
   type Definition, type Grant, type InstanceType, type Site, type User,
 } from "./api";
 import { ValueEditor } from "./ValueEditor";
 import { History } from "./History";
+import { useI18n } from "./i18n";
 
 const keyOf = (definitionId: string, instance: string) => `${definitionId}|${instance}`;
 
@@ -18,6 +19,7 @@ export function Preferences({ site, defs, me, grants, draft, onDraftChange, navi
   const [history, setHistory] = useState<{ def: Definition; instance: InstanceType } | null>(null);
   const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const { t, locale } = useI18n();
 
   const load = useCallback(() => api.values(site.id).then(setValues).catch((e) => setError(e.message)), [site.id]);
   useEffect(() => { setValues(null); load(); }, [load]);
@@ -39,11 +41,11 @@ export function Preferences({ site, defs, me, grants, draft, onDraftChange, navi
   async function save(def: Definition, instance: InstanceType, value: unknown) {
     try {
       let id = draft?.changeset.id;
-      if (!id) id = (await api.createChangeset(`Changes by ${me.displayName}, ${new Date().toLocaleDateString()}`)).id;
+      if (!id) id = (await api.createChangeset(t("prefs.draftTitle", { name: me.displayName, date: new Date().toLocaleDateString(locale) }))).id;
       await api.setItem(id, { siteId: site.id, definitionId: def.id, instanceType: instance, value });
       setEditing(null);
       await onDraftChange();
-      toast(`${def.attributeId} · ${instanceLabel[instance]} added to your draft`);
+      toast(t("prefs.addedToDraft", { attr: def.attributeId, inst: t(`inst.${instance}`) }));
     } catch (e) {
       setError((e as Error).message);
     }
@@ -56,20 +58,20 @@ export function Preferences({ site, defs, me, grants, draft, onDraftChange, navi
           <h1>{site.name}</h1>
           <p className="mono">{site.sfccSiteId}</p>
         </div>
-        <input className="input search" placeholder="Filter preferences" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter preferences" />
+        <input className="input search" placeholder={t("prefs.filter")} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={t("prefs.filter")} />
       </div>
       {error && <p className="error">{error}</p>}
-      {values === null ? <p className="muted">Loading…</p> : groups.map(([group, list]) => (
+      {values === null ? <p className="muted">{t("common.loading")}</p> : groups.map(([group, list]) => (
         <section className="group" key={group}>
           <header><h2>{group}</h2><span className="mono muted">{list.length}</span></header>
           <table className="matrix">
-            <thead><tr><th className="attr">Preference</th>{INSTANCES.map((i) => <th key={i}>{instanceLabel[i]}</th>)}</tr></thead>
+            <thead><tr><th className="attr">{t("prefs.preference")}</th>{INSTANCES.map((i) => <th key={i}>{t(`inst.${i}`)}</th>)}</tr></thead>
             <tbody>
               {list.map((d) => (
                 <tr key={d.id}>
                   <td className="attr-cell">
-                    <button onClick={() => setHistory({ def: d, instance: "production" })} title="Show history">{d.attributeId}</button>
-                    <span className="type">{d.valueType}{d.isSecret ? " · secret" : ""}</span>
+                    <button onClick={() => setHistory({ def: d, instance: "production" })} title={t("prefs.showHistory")}>{d.attributeId}</button>
+                    <span className="type">{d.valueType}{d.isSecret ? ` · ${t("prefs.secret")}` : ""}</span>
                   </td>
                   {INSTANCES.map((i) => {
                     const k = keyOf(d.id, i);
@@ -83,19 +85,19 @@ export function Preferences({ site, defs, me, grants, draft, onDraftChange, navi
                     return (
                       <td key={i}>
                         <button className={`cell${pend ? " pending" : ""}`} disabled={!editable} onClick={() => setEditing(k)}
-                          title={editable ? "Edit" : "You cannot edit this value"}>
+                          title={editable ? t("prefs.edit") : t("prefs.cannotEdit")}>
                           {pend ? (
                             <>
                               {shown && <div className="was">{shown}</div>}
-                              <div className="val">{d.isSecret ? "new secret" : formatValue(pend.valuePlain) || "empty"}</div>
-                              <div className="ver">in your draft</div>
+                              <div className="val">{d.isSecret ? t("prefs.newSecret") : formatValue(pend.valuePlain) || t("common.empty")}</div>
+                              <div className="ver">{t("prefs.inDraft")}</div>
                             </>
                           ) : shown ? (
                             <>
                               <div className="val">{shown}</div>
                               <div className="ver">v{cur!.version}</div>
                             </>
-                          ) : <span className="empty">not set</span>}
+                          ) : <span className="empty">{t("common.notSet")}</span>}
                         </button>
                       </td>
                     );
@@ -108,8 +110,8 @@ export function Preferences({ site, defs, me, grants, draft, onDraftChange, navi
       ))}
       {draft && draft.items.length > 0 && (
         <div className="tray" role="status">
-          <span><strong>{draft.items.length} {draft.items.length === 1 ? "change" : "changes"}</strong> in your draft, not live yet.</span>
-          <button className="btn primary" onClick={() => navigate(`#/changesets/${draft.changeset.id}`)}>Review and submit</button>
+          <span><strong>{draft.items.length === 1 ? t("prefs.trayCountOne") : t("prefs.trayCount", { n: draft.items.length })}</strong> {t("prefs.trayText")}</span>
+          <button className="btn primary" onClick={() => navigate(`#/changesets/${draft.changeset.id}`)}>{t("prefs.reviewSubmit")}</button>
         </div>
       )}
       {history && <History site={site} def={history.def} grants={grants} initial={history.instance} onClose={() => setHistory(null)} />}

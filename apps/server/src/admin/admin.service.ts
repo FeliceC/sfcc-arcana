@@ -1,0 +1,174 @@
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { and, count, desc, eq, inArray, ne } from "drizzle-orm";
+import { DB } from "../db/tokens";
+import type { Database, InstanceType, PermissionAction } from "../db/types";
+import { approvalPolicies, auditLog, grants, roles, sessions, userRoles, users } from "../db/schema";
+import { AuditService } from "../audit/audit.service";
+import { hashPassword } from "../auth/password";
+
+export interface GrantInput {
+  action: PermissionAction;
+  siteId?: string | null;
+  groupId?: string | null;
+  instanceType?: InstanceType | null;
+}
+
+export interface PolicyInput {
+  siteId?: string | null;
+  groupId?: string | null;
+  instanceType?: InstanceType | null;
+  requiredApprovals: number;
+  allowSelfApproval: boolean;
+}
+
+@Injectable()
+export class AdminService {
+  constructor(@Inject(DB) private readonly db: Database, private readonly audit: AuditService) {}
+
+  // ---------- users ----------
+
+  async listUsers() {
+    const us = await this.db.select({
+      id: users.id, email: users.email, displayName: users.displayName, disabled: users.disabled, createdAt: users.createdAt,
+    }).from(users).orderBy(users.displayName);
+    const links = await this.db.select().from(userRoles);
+    return us.map((u) => ({ ...u, roleIds: links.filter((l) => l.userId === u.id).map((l) => l.roleId) }));
+  }
+
+  async createUser(actorId: string, email: string, displayName: string, password: string, roleIds: string[]) {
+    const [exists] = await this.db.select({ id: users.id }).from(users).where(eq(users.email, email.toLowerCase()));
+    if (exists) throw new ConflictException("A user with this email already exists");
+    const passwordHash = await hashPassword(password);
+    const [u] = await this.db.insert(users).values({ email: email.toLowerCase(), displayName, passwordHash }).returning();
+    if (roleIds.length) await this.db.insert(userRoles).values(roleIds.map((roleId) => ({ userId: u!.id, roleId })));
+    await this.audit.record({ actorId, action: "user.created", target: u!.id, details: { email: u!.email, roleIds } });
+    return { id: u!.id };
+  }
+
+  async updateUser(actorId: string, id: string, patch: { displayName?: string; disabled?: boolean; roleIds?: string[]; password?: string }) {
+    const [u] = await this.db.select().from(users).where(eq(users.id, id));
+    if (!u) throw new NotFoundException("User not found");
+    if (patch.disabled && id === actorId) throw new BadRequestException("You cannot disable your own account");
+
+    await this.db.transaction(async (tx) => {
+      const t = tx as unknown as Database;
+      const set: Partial<typeof users.$inferInsert> = {};
+      if (patch.displayName !== undefined) set.displayName = patch.displayName;
+      if (patch.disabled !== undefined) set.disabled = patch.disabled;
+      if (patch.password) set.passwordHash = await hashPassword(patch.password);
+      if (Object.keys(set).length) await t.update(users).set(set).where(eq(users.id, id));
+      if (patch.disabled || patch.password) await t.delete(sessions).where(eq(sessions.userId, id));
+      if (patch.roleIds) {
+        await t.delete(userRoles).where(eq(userRoles.userId, id));
+        if (patch.roleIds.length) await t.insert(userRoles).values(patch.roleIds.map((roleId) => ({ userId: id, roleId })));
+      }
+      if (await this.adminCount(t) === 0) throw new BadRequestException("At least one active admin must remain");
+    });
+    await this.audit.record({
+      actorId, action: "user.updated", target: id,
+      details: { displayName: patch.displayName, disabled: patch.disabled, roleIds: patch.roleIds, passwordReset: !!patch.password },
+    });
+  }
+
+  private async adminCount(db: Database): Promise<number> {
+    const [r] = await db.select({ n: count() }).from(userRoles)
+      .innerJoin(grants, eq(grants.roleId, userRoles.roleId))
+      .innerJoin(users, eq(users.id, userRoles.userId))
+      .where(and(eq(grants.action, "admin"), eq(users.disabled, false)));
+    return r?.n ?? 0;
+  }
+
+  // ---------- roles & grants ----------
+
+  async listRoles() {
+    const rs = await this.db.select().from(roles).orderBy(roles.name);
+    const gs = await this.db.select().from(grants);
+    const members = await this.db.select().from(userRoles);
+    return rs.map((r) => ({
+      ...r,
+      grants: gs.filter((g) => g.roleId === r.id).map(({ id, action, siteId, groupId, instanceType }) => ({ id, action, siteId, groupId, instanceType })),
+      memberCount: members.filter((m) => m.roleId === r.id).length,
+    }));
+  }
+
+  async createRole(actorId: string, name: string, description: string | undefined, gs: GrantInput[]) {
+    const [dup] = await this.db.select({ id: roles.id }).from(roles).where(eq(roles.name, name));
+    if (dup) throw new ConflictException("A role with this name already exists");
+    const [r] = await this.db.insert(roles).values({ name, description }).returning();
+    if (gs.length) await this.db.insert(grants).values(gs.map((g) => ({ ...norm(g), roleId: r!.id })));
+    await this.audit.record({ actorId, action: "role.created", target: r!.id, details: { name, grants: gs } });
+    return { id: r!.id };
+  }
+
+  async updateRole(actorId: string, id: string, patch: { name?: string; description?: string; grants?: GrantInput[] }) {
+    const [r] = await this.db.select().from(roles).where(eq(roles.id, id));
+    if (!r) throw new NotFoundException("Role not found");
+    if (patch.name && patch.name !== r.name) {
+      const [dup] = await this.db.select({ id: roles.id }).from(roles).where(and(eq(roles.name, patch.name), ne(roles.id, id)));
+      if (dup) throw new ConflictException("A role with this name already exists");
+    }
+    await this.db.transaction(async (tx) => {
+      const t = tx as unknown as Database;
+      if (patch.name !== undefined || patch.description !== undefined) {
+        await t.update(roles).set({ name: patch.name ?? r.name, description: patch.description ?? r.description }).where(eq(roles.id, id));
+      }
+      if (patch.grants) {
+        await t.delete(grants).where(eq(grants.roleId, id));
+        if (patch.grants.length) await t.insert(grants).values(patch.grants.map((g) => ({ ...norm(g), roleId: id })));
+      }
+      if (await this.adminCount(t) === 0) throw new BadRequestException("At least one active admin must remain");
+    });
+    await this.audit.record({ actorId, action: "role.updated", target: id, details: patch as Record<string, unknown> });
+  }
+
+  async deleteRole(actorId: string, id: string) {
+    await this.db.transaction(async (tx) => {
+      const t = tx as unknown as Database;
+      await t.delete(userRoles).where(eq(userRoles.roleId, id));
+      await t.delete(grants).where(eq(grants.roleId, id));
+      await t.delete(roles).where(eq(roles.id, id));
+      if (await this.adminCount(t) === 0) throw new BadRequestException("At least one active admin must remain");
+    });
+    await this.audit.record({ actorId, action: "role.deleted", target: id });
+  }
+
+  // ---------- approval policies ----------
+
+  async replacePolicies(actorId: string, ps: PolicyInput[]) {
+    for (const p of ps) {
+      if (!Number.isInteger(p.requiredApprovals) || p.requiredApprovals < 0 || p.requiredApprovals > 10) {
+        throw new BadRequestException("Required approvals must be between 0 and 10");
+      }
+    }
+    await this.db.transaction(async (tx) => {
+      const t = tx as unknown as Database;
+      await t.delete(approvalPolicies);
+      if (ps.length) {
+        await t.insert(approvalPolicies).values(ps.map((p) => ({
+          siteId: p.siteId ?? null, groupId: p.groupId ?? null, instanceType: p.instanceType ?? null,
+          requiredApprovals: p.requiredApprovals, allowSelfApproval: p.allowSelfApproval,
+        })));
+      }
+    });
+    await this.audit.record({ actorId, action: "policies.replaced", details: { policies: ps } });
+  }
+
+  // ---------- audit ----------
+
+  async auditLog(limit = 200) {
+    const rows = await this.db.select({ a: auditLog, actor: users.displayName })
+      .from(auditLog).leftJoin(users, eq(users.id, auditLog.actorId))
+      .orderBy(desc(auditLog.createdAt)).limit(limit);
+    return rows.map(({ a, actor }) => ({ ...a, actor }));
+  }
+
+  async rolesExist(ids: string[]) {
+    if (!ids.length) return;
+    const found = await this.db.select({ id: roles.id }).from(roles).where(inArray(roles.id, ids));
+    if (found.length !== new Set(ids).size) throw new BadRequestException("Unknown role");
+  }
+}
+
+function norm(g: GrantInput) {
+  return { action: g.action, siteId: g.siteId ?? null, groupId: g.groupId ?? null, instanceType: g.instanceType ?? null };
+}
