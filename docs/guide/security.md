@@ -37,6 +37,21 @@ safe: **losing it makes every stored secret unrecoverable**. For stronger separa
 What encryption protects: a stolen database dump or backup file. What it does not protect: a compromised running server,
 which must hold the key to use the secrets.
 
+## Data at rest
+
+| Where | How it is protected |
+|---|---|
+| Secrets in the database | Encrypted by the application (above) |
+| Backup files | Encrypted whole with the master key (AES-256-GCM): see [Backups](backups.md) |
+| Everything else in the database (values, emails, history, audit log) | **Not encrypted by the application**: use an encrypted disk |
+
+PostgreSQL has no built-in encryption of its data files, and encrypting every value in the application would rule out
+filtering and searching in SQL. So the database relies on disk encryption: FileVault or BitLocker on a workstation, LUKS
+on a Linux server, an encrypted volume on a cloud provider. Treat this as a requirement of the installation.
+
+The import preview masks the values of secrets, including the ones only *proposed* as secrets because of their name, so a
+dry run never shows a credential in clear.
+
 ## Sign-in and sessions
 
 - Passwords are hashed (scrypt) and at least 12 characters.

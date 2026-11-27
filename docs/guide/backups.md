@@ -1,8 +1,14 @@
 # Backups and restore
 
-A backup is a logical copy of every table (except sign-in sessions) as gzipped JSON, read in one transaction, with a
-SHA-256 checksum checked on download and on restore. Secret values stay encrypted inside it and **the master key is never
-included**: keep a copy of the key separately.
+A backup is a logical copy of every table (except sign-in sessions) as gzipped JSON, read in one transaction, then
+**encrypted whole** with the master key (AES-256-GCM) and written as `<name>.json.gz.enc`, with a SHA-256 checksum checked
+on download and on restore. Without the key a backup file is unreadable: no emails, values or history in clear, and a
+changed byte or a different key makes it fail to open.
+
+**The master key is never included**, so keep a copy of it somewhere else. Losing the key makes every backup, not only
+the secrets, unrecoverable. A downloaded backup stays encrypted too, so it can only be restored where the same key is loaded.
+
+Backups written before encryption (`.json.gz`) are refused: take a new backup after upgrading.
 
 ## When they are taken
 
@@ -58,11 +64,11 @@ Nothing becomes current until the changeset is approved and published.
 and signs everyone out. It is for disaster recovery, so it runs from the command line, not from the UI:
 
 ```sh
-docker compose exec app node apps/server/dist/cli/restore.js /data/backups/<file>.json.gz        # shows what is inside
-docker compose exec app node apps/server/dist/cli/restore.js /data/backups/<file>.json.gz --yes  # restores
+docker compose exec app node apps/server/dist/cli/restore.js /data/backups/<file>.json.gz.enc        # shows what is inside
+docker compose exec app node apps/server/dist/cli/restore.js /data/backups/<file>.json.gz.enc --yes  # restores
 ```
 
-It refuses a backup whose secrets were encrypted with a master key that is not loaded, takes a `pre_restore` backup
+It refuses a backup it can't decrypt with the master key that is loaded, takes a `pre_restore` backup
 first, and keeps the list of backup files as it is, so the restore can itself be undone.
 
 > Clearing a value publishes an empty `<preference>` element in the XML export. That SFCC treats it as "remove the value"

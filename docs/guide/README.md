@@ -25,8 +25,8 @@ The project is in early development. This table is the honest state of each part
 | Preferences matrix, changesets, approvals, approval rules | Works |
 | Scheduled publication | Works (publishes inside the app, see below) |
 | Roles and permissions with the module tree | Works |
-| Secrets encrypted at rest, reveal permission, audit | Works |
-| Backups (schedule from the UI, on demand, before publish/import/delete), delete | Works |
+| Secrets encrypted at rest, reveal permission, audit | Works; the rest of the database relies on disk encryption |
+| Backups (schedule from the UI, on demand, before publish/import/delete), delete | Works; encrypted with the master key |
 | Time machine and restore of values (as a changeset with approvals) | Works |
 | Full restore of everything from a backup | Works, from the command line |
 | Import of a site export (zip), a `preferences.xml` or metadata alone; first import as the current state | Works; checked against a real 26.10 site export |
@@ -35,7 +35,7 @@ The project is in early development. This table is the honest state of each part
 | Live presence and live updates | Works, single app container |
 | Publishing to SFCC (direct connector or CI) | **Not built yet**: "publish" makes the values current in the app |
 | Drift detection against SFCC | **Comparison logic only**: not yet run against SFCC or shown in the UI |
-| Single sign-on with OpenID Connect | Works (configured with environment variables; group → role mapping not yet) |
+| Single sign-on with OpenID Connect | Works against a test provider, **not yet verified with a real one**; group → role mapping not yet |
 | Password change by the user | **Not built yet** |
 | MCP server and skills, built-in AI agent | **Planned** |
 

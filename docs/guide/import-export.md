@@ -14,7 +14,8 @@ sfcc-arcana needs to know a preference (its group and type) before it can hold a
    *Meta Data*). The zip then holds `meta/system-objecttype-extensions.xml` next to `sites/<id>/preferences.xml`.
    You can also upload the metadata XML alone first.
 2. The import page shows two steps: **preferences defined** (how many are known) and **values**. Values for preferences
-   that are not defined yet are listed as *unknown* with a reminder to add the metadata.
+   that are not defined yet are listed as *unknown* with a reminder to add the metadata. A zip with both the metadata and
+   the values is imported in one go: definitions first, then values, with a single confirmation.
 3. New preferences whose name looks like a credential (`password`, `token`, `api key`, `secret`…) and whose type is text
    are proposed as **secrets**, ticked: they are then stored encrypted and hidden. Untick the false positives.
 
@@ -69,7 +70,37 @@ What decides what:
 | `all-instances` | | applied to development, staging and production |
 | Sandbox values, `standard-preferences`, custom object definitions | | skipped |
 
-Secret values in the report are masked. Large files are refused above `ARCANA_IMPORT_MAX_MB` (default 50).
+Secret values in the report are masked, including the ones only proposed as secrets. Large files are refused above
+`ARCANA_IMPORT_MAX_MB` (default 50).
+
+### What the report shows
+
+The page stays short however big the file is: numbers first, details on demand.
+
+- **Totals**: values in the file, how many become the current state, how many go to a changeset, how many are already
+  the same, how many are left out. Then the sites (new or not) and the definitions in the metadata: new, already here, and
+  how many have no value in any site (they are added anyway).
+- **By site**: one row per site with its values for development, staging and production, and how they split. The
+  numbers add up: *total = current state + to approve + same + left out*. A value under `all-instances` counts once per
+  environment, so the total can be higher than the number of `<preference>` lines in the file. A click on a site opens its
+  values, searchable, 50 at a time, one site at a time.
+- **Not loaded, and why**: one row per reason with how many and why, a click lists them.
+
+| Reason | Why |
+|---|---|
+| SFCC standard preferences | System preferences (`<standard-preferences>`) are not managed here |
+| Sandbox values | Sandbox is not one of the managed environments |
+| Unknown blocks | An element under `<custom-preferences>` that is not an environment |
+| Preferences without an id | A `<preference>` with no `preference-id` |
+| Metadata of other object types | Only `SitePreferences` definitions are read |
+| Files not read | Anything other than `sites/*/preferences.xml`, `site.xml` and the metadata, grouped by folder |
+| Preferences with no definition | Defined neither here nor in the file |
+| Values that don't fit their type | Wrong type or not one of the allowed values |
+| Outside your permission | No `edit` on that site and group |
+| Definitions with a different type | The type in the file differs from the one here; the one here is kept |
+
+After the import the same tables stay on the page, under the list of what was done in order: backup, sites, definitions,
+values, changeset.
 
 The reader was checked against a real site export from SFCC 26.10 (8 sites, 200 preferences, about 2,100 values).
 
