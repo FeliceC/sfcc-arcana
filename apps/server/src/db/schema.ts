@@ -1,0 +1,178 @@
+import {
+  pgTable, pgEnum, text, integer, boolean, timestamp, jsonb, uuid, uniqueIndex, index,
+} from "drizzle-orm/pg-core";
+
+export const instanceType = pgEnum("instance_type", ["sandbox", "development", "staging", "production"]);
+export const changesetStatus = pgEnum("changeset_status", [
+  "draft", "in_review", "approved", "rejected", "published", "rolled_back",
+]);
+export const publicationChannel = pgEnum("publication_channel", ["xml_ci", "direct"]);
+export const snapshotTrigger = pgEnum("snapshot_trigger", ["scheduled", "manual", "pre_publish", "import"]);
+export const permissionAction = pgEnum("permission_action", [
+  "read", "edit", "approve", "publish", "reveal_secret", "backup", "restore", "admin",
+]);
+
+const id = () => uuid("id").primaryKey().defaultRandom();
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+// ---------- identity & permissions ----------
+
+export const users = pgTable("users", {
+  id: id(),
+  email: text("email").notNull().unique(),
+  displayName: text("display_name").notNull(),
+  passwordHash: text("password_hash"), // null for OIDC-only users
+  oidcSubject: text("oidc_subject").unique(),
+  disabled: boolean("disabled").notNull().default(false),
+  createdAt: createdAt(),
+});
+
+export const roles = pgTable("roles", {
+  id: id(),
+  name: text("name").notNull().unique(),
+  description: text("description"),
+});
+
+export const userRoles = pgTable("user_roles", {
+  userId: uuid("user_id").notNull().references(() => users.id),
+  roleId: uuid("role_id").notNull().references(() => roles.id),
+}, (t) => [uniqueIndex("user_roles_uq").on(t.userId, t.roleId)]);
+
+/** A grant is scoped: null columns mean "any". */
+export const grants = pgTable("grants", {
+  id: id(),
+  roleId: uuid("role_id").notNull().references(() => roles.id),
+  action: permissionAction("action").notNull(),
+  siteId: uuid("site_id").references(() => sites.id),
+  groupId: text("group_id"),
+  instanceType: instanceType("instance_type"),
+});
+
+// ---------- SFCC topology ----------
+
+export const secretBlobs = pgTable("secret_blobs", {
+  id: id(),
+  algo: text("algo").notNull(),
+  keyVersion: integer("key_version").notNull(),
+  nonce: text("nonce").notNull(),
+  ciphertext: text("ciphertext").notNull(),
+  createdAt: createdAt(),
+});
+
+export const environments = pgTable("environments", {
+  id: id(),
+  name: text("name").notNull().unique(),
+  kind: instanceType("kind").notNull(),
+  host: text("host").notNull(),
+  credentialsSecretId: uuid("credentials_secret_id").references(() => secretBlobs.id),
+  /** Production is never written directly: values reach it via replication from staging. */
+  writable: boolean("writable").notNull().default(false),
+});
+
+export const sites = pgTable("sites", {
+  id: id(),
+  sfccSiteId: text("sfcc_site_id").notNull().unique(),
+  name: text("name").notNull(),
+});
+
+/** Imported from the cartridge metadata; the tool never edits definitions. */
+export const preferenceDefinitions = pgTable("preference_definitions", {
+  id: id(),
+  attributeId: text("attribute_id").notNull(),
+  groupId: text("group_id").notNull(),
+  valueType: text("value_type").notNull(),
+  localizable: boolean("localizable").notNull().default(false),
+  enumValues: jsonb("enum_values"),
+  isSecret: boolean("is_secret").notNull().default(false),
+  sourceHash: text("source_hash").notNull(),
+}, (t) => [uniqueIndex("pref_def_uq").on(t.attributeId)]);
+
+// ---------- values & history ----------
+
+export const changesets = pgTable("changesets", {
+  id: id(),
+  title: text("title").notNull(),
+  authorId: uuid("author_id").notNull().references(() => users.id),
+  status: changesetStatus("status").notNull().default("draft"),
+  /** Hash of the changeset contents; approvals bind to it and lapse when it changes. */
+  contentHash: text("content_hash"),
+  createdAt: createdAt(),
+});
+
+/** Append-only: every change is a new row. The current value is the highest version per key. */
+export const preferenceValueVersions = pgTable("preference_value_versions", {
+  id: id(),
+  siteId: uuid("site_id").notNull().references(() => sites.id),
+  definitionId: uuid("definition_id").notNull().references(() => preferenceDefinitions.id),
+  instanceType: instanceType("instance_type").notNull(),
+  locale: text("locale").notNull().default(""), // "" = not localized
+  version: integer("version").notNull(),
+  valuePlain: jsonb("value_plain"),
+  valueSecretId: uuid("value_secret_id").references(() => secretBlobs.id),
+  changesetId: uuid("changeset_id").references(() => changesets.id),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  reason: text("reason"),
+  createdAt: createdAt(),
+}, (t) => [
+  uniqueIndex("pvv_key_version_uq").on(t.siteId, t.definitionId, t.instanceType, t.locale, t.version),
+]);
+
+export const approvalPolicies = pgTable("approval_policies", {
+  id: id(),
+  siteId: uuid("site_id").references(() => sites.id),
+  groupId: text("group_id"),
+  instanceType: instanceType("instance_type"),
+  requiredApprovals: integer("required_approvals").notNull().default(1),
+  allowSelfApproval: boolean("allow_self_approval").notNull().default(false),
+});
+
+export const approvals = pgTable("approvals", {
+  id: id(),
+  changesetId: uuid("changeset_id").notNull().references(() => changesets.id),
+  approverId: uuid("approver_id").notNull().references(() => users.id),
+  decision: text("decision", { enum: ["approved", "rejected"] }).notNull(),
+  contentHash: text("content_hash").notNull(),
+  comment: text("comment"),
+  createdAt: createdAt(),
+});
+
+// ---------- publication, backup, drift, audit ----------
+
+export const snapshots = pgTable("snapshots", {
+  id: id(),
+  environmentId: uuid("environment_id").references(() => environments.id), // null = internal DB backup
+  trigger: snapshotTrigger("trigger").notNull(),
+  storageUri: text("storage_uri").notNull(),
+  checksum: text("checksum").notNull(),
+  createdBy: uuid("created_by").references(() => users.id), // null = scheduler
+  createdAt: createdAt(),
+});
+
+export const publications = pgTable("publications", {
+  id: id(),
+  changesetId: uuid("changeset_id").notNull().references(() => changesets.id),
+  environmentId: uuid("environment_id").notNull().references(() => environments.id),
+  channel: publicationChannel("channel").notNull(),
+  status: text("status", { enum: ["pending", "running", "succeeded", "failed"] }).notNull(),
+  preBackupId: uuid("pre_backup_id").references(() => snapshots.id),
+  log: jsonb("log"),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+});
+
+export const driftReports = pgTable("drift_reports", {
+  id: id(),
+  environmentId: uuid("environment_id").notNull().references(() => environments.id),
+  runAt: createdAt(),
+  items: jsonb("items").notNull(),
+});
+
+export const auditLog = pgTable("audit_log", {
+  id: id(),
+  actorId: uuid("actor_id").references(() => users.id),
+  action: text("action").notNull(),
+  target: text("target"),
+  ip: text("ip"),
+  details: jsonb("details"),
+  createdAt: createdAt(),
+}, (t) => [index("audit_created_idx").on(t.createdAt)]);

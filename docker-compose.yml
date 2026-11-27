@@ -1,0 +1,42 @@
+# sfcc-arcana: `docker compose up -d` and open http://localhost:8080
+# Every setting has a working default; override them in a .env file (see .env.example).
+name: sfcc-arcana
+
+services:
+  app:
+    build: .
+    image: sfcc-arcana:local
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://arcana:${POSTGRES_PASSWORD:-arcana}@db:5432/arcana
+      ARCANA_MASTER_KEY_FILE: ${ARCANA_MASTER_KEY_FILE:-}
+      SFCC_CLIENT_ID: ${SFCC_CLIENT_ID:-}
+      SFCC_CLIENT_SECRET: ${SFCC_CLIENT_SECRET:-}
+      SFCC_HOST: ${SFCC_HOST:-}
+      SFCC_OCAPI_VERSION: ${SFCC_OCAPI_VERSION:-v24_5}
+    volumes:
+      - app-data:/data
+    ports:
+      - "${ARCANA_PORT:-8080}:8080"
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: arcana
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-arcana}
+      POSTGRES_DB: arcana
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    # Not published on the host: only the app can reach it.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U arcana -d arcana"]
+      interval: 5s
+      retries: 20
+
+volumes:
+  app-data:   # contains the generated master key in /data/keys: back it up separately
+  db-data:

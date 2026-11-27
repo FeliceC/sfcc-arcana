@@ -1,0 +1,16 @@
+{
+  "name": "sfcc-arcana",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @sfcc-arcana/server",
+    "test": "npm test -w @sfcc-arcana/server",
+    "typecheck": "npm run typecheck -w @sfcc-arcana/server"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "AGPL-3.0-only"
+}
