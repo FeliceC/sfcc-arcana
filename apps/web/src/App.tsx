@@ -123,7 +123,7 @@ function Shell() {
   } else if (section === "import" && can(grants, "edit")) {
     view = <Import sites={sites} defs={defs} isAdmin={isAdmin} navigate={navigate} onDone={reloadCatalog} />;
   } else if (section === "manage-sites" && can(grants, "manage_sites")) {
-    view = <SitesAdmin sites={sites} onChanged={reloadCatalog} toast={toast} navigate={navigate} />;
+    view = <SitesAdmin sites={sites} isAdmin={isAdmin} onChanged={reloadCatalog} toast={toast} navigate={navigate} />;
   } else if (section === "backups") {
     view = <Backups toast={toast} sites={sites} grants={grants} navigate={navigate} />;
   } else if (section === "access" && isAdmin) {

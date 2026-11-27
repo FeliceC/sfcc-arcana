@@ -397,6 +397,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .dialog .label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--muted); margin-top: 6px; }
 .dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 .del-list { margin: 0; padding-left: 20px; color: var(--ink); }
+.danger-zone { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 28px; padding: 14px 16px; border-radius: 12px; border: 1px solid color-mix(in oklab, var(--danger) 30%, transparent); background: color-mix(in oklab, var(--danger) 4%, var(--w-bg)); }
+.danger-zone p { margin: 4px 0 0; }
 
 /* permissions: roles as a tree of modules that lights up (as in the approved mockup) */
 .perm { display: grid; grid-template-columns: 230px minmax(0, 1fr) 320px; background: var(--w-bg); border: 1px solid color-mix(in oklab, var(--ink) 12%, transparent); border-radius: 12px; box-shadow: var(--w-shadow); overflow: hidden; font-size: 13px; min-height: 640px; }

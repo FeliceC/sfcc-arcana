@@ -122,6 +122,8 @@ export const api = {
   testEnvironment: (id: string) => call<{ ok: boolean; message: string }>("POST", `/admin/environments/${id}/test`),
   audit: () => call<AuditEntry[]>("GET", "/admin/audit"),
   createSite: (b: { sfccSiteId: string; name?: string }) => call<Site>("POST", "/sites", b),
+  /** Empties sfcc-arcana (admin only); the server expects this exact phrase once the person has typed it in their language. */
+  resetAllData: () => call<{ ok: true; backupId: string; sites: number; definitions: number; values: number; changesets: number }>("POST", "/sites/reset", { confirm: "delete all data" }),
   deleteSite: (id: string, confirm: string) => call<{ ok: true; backupId: string; values: number; pendingItems: number }>("DELETE", `/sites/${id}`, { confirm }),
   importFile: async (file: File, dryRun: boolean, site?: string, opts: { baseline?: boolean; secrets?: string[] } = {}): Promise<ImportReport> => {
     const q = new URLSearchParams({ dryRun: String(dryRun), name: file.name });
