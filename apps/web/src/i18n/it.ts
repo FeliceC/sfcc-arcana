@@ -437,4 +437,9 @@ export const it: Messages = {
   "short.restore": "ripristinare backup",
   "short.manage_sites": "gestire i siti",
   "short.admin": "amministrare",
+  "side.site": "Sito",
+  "side.pickSite": "Scegli un sito",
+  "side.manageSites": "Gestisci i siti",
+  "side.work": "Lavoro",
+  "side.prefs": "Preferenze",
 };

@@ -435,6 +435,11 @@ export const en = {
   "short.restore": "restore backups",
   "short.manage_sites": "manage sites",
   "short.admin": "administer",
+  "side.site": "Site",
+  "side.pickSite": "Pick a site",
+  "side.manageSites": "Manage sites",
+  "side.work": "Work",
+  "side.prefs": "Preferences",
 };
 
 export type Messages = typeof en;

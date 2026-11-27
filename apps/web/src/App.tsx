@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, can, type Changeset, type ChangesetItem, type Definition, type Grant, type Site, type User } from "./api";
 import { Auth } from "./Auth";
-import { Seal } from "./Seal";
 import { Preferences } from "./Preferences";
 import { ChangesetDetail, ChangesetList } from "./Changesets";
 import { Backups } from "./Backups";
@@ -12,7 +11,7 @@ import { Connections } from "./Connections";
 import { Import } from "./Import";
 import { SitesAdmin } from "./SitesAdmin";
 import { I18nProvider, useI18n } from "./i18n";
-import { LangSwitch } from "./LangSwitch";
+import { Sidebar } from "./Sidebar";
 
 function useHash() {
   const [hash, setHash] = useState(location.hash || "#/");
@@ -40,6 +39,8 @@ function Shell() {
   const [demo, setDemo] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [hash, navigate] = useHash();
+  const [lastSite, setLastSite] = useState<string | null>(() => { try { return localStorage.getItem("arcana.site"); } catch { return null; } });
+  const rememberSite = (id: string) => { setTimeout(() => setLastSite(id)); try { localStorage.setItem("arcana.site", id); } catch { /* ignore */ } };
 
   const toast = useCallback((m: string) => { setToastMsg(m); setTimeout(() => setToastMsg(null), 2600); }, []);
 
@@ -81,7 +82,9 @@ function Shell() {
 
   const [, section, id] = hash.replace(/^#/, "").split("/");
   const site = section === "sites" ? sites.find((s) => s.id === id) : undefined;
-  if (!section && sites[0]) { navigate(`#/sites/${sites[0].id}`); return null; }
+  if (site && site.id !== lastSite) rememberSite(site.id);
+  const currentSite = site ?? sites.find((s) => s.id === lastSite) ?? sites[0];
+  if (!section && sites[0]) { navigate(`#/sites/${(sites.find((x) => x.id === lastSite) ?? sites[0]).id}`); return null; }
 
   const isAdmin = can(grants, "admin");
   let view;
@@ -110,47 +113,10 @@ function Shell() {
     view = <div className="page"><p className="note">{t("nav.noSites")}</p></div>;
   }
 
-  const link = (h: string, label: string, extra?: React.ReactNode) => (
-    <a href={h} aria-current={hash === h || (h !== "#/changesets" && hash.startsWith(h + "/")) || (h === "#/changesets" && hash.startsWith("#/changesets")) ? "page" : undefined}
-      onClick={(e) => { e.preventDefault(); navigate(h); }}>{label}{extra}</a>
-  );
-
   return (
     <div className="shell">
-      <aside className="rail">
-        <div className="brand"><Seal />sfcc-arcana</div>
-        <div>
-          <h6>{t("nav.sites")}</h6>
-          <nav>{sites.map((s) => <span key={s.id}>{link(`#/sites/${s.id}`, s.name)}</span>)}</nav>
-        </div>
-        <div>
-          <h6>{t("nav.workflow")}</h6>
-          <nav>
-            {link("#/changesets", t("nav.changesets"), inReview > 0 ? <span className="count">{t("nav.toReview", { n: inReview })}</span> : null)}
-            {can(grants, "edit") && link("#/import", t("nav.import"))}
-            {can(grants, "backup") && link("#/backups", t("nav.backups"))}
-          </nav>
-        </div>
-        {isAdmin && (
-          <div>
-            <h6>{t("nav.admin")}</h6>
-            <nav>
-              {link("#/manage-sites", t("nav.manageSites"))}
-              {link("#/connections", t("nav.connections"))}
-              {link("#/access", t("nav.access"))}
-              {link("#/rules", t("nav.rules"))}
-              {link("#/audit", t("nav.audit"))}
-            </nav>
-          </div>
-        )}
-        {demo && <div><span className="demo">{t("nav.demo")}</span></div>}
-        <div className="me">
-          <div style={{ fontWeight: 600 }}>{me.displayName}</div>
-          <div className="mono muted" style={{ fontSize: 12 }}>{me.email}</div>
-          <button onClick={async () => { await api.logout(); setMe(null); setPhase("login"); }}>{t("auth.signOut")}</button>
-          <div style={{ marginTop: 10 }}><LangSwitch /></div>
-        </div>
-      </aside>
+      <Sidebar hash={hash} navigate={navigate} me={me} grants={grants} sites={sites} currentSite={currentSite}
+        inReview={inReview} demo={demo} onLogout={async () => { await api.logout(); setMe(null); setPhase("login"); }} />
       <main className="main">{view}</main>
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </div>
