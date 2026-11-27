@@ -69,6 +69,9 @@ export interface SsoSettingsInput {
 /** The client secret is never sent back: only whether one is stored. */
 export interface SsoSettings extends Omit<SsoSettingsInput, "clientSecret"> { managedByEnv: boolean; hasClientSecret: boolean; callbackUrl: string | null }
 
+/** Which provider group gives which role, read from the claim named `claim` at every sign-in. */
+export interface SsoRoleMapping { claim: string; mappings: { group: string; roleId: string }[] }
+
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
@@ -130,6 +133,8 @@ export const api = {
   createSite: (b: { sfccSiteId: string; name?: string }) => call<Site>("POST", "/sites", b),
   ssoSettings: () => call<SsoSettings>("GET", "/admin/sso"),
   saveSsoSettings: (b: SsoSettingsInput) => call<SsoSettings>("PUT", "/admin/sso", b),
+  ssoRoleMapping: () => call<SsoRoleMapping>("GET", "/admin/sso/roles"),
+  saveSsoRoleMapping: (b: SsoRoleMapping) => call<SsoRoleMapping>("PUT", "/admin/sso/roles", b),
   testSsoIssuer: (issuer: string) => call<{ ok: boolean; issuer?: string; error?: string }>("POST", "/admin/sso/test", { issuer }),
   /** Empties sfcc-arcana (admin only); the server expects this exact phrase once the person has typed it in their language. */
   resetAllData: () => call<{ ok: true; backupId: string; sites: number; definitions: number; values: number; changesets: number }>("POST", "/sites/reset", { confirm: "delete all data" }),

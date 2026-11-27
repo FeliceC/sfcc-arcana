@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, type SsoSettings, type SsoSettingsInput } from "./api";
+import { api, type Role, type SsoRoleMapping, type SsoSettings, type SsoSettingsInput } from "./api";
 import { useI18n } from "./i18n";
 
 /** Single sign-on with an OpenID Connect provider, set by an admin and applied at once. */
@@ -83,7 +83,61 @@ export function Sso({ toast }: { toast: (m: string) => void }) {
         {error && <p className="error">{error}</p>}
         {!readOnly && <div className="row"><button className="btn primary" disabled={busy}>{t("common.save")}</button></div>}
       </form>
+      <RoleMappingForm toast={toast} />
       <p className="note">{t("sso.breakGlass")}</p>
     </div>
+  );
+}
+
+/** Provider groups → roles, applied at every sign-in. */
+function RoleMappingForm({ toast }: { toast: (m: string) => void }) {
+  const { t } = useI18n();
+  const [roles, setRoles] = useState<Role[] | null>(null);
+  const [form, setForm] = useState<SsoRoleMapping | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    Promise.all([api.roles(), api.ssoRoleMapping()]).then(([r, m]) => { setRoles(r); setForm(m); }).catch((e) => setError((e as Error).message));
+  }, []);
+  if (!form || !roles) return error ? <p className="error">{error}</p> : null;
+
+  const setRow = (index: number, patch: Partial<SsoRoleMapping["mappings"][number]>) =>
+    setForm({ ...form, mappings: form.mappings.map((m, i) => (i === index ? { ...m, ...patch } : m)) });
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError(null);
+    try { setForm(await api.saveSsoRoleMapping({ ...form!, mappings: form!.mappings.filter((m) => m.group.trim() && m.roleId) })); toast(t("sso.rolesSaved")); }
+    catch (err) { setError((err as Error).message); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <form className="panel sso-form" onSubmit={save}>
+      <fieldset disabled={busy}>
+        <div>
+          <h2 className="panel-title">{t("sso.rolesTitle")}</h2>
+          <p className="hint">{t("sso.rolesIntro")}</p>
+        </div>
+        <label style={{ maxWidth: 320 }}>{t("sso.rolesClaim")}
+          <input className="input mono" value={form.claim} onChange={(e) => setForm({ ...form, claim: e.target.value })} />
+        </label>
+        {form.mappings.length === 0 && <p className="muted">{t("sso.rolesNone")}</p>}
+        {form.mappings.map((m, index) => (
+          <div className="sso-mapping" key={index}>
+            <input className="input mono" placeholder={t("sso.rolesGroup")} aria-label={t("sso.rolesGroup")} value={m.group} onChange={(e) => setRow(index, { group: e.target.value })} />
+            <span aria-hidden="true">→</span>
+            <select className="input" aria-label={t("sso.rolesRole")} value={m.roleId} onChange={(e) => setRow(index, { roleId: e.target.value })}>
+              <option value="">{t("sso.rolesPick")}</option>
+              {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            </select>
+            <button type="button" className="btn ghost danger-text" onClick={() => setForm({ ...form, mappings: form.mappings.filter((_, i) => i !== index) })}>{t("common.delete")}</button>
+          </div>
+        ))}
+        <div><button type="button" className="btn" onClick={() => setForm({ ...form, mappings: [...form.mappings, { group: "", roleId: "" }] })}>{t("sso.rolesAdd")}</button></div>
+        <p className="hint">{t("sso.rolesEntra")}</p>
+      </fieldset>
+      {error && <p className="error">{error}</p>}
+      <div className="row"><button className="btn primary" disabled={busy}>{t("common.save")}</button></div>
+    </form>
   );
 }

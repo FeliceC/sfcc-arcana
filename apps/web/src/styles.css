@@ -408,6 +408,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .sso-inline { display: flex; gap: 6px; }
 .sso-inline .input { flex: 1; min-width: 0; }
 .ok-text { color: #2f7a4a; }
+.sso-form + .sso-form { margin-top: 18px; }
+.panel-title { margin: 0 0 4px; font-size: 17px; font-weight: 600; }
+.sso-mapping { display: grid; grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 
 /* permissions: roles as a tree of modules that lights up (as in the approved mockup) */
 .perm { display: grid; grid-template-columns: 230px minmax(0, 1fr) 320px; background: var(--w-bg); border: 1px solid color-mix(in oklab, var(--ink) 12%, transparent); border-radius: 12px; box-shadow: var(--w-shadow); overflow: hidden; font-size: 13px; min-height: 640px; }
