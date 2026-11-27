@@ -71,7 +71,7 @@ describe("live presence", () => {
     await app.close();
   });
 
-  it("runs one import at a time and shows it to everyone, also to who connects meanwhile", async () => {
+  it("runs one import or reset at a time and shows it to everyone, also to who connects meanwhile", async () => {
     const app = await makeApp();
     await app.auth.setup("root@example.com", "Root", "root password long");
     const tok = (await app.auth.login("root@example.com", "root password long")).token;
@@ -84,20 +84,20 @@ describe("live presence", () => {
     const first = connect(port, headers);
     await first.opened;
 
-    const imports = (m: Msg[]) => m.filter((x) => x.t === "import") as unknown as { state: string; by?: string }[];
-    expect(live.startImport("Root")).toBe(true);
-    expect(live.startImport("Someone else")).toBe(false);
+    const imports = (m: Msg[]) => m.filter((x) => x.t === "bulk") as unknown as { state: string; kind?: string; by?: string }[];
+    expect(live.startBulkOperation("import", "Root")).toBe(true);
+    expect(live.startBulkOperation("reset", "Someone else")).toBe(false);
     await until(() => imports(first.msgs).length === 1);
-    expect(imports(first.msgs)[0]).toMatchObject({ state: "running", by: "Root" });
+    expect(imports(first.msgs)[0]).toMatchObject({ state: "running", kind: "import", by: "Root" });
 
     const late = connect(port, headers);
     await late.opened;
     await until(() => imports(late.msgs).some((x) => x.state === "running"));
 
-    live.finishImport(true);
+    live.finishBulkOperation(true);
     await until(() => imports(first.msgs).some((x) => x.state === "done") && imports(late.msgs).some((x) => x.state === "done"));
-    expect(live.startImport("Someone else")).toBe(true);
-    live.finishImport(false);
+    expect(live.startBulkOperation("reset", "Someone else")).toBe(true);
+    live.finishBulkOperation(false);
     first.ws.close(); late.ws.close();
     await app.close();
   });

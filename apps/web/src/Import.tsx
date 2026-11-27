@@ -36,7 +36,7 @@ export function Import({ sites, defs, isAdmin, navigate, onDone }: {
     setIsMeta(!/\.zip$/i.test(f.name) && /<metadata[\s>]/.test(await f.slice(0, 4000).text()));
   }
 
-  const otherImportRunning = usePeers().importActivity?.state === "running" && !busy;
+  const otherImportRunning = usePeers().bulkActivity?.state === "running" && !busy;
   const opts = (sec = secrets) => ({ baseline: isAdmin && baseline, secrets: [...sec] });
 
   async function analyse(sec?: Set<string>, base = baseline) {

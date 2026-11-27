@@ -2,12 +2,17 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import { eq, inArray, isNotNull, and } from "drizzle-orm";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/types";
-import { approvalPolicies, changesetItems, grants, preferenceValueVersions, secretBlobs, sites } from "../db/schema";
+import {
+  approvalPolicies, approvals, changesetItems, changesets, driftReports, grants, preferenceDefinitions, preferenceValueVersions,
+  publications, secretBlobs, sites,
+} from "../db/schema";
 import { PermissionsService } from "../permissions/permissions.service";
 import { AuditService } from "../audit/audit.service";
 import { BackupService } from "../backup/backup.service";
 
 const SITE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+/** What the web app sends once the person has typed the confirmation phrase in their language. */
+export const RESET_CONFIRMATION = "delete all data";
 
 @Injectable()
 export class SitesService {
@@ -58,6 +63,37 @@ export class SitesService {
       return { values: values.length, pendingItems: items.length, secrets: blobIds.length };
     });
     await this.audit.record({ actorId, action: "site.deleted", target: id, details: { sfccSiteId: site.sfccSiteId, name: site.name, backupId: backup.id, ...counts } });
+    return { ok: true, backupId: backup.id, ...counts };
+  }
+
+  /**
+   * Empties sfcc-arcana to start again: every site, preference definition, value and its history, changeset, approval,
+   * publication record and drift report, the secrets they hold, and the grants and rules scoped to a site.
+   * Kept: people, roles, global grants and rules, SFCC connections (and their secrets), settings, backups and the audit
+   * log. A backup is taken first, so a full restore brings everything back.
+   */
+  async reset(actorId: string, confirm: string) {
+    if (!(await this.perms.can(actorId, "admin"))) throw new ForbiddenException("Needs the admin permission");
+    if (confirm !== RESET_CONFIRMATION) throw new BadRequestException("Type the confirmation phrase to go ahead");
+    const backup = await this.backups.create("pre_delete", actorId);
+    const counts = await this.db.transaction(async (tx) => {
+      const versionSecrets = await tx.select({ s: preferenceValueVersions.valueSecretId }).from(preferenceValueVersions).where(isNotNull(preferenceValueVersions.valueSecretId));
+      const itemSecrets = await tx.select({ s: changesetItems.valueSecretId }).from(changesetItems).where(isNotNull(changesetItems.valueSecretId));
+      await tx.delete(approvals);
+      await tx.delete(publications);
+      await tx.delete(driftReports);
+      const items = await tx.delete(changesetItems).returning({ id: changesetItems.id });
+      const values = await tx.delete(preferenceValueVersions).returning({ id: preferenceValueVersions.id });
+      const sets = await tx.delete(changesets).returning({ id: changesets.id });
+      const blobIds = [...versionSecrets, ...itemSecrets].map((r) => r.s!).filter(Boolean);
+      if (blobIds.length) await tx.delete(secretBlobs).where(inArray(secretBlobs.id, blobIds));
+      await tx.delete(grants).where(isNotNull(grants.siteId));
+      await tx.delete(approvalPolicies).where(isNotNull(approvalPolicies.siteId));
+      const definitions = await tx.delete(preferenceDefinitions).returning({ id: preferenceDefinitions.id });
+      const removedSites = await tx.delete(sites).returning({ id: sites.id });
+      return { sites: removedSites.length, definitions: definitions.length, values: values.length, changesets: sets.length, pendingItems: items.length, secrets: blobIds.length };
+    });
+    await this.audit.record({ actorId, action: "data.reset", details: { backupId: backup.id, ...counts } });
     return { ok: true, backupId: backup.id, ...counts };
   }
 }

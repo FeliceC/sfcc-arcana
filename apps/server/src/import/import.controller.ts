@@ -32,7 +32,7 @@ export class ImportController {
     if (!(body instanceof Buffer) || body.length === 0) throw new BadRequestException("Send the zip or the XML file as the request body");
     const dryRun = o.dryRun === "true";
     // Two imports at once could interleave their writes; everyone connected sees the one running.
-    if (!dryRun && !this.live.startImport(u.displayName)) throw new ConflictException("Another import is running: wait for it to finish");
+    if (!dryRun && !this.live.startBulkOperation("import", u.displayName)) throw new ConflictException("An import or a reset is running: wait for it to finish");
     let ok = false;
     try {
       if (!dryRun) {
@@ -47,7 +47,7 @@ export class ImportController {
       if (e instanceof ImportFormatError) throw new BadRequestException(e.message);
       throw e;
     } finally {
-      if (!dryRun) this.live.finishImport(ok);
+      if (!dryRun) this.live.finishBulkOperation(ok);
     }
   }
 }

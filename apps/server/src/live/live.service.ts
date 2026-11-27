@@ -46,6 +46,7 @@ export interface Peer {
 }
 
 /** Topics a browser can refetch on. Never carries data: each client reloads through the API with its own permissions. */
+export type BulkOperation = "import" | "reset";
 export type Topic = "changesets" | "values" | "sites" | "access" | "backups" | "connections";
 
 function cookie(header: string | undefined, name: string): string | undefined {
@@ -67,8 +68,8 @@ export class LiveService implements OnModuleDestroy {
   private readonly clients = new Map<WebSocket, Client>();
   private timer?: NodeJS.Timeout;
   private pending?: NodeJS.Timeout;
-  /** The import running now: one at a time, and shown to whoever connects meanwhile. */
-  private runningImport: { by: string; since: string } | null = null;
+  /** The import or reset running now: one at a time, and shown to whoever connects meanwhile. */
+  private runningBulk: { kind: BulkOperation; by: string; since: string } | null = null;
 
   constructor(private readonly auth: AuthService, private readonly perms: PermissionsService) {}
 
@@ -132,7 +133,7 @@ export class LiveService implements OnModuleDestroy {
     ws.on("close", () => { this.clients.delete(ws); this.schedulePresence(); });
     ws.on("error", () => ws.terminate());
     this.send(ws, { t: "hello", id: client.id, userId: client.user.id });
-    if (this.runningImport) this.send(ws, { t: "import", state: "running", ...this.runningImport });
+    if (this.runningBulk) this.send(ws, { t: "bulk", state: "running", ...this.runningBulk });
     this.schedulePresence();
   }
 
@@ -181,18 +182,18 @@ export class LiveService implements OnModuleDestroy {
     }
   }
 
-  /** Claims the import slot and tells everyone; false when another import is already running. */
-  startImport(by: string): boolean {
-    if (this.runningImport) return false;
-    this.runningImport = { by, since: new Date().toISOString() };
-    for (const ws of this.clients.keys()) this.send(ws, { t: "import", state: "running", ...this.runningImport });
+  /** Claims the slot for an import or a reset and tells everyone; false when one is already running. */
+  startBulkOperation(kind: BulkOperation, by: string): boolean {
+    if (this.runningBulk) return false;
+    this.runningBulk = { kind, by, since: new Date().toISOString() };
+    for (const ws of this.clients.keys()) this.send(ws, { t: "bulk", state: "running", ...this.runningBulk });
     return true;
   }
 
-  finishImport(ok: boolean) {
-    const by = this.runningImport?.by;
-    this.runningImport = null;
-    for (const ws of this.clients.keys()) this.send(ws, { t: "import", state: ok ? "done" : "failed", by });
+  finishBulkOperation(ok: boolean) {
+    const running = this.runningBulk;
+    this.runningBulk = null;
+    for (const ws of this.clients.keys()) this.send(ws, { t: "bulk", state: ok ? "done" : "failed", kind: running?.kind, by: running?.by });
   }
 
   /** Tell every browser that something changed. Called after a write has been committed. */
@@ -237,7 +238,7 @@ export class LiveService implements OnModuleDestroy {
     switch (seg) {
       case "changesets": return url.includes("/publish") ? ["changesets", "values"] : ["changesets"];
       case "import": return /[?&]dryRun=false\b/.test(url) ? ["changesets", "values", "sites"] : [];
-      case "sites": return ["sites", "values", "changesets", "access"];
+      case "sites": return url.includes("/reset") ? ["sites", "values", "changesets", "access", "backups"] : ["sites", "values", "changesets", "access"];
       case "backups": return url.includes("/restore") ? ["changesets"] : ["backups"];
       case "restore": return ["changesets"];
       case "admin": return url.startsWith("/api/admin/environments") ? ["connections"] : ["access"];
