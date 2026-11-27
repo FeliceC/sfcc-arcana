@@ -67,6 +67,8 @@ export class LiveService implements OnModuleDestroy {
   private readonly clients = new Map<WebSocket, Client>();
   private timer?: NodeJS.Timeout;
   private pending?: NodeJS.Timeout;
+  /** The import running now: one at a time, and shown to whoever connects meanwhile. */
+  private runningImport: { by: string; since: string } | null = null;
 
   constructor(private readonly auth: AuthService, private readonly perms: PermissionsService) {}
 
@@ -130,6 +132,7 @@ export class LiveService implements OnModuleDestroy {
     ws.on("close", () => { this.clients.delete(ws); this.schedulePresence(); });
     ws.on("error", () => ws.terminate());
     this.send(ws, { t: "hello", id: client.id, userId: client.user.id });
+    if (this.runningImport) this.send(ws, { t: "import", state: "running", ...this.runningImport });
     this.schedulePresence();
   }
 
@@ -176,6 +179,20 @@ export class LiveService implements OnModuleDestroy {
       }
       this.send(ws, { t: "presence", peers });
     }
+  }
+
+  /** Claims the import slot and tells everyone; false when another import is already running. */
+  startImport(by: string): boolean {
+    if (this.runningImport) return false;
+    this.runningImport = { by, since: new Date().toISOString() };
+    for (const ws of this.clients.keys()) this.send(ws, { t: "import", state: "running", ...this.runningImport });
+    return true;
+  }
+
+  finishImport(ok: boolean) {
+    const by = this.runningImport?.by;
+    this.runningImport = null;
+    for (const ws of this.clients.keys()) this.send(ws, { t: "import", state: ok ? "done" : "failed", by });
   }
 
   /** Tell every browser that something changed. Called after a write has been committed. */

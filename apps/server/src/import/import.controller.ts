@@ -1,9 +1,10 @@
-import { BadRequestException, Controller, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { BadRequestException, ConflictException, Controller, Post, Query, Req, UseGuards } from "@nestjs/common";
 import type { FastifyRequest } from "fastify";
 import { z } from "zod";
 import { ImportService } from "./import.service";
 import { ImportFormatError } from "./parse";
 import { BackupService } from "../backup/backup.service";
+import { LiveService } from "../live/live.service";
 import { CurrentUser, parse, SessionGuard } from "../common/http";
 import type { SessionUser } from "../auth/auth.service";
 
@@ -15,7 +16,7 @@ import type { SessionUser } from "../auth/auth.service";
 @Controller("import")
 @UseGuards(SessionGuard)
 export class ImportController {
-  constructor(private readonly svc: ImportService, private readonly backups: BackupService) {}
+  constructor(private readonly svc: ImportService, private readonly backups: BackupService, private readonly live: LiveService) {}
 
   @Post()
   async run(@CurrentUser() u: SessionUser, @Query() q: unknown, @Req() req: FastifyRequest) {
@@ -30,16 +31,23 @@ export class ImportController {
     const body = req.body;
     if (!(body instanceof Buffer) || body.length === 0) throw new BadRequestException("Send the zip or the XML file as the request body");
     const dryRun = o.dryRun === "true";
+    // Two imports at once could interleave their writes; everyone connected sees the one running.
+    if (!dryRun && !this.live.startImport(u.displayName)) throw new ConflictException("Another import is running: wait for it to finish");
+    let ok = false;
     try {
       if (!dryRun) {
         // Parse once before the backup, so a broken file doesn't leave a pointless backup behind.
         await this.svc.run(u.id, body, { site: o.site, dryRun: true, ...extra });
         await this.backups.create("import", u.id);
       }
-      return await this.svc.run(u.id, body, { site: o.site, dryRun, fileName: o.name, ip: req.ip, ...extra });
+      const report = await this.svc.run(u.id, body, { site: o.site, dryRun, fileName: o.name, ip: req.ip, ...extra });
+      ok = true;
+      return report;
     } catch (e) {
       if (e instanceof ImportFormatError) throw new BadRequestException(e.message);
       throw e;
+    } finally {
+      if (!dryRun) this.live.finishImport(ok);
     }
   }
 }

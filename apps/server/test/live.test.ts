@@ -71,6 +71,37 @@ describe("live presence", () => {
     await app.close();
   });
 
+  it("runs one import at a time and shows it to everyone, also to who connects meanwhile", async () => {
+    const app = await makeApp();
+    await app.auth.setup("root@example.com", "Root", "root password long");
+    const tok = (await app.auth.login("root@example.com", "root password long")).token;
+    live = new LiveService(app.auth, app.perms);
+    server = createServer();
+    live.attach(server);
+    await new Promise<void>((r) => server!.listen(0, "127.0.0.1", () => r()));
+    const port = (server.address() as AddressInfo).port;
+    const headers = { Cookie: `arcana_session=${tok}`, Origin: `http://127.0.0.1:${port}` };
+    const first = connect(port, headers);
+    await first.opened;
+
+    const imports = (m: Msg[]) => m.filter((x) => x.t === "import") as unknown as { state: string; by?: string }[];
+    expect(live.startImport("Root")).toBe(true);
+    expect(live.startImport("Someone else")).toBe(false);
+    await until(() => imports(first.msgs).length === 1);
+    expect(imports(first.msgs)[0]).toMatchObject({ state: "running", by: "Root" });
+
+    const late = connect(port, headers);
+    await late.opened;
+    await until(() => imports(late.msgs).some((x) => x.state === "running"));
+
+    live.finishImport(true);
+    await until(() => imports(first.msgs).some((x) => x.state === "done") && imports(late.msgs).some((x) => x.state === "done"));
+    expect(live.startImport("Someone else")).toBe(true);
+    live.finishImport(false);
+    first.ws.close(); late.ws.close();
+    await app.close();
+  });
+
   it("maps writes to topics", () => {
     expect(LiveService.topicsFor("GET", "/api/changesets")).toEqual([]);
     expect(LiveService.topicsFor("POST", "/api/changesets/1/publish")).toEqual(["changesets", "values"]);
