@@ -113,7 +113,11 @@ sequenceDiagram
 - A person is recognised by the provider's subject (`sub`), not by email. At each sign-in their name follows the provider;
   their email follows too, but only when the provider says it is verified and no other account uses it.
 - Disabled users can't sign in either way. Signing out ends the sfcc-arcana session only, not the provider's.
-- Not yet: mapping provider groups to roles.
+- **Roles from groups** (optional, same page): map the groups the provider sends (claim `groups` by default) to roles. At
+  every sign-in people get the roles of their groups and lose the provider roles of groups they left; roles given by hand
+  are never touched. Without the groups claim, or with too many groups for the token (Entra ID above about 200), nothing
+  changes and the audit log says why. The provider can never remove the last active admin. With Entra ID, add the groups
+  claim in the app registration (Token configuration) and map the group object IDs.
 - Not yet verified against a real provider: the flow is tested against a local test provider.
 
 ## Behind a reverse proxy

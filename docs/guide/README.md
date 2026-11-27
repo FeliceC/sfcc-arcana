@@ -35,7 +35,7 @@ The project is in early development. This table is the honest state of each part
 | Live presence and live updates | Works, single app container |
 | Publishing to SFCC (direct connector or CI) | **Not built yet**: "publish" makes the values current in the app |
 | Drift detection against SFCC | **Comparison logic only**: not yet run against SFCC or shown in the UI |
-| Single sign-on with OpenID Connect | Set from the admin page (or environment variables); works against a test provider, **not yet verified with a real one**; group → role mapping not yet |
+| Single sign-on with OpenID Connect | Set from the admin page (or environment variables); roles from the provider's groups; checked with a local test provider, **not yet with a company one** |
 | Password change by the user | **Not built yet** |
 | MCP server and skills, built-in AI agent | **Planned** |
 
