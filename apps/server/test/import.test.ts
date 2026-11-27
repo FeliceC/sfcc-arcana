@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { strToU8, zipSync } from "fflate";
+import { strToU8, unzipSync, zipSync } from "fflate";
 import { eq } from "drizzle-orm";
 import { makeApp } from "./helpers";
 import { BackupService } from "../src/backup/backup.service";
@@ -203,6 +203,18 @@ describe("baseline import, metadata only, secret suggestions", () => {
     "x/sites/Acme/preferences.xml": strToU8(PREFS(`<production>
       <preference preference-id="shopMode">${mode}</preference>
       <preference preference-id="Acme_API_Key">k-123</preference></production>`)),
+  });
+
+  it("masks the value of a suggested secret in the preview, ticked or not", async () => {
+    const app = await makeApp();
+    const admin = await app.auth.setup("root@example.com", "Root", "root password long");
+    const svc = new ImportService(app.db, app.keyring, app.perms, app.audit, app.changesets);
+    const zip = zipSync({ ...unzipSync(values("open")), "x/meta/system-objecttype-extensions.xml": strToU8(META2) });
+    const r = await svc.run(admin.id, zip, { dryRun: true, baseline: true });
+    expect(r.suggestedSecrets).toEqual(["Acme_API_Key"]);
+    expect(r.changes.find((c) => c.attributeId === "Acme_API_Key")?.to).toBe("••••••••");
+    expect(r.changes.find((c) => c.attributeId === "shopMode")?.to).toBe("open");
+    await app.close();
   });
 
   it("imports metadata alone, suggests secrets by name, then uses the first values as the current state", async () => {

@@ -140,6 +140,8 @@ export class ImportService {
         .filter((v, i, a) => a.indexOf(v) === i),
     };
 
+    const suggested = new Set(report.suggestedSecrets);
+
     // Create what's missing (not on a dry run), so values can point at it.
     if (!opts.dryRun) {
       for (const s of sitesNew) {
@@ -184,13 +186,15 @@ export class ImportService {
         if (from !== undefined && same(from, c.value)) { report.unchanged++; summary.unchanged++; continue; }
         const baseline = !!opts.baseline && from === undefined;
         const allowed = baseline || myGrants.some((g) => grantAllows(g, "edit", { siteId: site?.id, groupId: def.groupId, instanceType: v.instanceType }));
+        // A suggested secret is masked too: the dry run shows it before the user has decided.
+        const masked = def.isSecret || suggested.has(def.attributeId);
         if (!allowed) { report.denied++; summary.notAllowed++; notLoaded.add(NotLoadedReason.NotAllowed, `${ps.sfccSiteId} · ${def.groupId}`); }
         else if (baseline) summary.baselined++;
         else summary.toChangeset++;
         report.changes.push({
           site: ps.sfccSiteId, attributeId: def.attributeId, groupId: def.groupId, instanceType: v.instanceType, locale,
-          from: def.isSecret ? (from === undefined ? null : "••••••••") : from ?? null,
-          to: def.isSecret ? "••••••••" : c.value, secret: def.isSecret, allowed, baseline,
+          from: masked ? (from === undefined ? null : "••••••••") : from ?? null,
+          to: masked ? "••••••••" : c.value, secret: def.isSecret, allowed, baseline,
         });
         if (allowed && site && def.id) (baseline ? toBaseline : toWrite).push({ siteId: site.id, definitionId: def.id, instanceType: v.instanceType, locale, value: c.value, secret: def.isSecret });
         if (baseline) report.baselined++;
