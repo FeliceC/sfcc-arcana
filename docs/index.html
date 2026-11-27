@@ -302,7 +302,7 @@
                     <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Approve changesets</span><span class="ui-tg__sub">Not their own</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="Approve changesets"><i></i></button></li>
                     <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Publish to staging</span><span class="ui-tg__sub">After approval</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="Publish to staging"><i></i></button></li>
                     <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Reveal secrets</span><span class="ui-tg__sub">Each reveal is logged</span></span><button class="ui-switch" type="button" role="switch" aria-checked="false" aria-label="Reveal secrets"><i></i></button></li>
-                    <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Restore backups</span><span class="ui-tg__sub">Planned, admins only</span></span><button class="ui-switch" type="button" role="switch" aria-checked="false" aria-label="Restore backups"><i></i></button></li>
+                    <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Restore backups</span><span class="ui-tg__sub">Values return through a changeset</span></span><button class="ui-switch" type="button" role="switch" aria-checked="false" aria-label="Restore backups"><i></i></button></li>
                   </ul>
                 </div>
               </div></div>
@@ -313,14 +313,14 @@
       <div class="grid">
         <article class="card card--row card--open span-6 m-nolift">
           <h3>Encrypted secret preferences</h3>
-          <p>Password-type values are stored with AES-256-GCM. The key lives outside the database and its backups.</p>
+          <p>Password-type values and credentials are stored with AES-256-GCM, and every backup is encrypted whole. The key lives outside the database and the backups.</p>
           <div class="panel frame--lit">
-            <div class="dg" data-diagram data-dg-still><script type="application/json">{"layout":"free","alt":"A secret value is encrypted with a key held as a Docker secret and stored in PostgreSQL; backups carry only the encrypted value, never the key.","nodes":[{"id":"val","label":"Secret value","icon":"ui:lock","at":[0.16,0.5],"atCompact":[0.5,0.14]},{"id":"enc","label":"AES-256-GCM","icon":"ui:shield","at":[0.46,0.5],"atCompact":[0.5,0.42]},{"id":"db","label":"PostgreSQL","icon":"si:postgresql","meta":"encrypted","done":true,"at":[0.8,0.29],"atCompact":[0.27,0.74]},{"id":"bak","label":"Backups","icon":"ui:archive","meta":"no key inside","at":[0.46,0.16],"atCompact":[0.27,0.95]},{"id":"key","label":"Master key","icon":"si:docker","meta":"Docker secret","at":[0.8,0.71],"atCompact":[0.73,0.74]}],"edges":[{"from":"val","to":"enc"},{"from":"enc","to":"db","curve":"elbow"},{"from":"db","to":"bak"},{"from":"key","to":"enc","curve":"elbow"}]}</script></div>
+            <div class="dg" data-diagram data-dg-still><script type="application/json">{"layout":"free","alt":"A secret value is encrypted with a key held as a Docker secret and stored in PostgreSQL; backups are encrypted whole with the same key and never carry it.","nodes":[{"id":"val","label":"Secret value","icon":"ui:lock","at":[0.16,0.5],"atCompact":[0.5,0.14]},{"id":"enc","label":"AES-256-GCM","icon":"ui:shield","at":[0.46,0.5],"atCompact":[0.5,0.42]},{"id":"db","label":"PostgreSQL","icon":"si:postgresql","meta":"encrypted","done":true,"at":[0.8,0.29],"atCompact":[0.27,0.74]},{"id":"bak","label":"Backups","icon":"ui:archive","meta":"encrypted, no key inside","at":[0.46,0.16],"atCompact":[0.27,0.95]},{"id":"key","label":"Master key","icon":"si:docker","meta":"Docker secret","at":[0.8,0.71],"atCompact":[0.73,0.74]}],"edges":[{"from":"val","to":"enc"},{"from":"enc","to":"db","curve":"elbow"},{"from":"db","to":"bak"},{"from":"key","to":"enc","curve":"elbow"}]}</script></div>
           </div>
         </article>
         <article class="card card--row card--open span-6 m-nolift">
           <h3>Preference backups before each publish</h3>
-          <p>Backups also run on a schedule and on demand. Restore is planned, behind its own permission.</p>
+          <p>Backups are encrypted, also run on a schedule and on demand, and values come back through a reviewed changeset.</p>
           <div class="panel frame--lit">
             <div class="stage stage--fade-br"><div class="at-corner wide" style="--w:680px;--ax:32px;--ay:40px">
               <div class="ui ui-files" data-ui="files">
@@ -398,7 +398,7 @@
           <div class="faq__item"><h3>Can I use sfcc-arcana today?</h3><p>Not yet. There is no release so far.</p></div>
           <div class="faq__item"><h3>Does sfcc-arcana write to production?</h3><p>No. SFCC replication moves values there from staging.</p></div>
           <div class="faq__item"><h3>Does it manage preference definitions?</h3><p>No. Attribute metadata stays in your code. sfcc-arcana manages the values.</p></div>
-          <div class="faq__item"><h3>How do people sign in to sfcc-arcana?</h3><p>Local accounts, or your OpenID Connect provider.</p></div>
+          <div class="faq__item"><h3>How do people sign in to sfcc-arcana?</h3><p>Local accounts, or your OpenID Connect provider (Entra ID, Okta, Google, Keycloak…), set up from the admin page, with roles from its groups. So far it is checked against a test provider, not yet a company one.</p></div>
           <div class="faq__item"><h3>What licence does sfcc-arcana use?</h3><p>AGPL-3.0, so changed versions offered over a network share their source.</p></div>
         </div>
       </div>
