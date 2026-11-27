@@ -28,7 +28,7 @@ export class AuthController {
   async status() {
     return {
       needsSetup: await this.auth.needsSetup(), demo: process.env.ARCANA_DEMO === "true",
-      oidc: this.oidc.enabled ? { label: this.oidc.label } : null,
+      oidc: await this.oidc.publicInfo(),
     };
   }
 
@@ -53,7 +53,7 @@ export class AuthController {
   /** Sends the browser to the provider. */
   @Get("oidc/start")
   async oidcStart(@Res() res: FastifyReply) {
-    if (!this.oidc.enabled) return res.code(404).send({ statusCode: 404, message: "OpenID Connect is not configured" });
+    if (!(await this.oidc.publicInfo())) return res.code(404).send({ statusCode: 404, message: "OpenID Connect is not configured" });
     try {
       const { url, pending } = await this.oidc.start();
       res.setCookie(OIDC_COOKIE, JSON.stringify(pending), oidcCookieOpts);
@@ -69,7 +69,7 @@ export class AuthController {
     const raw = (req as FastifyRequest & { cookies?: Record<string, string | undefined> }).cookies?.[OIDC_COOKIE];
     res.clearCookie(OIDC_COOKIE, { path: oidcCookieOpts.path });
     const query = req.query as Record<string, string>;
-    if (!this.oidc.enabled || !raw) return res.redirect("/?oidc_error=failed", 302);
+    if (!raw || !(await this.oidc.publicInfo())) return res.redirect("/?oidc_error=failed", 302);
     if (query.error) return res.redirect(`/?oidc_error=${query.error === "access_denied" ? "denied" : "failed"}`, 302);
     let pending: OidcPending;
     try { pending = JSON.parse(raw) as OidcPending; } catch { return res.redirect("/?oidc_error=failed", 302); }

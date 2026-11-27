@@ -1,78 +1,34 @@
 import { describe, it, expect, afterAll, beforeAll } from "vitest";
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { makeApp } from "./helpers";
+import { startFakeProvider } from "./fake-oidc";
 import { OidcLoginError, OidcService } from "../src/auth/oidc.service";
+import { secretBlobs, settings } from "../src/db/schema";
 
-/** A tiny OpenID provider: discovery, JWKS, and a token endpoint that returns a signed id_token for the last code. */
-const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-const jwk = { ...(publicKey.export({ format: "jwk" }) as object), kid: "k1", alg: "RS256", use: "sig" };
-const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
-let server: Server;
-let issuer = "";
-let nextClaims: Record<string, unknown> = {};
-let lastChallenge = "";
+const ENV_KEYS = ["ARCANA_OIDC_ISSUER", "ARCANA_OIDC_CLIENT_ID", "ARCANA_OIDC_CLIENT_SECRET", "ARCANA_PUBLIC_URL", "ARCANA_OIDC_LABEL"];
 
-function idToken(claims: Record<string, unknown>) {
-  const head = b64({ alg: "RS256", kid: "k1", typ: "JWT" });
-  const body = b64({ iss: issuer, aud: "arcana", iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 300, ...claims });
-  return `${head}.${body}.${sign("RSA-SHA256", Buffer.from(`${head}.${body}`), privateKey).toString("base64url")}`;
-}
-
-beforeAll(async () => {
-  server = createServer((req, res) => {
-    const url = new URL(req.url!, issuer);
-    res.setHeader("Content-Type", "application/json");
-    if (url.pathname === "/.well-known/openid-configuration") {
-      return res.end(JSON.stringify({
-        issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, jwks_uri: `${issuer}/jwks`,
-        response_types_supported: ["code"], subject_types_supported: ["public"], id_token_signing_alg_values_supported: ["RS256"],
-      }));
-    }
-    if (url.pathname === "/jwks") return res.end(JSON.stringify({ keys: [jwk] }));
-    if (url.pathname === "/token") {
-      let body = "";
-      req.on("data", (c) => (body += c));
-      req.on("end", () => {
-        const p = new URLSearchParams(body);
-        const challenge = createHash("sha256").update(p.get("code_verifier") ?? "").digest("base64url");
-        if (p.get("code") !== "good-code" || challenge !== lastChallenge) { res.statusCode = 400; return res.end(JSON.stringify({ error: "invalid_grant" })); }
-        res.end(JSON.stringify({ access_token: "at", token_type: "Bearer", id_token: idToken(nextClaims) }));
-      });
-      return;
-    }
-    res.statusCode = 404; res.end("{}");
+describe("OpenID Connect configured by environment variables", () => {
+  let provider: Awaited<ReturnType<typeof startFakeProvider>>;
+  beforeAll(async () => {
+    provider = await startFakeProvider();
+    Object.assign(process.env, {
+      ARCANA_OIDC_ISSUER: provider.issuer, ARCANA_OIDC_CLIENT_ID: "arcana", ARCANA_OIDC_CLIENT_SECRET: "s3cret",
+      ARCANA_PUBLIC_URL: "http://arcana.test", ARCANA_OIDC_LABEL: "Acme SSO",
+    });
   });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
-  issuer = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  Object.assign(process.env, {
-    ARCANA_OIDC_ISSUER: issuer, ARCANA_OIDC_CLIENT_ID: "arcana", ARCANA_OIDC_CLIENT_SECRET: "s3cret",
-    ARCANA_PUBLIC_URL: "http://arcana.test", ARCANA_OIDC_LABEL: "Acme SSO",
+  afterAll(() => {
+    provider.close();
+    for (const k of ENV_KEYS) delete process.env[k];
   });
-});
-afterAll(() => {
-  server.close();
-  for (const k of ["ARCANA_OIDC_ISSUER", "ARCANA_OIDC_CLIENT_ID", "ARCANA_OIDC_CLIENT_SECRET", "ARCANA_PUBLIC_URL", "ARCANA_OIDC_LABEL"]) delete process.env[k];
-});
+  const signIn = (oidc: OidcService, claims: Record<string, unknown>) => provider.signIn(oidc, claims);
 
-async function signIn(oidc: OidcService, claims: Record<string, unknown>) {
-  const { url, pending } = await oidc.start();
-  const u = new URL(url);
-  expect(u.searchParams.get("code_challenge_method")).toBe("S256");
-  expect(u.searchParams.get("redirect_uri")).toBe("http://arcana.test/api/auth/oidc/callback");
-  lastChallenge = u.searchParams.get("code_challenge")!;
-  nextClaims = { nonce: pending.nonce, ...claims };
-  return oidc.finish({ code: "good-code", state: pending.state }, pending);
-}
-
-describe("OpenID Connect", () => {
   it("creates a user with no permissions, links only verified emails, refuses disabled users and bad state", async () => {
     const app = await makeApp();
     const admin = await app.auth.setup("root@example.com", "Root", "root password long");
-    const oidc = new OidcService(app.db, app.auth, app.audit);
-    expect(oidc.enabled).toBe(true);
-    expect(oidc.label).toBe("Acme SSO");
+    const oidc = new OidcService(app.db, app.auth, app.audit, app.keyring);
+    expect(await oidc.publicInfo()).toEqual({ label: "Acme SSO" });
+    // Environment variables win: the admin page is read-only.
+    expect((await oidc.settingsView()).managedByEnv).toBe(true);
+    await expect(oidc.saveSettings(admin.id, { enabled: false, issuer: "", clientId: "", scopes: "", label: "", publicUrl: "", linkByEmail: true })).rejects.toThrow(/environment variables/);
 
     // New person: account created just in time, no roles.
     const first = await signIn(oidc, { sub: "u-1", email: "Ada@Example.com", email_verified: true, name: "Ada L" });
@@ -101,6 +57,48 @@ describe("OpenID Connect", () => {
 
     // An OIDC-only account has no password, so local sign-in can't be used for it.
     await expect(app.auth.login("ada@example.com", "anything at all")).rejects.toThrow();
+    await app.close();
+  });
+});
+
+describe("OpenID Connect configured in the app", () => {
+  it("is set by an admin without a restart, keeps the client secret encrypted and never shows it again", async () => {
+    const provider = await startFakeProvider();
+    const app = await makeApp();
+    const admin = await app.auth.setup("root@example.com", "Root", "root password long");
+    const oidc = new OidcService(app.db, app.auth, app.audit, app.keyring);
+    expect(await oidc.publicInfo()).toBeNull();
+    expect(await oidc.settingsView()).toMatchObject({ managedByEnv: false, enabled: false, hasClientSecret: false });
+
+    const form = { enabled: true, issuer: provider.issuer, clientId: "arcana", scopes: "openid email profile", label: "Acme SSO", publicUrl: "http://arcana.test/", linkByEmail: true };
+    await expect(oidc.saveSettings(admin.id, { ...form, clientId: "" })).rejects.toThrow(/client ID/);
+    await expect(oidc.saveSettings(admin.id, { ...form, issuer: "ftp://x" })).rejects.toThrow(/https/);
+
+    const view = await oidc.saveSettings(admin.id, { ...form, clientSecret: "s3cret" });
+    expect(view).toMatchObject({ enabled: true, hasClientSecret: true, publicUrl: "http://arcana.test", callbackUrl: "http://arcana.test/api/auth/oidc/callback" });
+    expect(JSON.stringify(view)).not.toContain("s3cret");
+    const [row] = await app.db.select().from(settings);
+    expect(JSON.stringify(row!.value)).not.toContain("s3cret");
+    expect(await app.db.select().from(secretBlobs)).toHaveLength(1);
+
+    // Applied at once: the sign-in button appears and the flow works.
+    expect(await oidc.publicInfo()).toEqual({ label: "Acme SSO" });
+    const first = await provider.signIn(oidc, { sub: "u-1", email: "ada@example.com", email_verified: true });
+    expect(first.user.email).toBe("ada@example.com");
+
+    // Saving without a new secret keeps the stored one; a new secret replaces it.
+    expect((await oidc.saveSettings(admin.id, { ...form, label: "Company SSO" })).hasClientSecret).toBe(true);
+    await oidc.saveSettings(admin.id, { ...form, clientSecret: "rotated" });
+    expect(await app.db.select().from(secretBlobs)).toHaveLength(1);
+
+    // Turned off: no button, the flow refuses to start.
+    await oidc.saveSettings(admin.id, { ...form, enabled: false });
+    expect(await oidc.publicInfo()).toBeNull();
+    await expect(oidc.start()).rejects.toThrow(/not configured/);
+
+    expect(await oidc.testIssuer(provider.issuer)).toMatchObject({ ok: true, issuer: provider.issuer });
+    expect(await oidc.testIssuer("http://127.0.0.1:1")).toMatchObject({ ok: false });
+    provider.close();
     await app.close();
   });
 });
