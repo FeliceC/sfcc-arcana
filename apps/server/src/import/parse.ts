@@ -22,7 +22,48 @@ export interface ParsedSite { sfccSiteId: string; name: string | null; values: P
 export interface ParsedDefinition {
   attributeId: string; groupId: string; valueType: string; localizable: boolean; enumValues: string[] | null; isSecret: boolean;
 }
-export interface ParsedUpload { sites: ParsedSite[]; definitions: ParsedDefinition[]; skipped: string[]; warnings: string[] }
+export interface ParsedUpload { sites: ParsedSite[]; definitions: ParsedDefinition[]; skipped: string[]; warnings: string[]; notLoaded: NotLoaded[] }
+
+/** Why something in the file is not loaded; the web app translates each one. */
+export enum NotLoadedReason {
+  StandardPreferences = "standard_preferences",
+  SandboxValues = "sandbox_values",
+  UnrecognisedBlock = "unrecognised_block",
+  PreferenceWithoutId = "preference_without_id",
+  OtherObjectTypes = "other_object_types",
+  FileNotRead = "file_not_read",
+  UnknownPreference = "unknown_preference",
+  InvalidValue = "invalid_value",
+  NotAllowed = "not_allowed",
+  TypeConflict = "type_conflict",
+}
+/** `count` adds up the items' counts: values for preferences, files for files, types for object types. */
+export interface NotLoaded { reason: NotLoadedReason; count: number; items: { name: string; count: number }[] }
+
+export function notLoadedCollector() {
+  const byReason = new Map<NotLoadedReason, Map<string, number>>();
+  return {
+    add(reason: NotLoadedReason, name: string, count = 1) {
+      if (count <= 0) return;
+      const items = byReason.get(reason) ?? new Map<string, number>();
+      items.set(name, (items.get(name) ?? 0) + count);
+      byReason.set(reason, items);
+    },
+    list(): NotLoaded[] {
+      return [...byReason.entries()].map(([reason, items]) => ({
+        reason,
+        count: [...items.values()].reduce((a, b) => a + b, 0),
+        items: [...items.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+      }));
+    },
+  };
+}
+
+/** Skipped files grouped two folders deep, so a full site export doesn't list thousands of paths. */
+function skippedGroup(path: string) {
+  const parts = path.split("/");
+  return parts.length <= 3 ? path : `${parts.slice(0, 2).join("/")}/`;
+}
 
 const MAX_FILES = 20_000;
 const MAX_UNZIPPED = 200 * 1024 * 1024;
@@ -62,18 +103,29 @@ const text = (n: unknown): string => {
 };
 
 /** Values of one `<custom-preferences>` block. `all-instances` applies to every instance type. */
-export function parsePreferencesXml(xml: string, file = "preferences.xml"): { values: ParsedValue[]; warnings: string[] } {
+export interface ParsedPreferences {
+  values: ParsedValue[]; warnings: string[];
+  standard: number; sandbox: number; withoutId: number; unrecognisedBlocks: string[];
+}
+
+const preferenceCount = (block: unknown) => (((block as Node | undefined)?.["preference"] as unknown[] | undefined) ?? []).length;
+
+export function parsePreferencesXml(xml: string, file = "preferences.xml"): ParsedPreferences {
   const doc = parseXml(xml, file);
   const root = doc["preferences"] as Node | undefined;
   if (!root) throw new ImportFormatError(`${file}: the root element is not <preferences>`);
   const custom = root["custom-preferences"] as Node | undefined;
   const warnings: string[] = [];
-  if (!custom) return { values: [], warnings: [`${file}: no <custom-preferences> block`] };
+  const standardBlock = root["standard-preferences"] as Node | undefined;
+  const standard = standardBlock ? Object.keys(standardBlock).filter((k) => !k.startsWith("@_")).reduce((n, k) => n + preferenceCount(standardBlock[k]), 0) : 0;
+  if (!custom) return { values: [], warnings: [`${file}: no <custom-preferences> block`], standard, sandbox: 0, withoutId: 0, unrecognisedBlocks: [] };
+  let withoutId = 0;
+  const unrecognisedBlocks: string[] = [];
   const out = new Map<string, ParsedValue>();
   const read = (block: unknown, targets: ImportInstance[]) => {
     for (const p of ((block as Node | undefined)?.["preference"] as Node[] | undefined) ?? []) {
       const attributeId = String(p["@_preference-id"] ?? "");
-      if (!attributeId) { warnings.push(`${file}: a <preference> without preference-id was skipped`); continue; }
+      if (!attributeId) { withoutId++; warnings.push(`${file}: a <preference> without preference-id was skipped`); continue; }
       const locale = String(p["@_lang"] ?? p["@_xml:lang"] ?? "");
       const vals = p["value"] as unknown[] | undefined;
       const raw: string | string[] = vals ? vals.map(text) : text(p);
@@ -85,17 +137,19 @@ export function parsePreferencesXml(xml: string, file = "preferences.xml"): { va
   for (const inst of INSTANCES) read(custom[inst], [inst]);
   for (const k of Object.keys(custom)) {
     if (k === "sandbox") warnings.push(`${file}: values for <sandbox> were skipped (sandbox is not managed here)`);
-    else if (k !== "all-instances" && !INSTANCES.includes(k as ImportInstance) && !k.startsWith("@_")) warnings.push(`${file}: <${k}> was not recognised and was skipped`);
+    else if (k !== "all-instances" && !INSTANCES.includes(k as ImportInstance) && !k.startsWith("@_")) { unrecognisedBlocks.push(k); warnings.push(`${file}: <${k}> was not recognised and was skipped`); }
   }
-  return { values: [...out.values()], warnings };
+  return { values: [...out.values()], warnings, standard, sandbox: preferenceCount(custom["sandbox"]), withoutId, unrecognisedBlocks };
 }
 
 /** SitePreferences attribute definitions and their groups from a metadata file. */
-export function parseMetadataXml(xml: string, file = "meta.xml"): ParsedDefinition[] {
+export function parseMetadataXml(xml: string, file = "meta.xml"): { definitions: ParsedDefinition[]; otherTypes: string[] } {
   const doc = parseXml(xml, file);
   const meta = doc["metadata"] as Node | undefined;
-  if (!meta) return [];
-  const exts = ((meta["type-extension"] as Node[] | undefined) ?? []).filter((t) => t["@_type-id"] === "SitePreferences");
+  if (!meta) return { definitions: [], otherTypes: [] };
+  const all = (meta["type-extension"] as Node[] | undefined) ?? [];
+  const exts = all.filter((t) => t["@_type-id"] === "SitePreferences");
+  const otherTypes = all.map((t) => String(t["@_type-id"] ?? "")).filter((id) => id && id !== "SitePreferences");
   const defs: ParsedDefinition[] = [];
   for (const ext of exts) {
     const groupOf = new Map<string, string>();
@@ -119,7 +173,7 @@ export function parseMetadataXml(xml: string, file = "meta.xml"): ParsedDefiniti
       });
     }
   }
-  return defs;
+  return { definitions: defs, otherTypes };
 }
 
 function siteName(xml: string, file: string): string | null {
@@ -136,13 +190,17 @@ export function parseUpload(buf: Uint8Array, siteHint?: string): ParsedUpload {
     const xml = strFromU8(buf);
     // A metadata file on its own (system-objecttype-extensions.xml): definitions only, no values.
     if (/<metadata[\s>]/.test(xml.slice(0, 4000))) {
-      const definitions = parseMetadataXml(xml, "metadata.xml");
+      const { definitions, otherTypes } = parseMetadataXml(xml, "metadata.xml");
       if (!definitions.length) throw new ImportFormatError("This metadata file has no SitePreferences attribute definitions");
-      return { sites: [], definitions, skipped: [], warnings: [] };
+      const notLoaded = notLoadedCollector();
+      for (const t of otherTypes) notLoaded.add(NotLoadedReason.OtherObjectTypes, t);
+      return { sites: [], definitions, skipped: [], warnings: [], notLoaded: notLoaded.list() };
     }
     if (!siteHint) throw new ImportFormatError("A single preferences.xml needs the site it belongs to");
-    const { values, warnings } = parsePreferencesXml(strFromU8(buf), "preferences.xml");
-    return { sites: [{ sfccSiteId: siteHint, name: null, values }], definitions: [], skipped: [], warnings };
+    const prefs = parsePreferencesXml(strFromU8(buf), "preferences.xml");
+    const notLoaded = notLoadedCollector();
+    addPreferenceDrops(notLoaded, siteHint, prefs);
+    return { sites: [{ sfccSiteId: siteHint, name: null, values: prefs.values }], definitions: [], skipped: [], warnings: prefs.warnings, notLoaded: notLoaded.list() };
   }
   let files: Record<string, Uint8Array>;
   let total = 0; let count = 0;
@@ -168,6 +226,7 @@ export function parseUpload(buf: Uint8Array, siteHint?: string): ParsedUpload {
   const sites = new Map<string, ParsedSite>();
   const definitions = new Map<string, ParsedDefinition>();
   const warnings: string[] = [];
+  const notLoaded = notLoadedCollector();
   for (const [name, data] of Object.entries(files)) {
     const s = /(?:^|\/)sites\/([^/]+)\/(preferences|site)\.xml$/.exec(name);
     if (s) {
@@ -175,18 +234,31 @@ export function parseUpload(buf: Uint8Array, siteHint?: string): ParsedUpload {
       if (s[2] === "preferences") {
         const r = parsePreferencesXml(strFromU8(data), name);
         site.values.push(...r.values); warnings.push(...r.warnings);
+        addPreferenceDrops(notLoaded, s[1]!, r);
       } else site.name = siteName(strFromU8(data), name);
       sites.set(s[1]!, site);
       continue;
     }
-    const defs = parseMetadataXml(strFromU8(data), name);
+    const { definitions: defs, otherTypes } = parseMetadataXml(strFromU8(data), name);
     if (!defs.length) skipped.push(name);
     for (const d of defs) definitions.set(d.attributeId, d);
+    if (defs.length) for (const t of otherTypes) notLoaded.add(NotLoadedReason.OtherObjectTypes, t);
   }
+  for (const f of skipped) notLoaded.add(NotLoadedReason.FileNotRead, skippedGroup(f));
   if (!sites.size && !definitions.size) {
     throw new ImportFormatError("Nothing to import: the zip has neither sites/<site>/preferences.xml nor SitePreferences definitions in meta/");
   }
-  return { sites: [...sites.values()].sort((a, b) => a.sfccSiteId.localeCompare(b.sfccSiteId)), definitions: [...definitions.values()], skipped: skipped.sort(), warnings };
+  return {
+    sites: [...sites.values()].sort((a, b) => a.sfccSiteId.localeCompare(b.sfccSiteId)), definitions: [...definitions.values()],
+    skipped: skipped.sort(), warnings, notLoaded: notLoaded.list(),
+  };
+}
+
+function addPreferenceDrops(notLoaded: ReturnType<typeof notLoadedCollector>, site: string, prefs: ParsedPreferences) {
+  notLoaded.add(NotLoadedReason.StandardPreferences, site, prefs.standard);
+  notLoaded.add(NotLoadedReason.SandboxValues, site, prefs.sandbox);
+  notLoaded.add(NotLoadedReason.PreferenceWithoutId, site, prefs.withoutId);
+  for (const b of prefs.unrecognisedBlocks) notLoaded.add(NotLoadedReason.UnrecognisedBlock, `${site}: <${b}>`);
 }
 
 /** Turns the text of a value into the shape the editor stores for its type. Returns an error string when it doesn't fit. */

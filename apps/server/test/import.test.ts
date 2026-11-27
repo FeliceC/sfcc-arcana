@@ -141,6 +141,53 @@ describe("import and sites", () => {
   });
 });
 
+describe("import report: counts per site and what is not loaded", () => {
+  it("every value read is accounted for, and every drop has a reason", async () => {
+    const app = await makeApp();
+    await app.demo.seed();
+    const admin = await app.auth.setup("root@example.com", "Root", "root password long");
+    const svc = new ImportService(app.db, app.keyring, app.perms, app.audit, app.changesets);
+    const zip = zipSync({
+      "x/sites/Shop/preferences.xml": strToU8(`<?xml version="1.0" encoding="UTF-8"?>
+<preferences xmlns="http://www.demandware.com/xml/impex/preferences/2007-03-31">
+  <standard-preferences><all-instances>
+    <preference preference-id="SiteCurrency">EUR</preference><preference preference-id="SiteTimezone">UTC</preference>
+  </all-instances></standard-preferences>
+  <custom-preferences>
+    <all-instances><preference preference-id="enableApplePay">true</preference></all-instances>
+    <development><preference preference-id="freeShippingThreshold">abc</preference><preference>no id</preference></development>
+    <production><preference preference-id="unknownPref">x</preference></production>
+    <sandbox><preference preference-id="enableApplePay">false</preference></sandbox>
+    <foo><preference preference-id="enableApplePay">false</preference></foo>
+  </custom-preferences>
+</preferences>`),
+      "x/meta/system-objecttype-extensions.xml": strToU8(META),
+      "x/catalogs/a/one.xml": strToU8("<catalog/>"),
+      "x/catalogs/b/two.xml": strToU8("<catalog/>"),
+      "x/version.txt": strToU8("1"),
+    });
+    const r = await svc.run(admin.id, zip, { dryRun: true, baseline: true });
+
+    const shop = r.perSite.find((s) => s.site === "Shop")!;
+    expect(shop).toMatchObject({ isNew: true, values: 5, byInstance: { development: 2, staging: 1, production: 2 }, baselined: 3, invalid: 1, unknown: 1, unchanged: 0 });
+    expect(shop.baselined + shop.toChangeset + shop.notAllowed + shop.unchanged + shop.unknown + shop.invalid).toBe(shop.values);
+
+    expect(r.definitions).toMatchObject({ inFile: 2, withoutValues: 1 });
+    expect(r.definitions.new + r.definitions.existing).toBe(r.definitions.inFile);
+
+    const reason = (k: string) => r.notLoaded.find((n) => n.reason === k);
+    expect(reason("standard_preferences")).toEqual({ reason: "standard_preferences", count: 2, items: [{ name: "Shop", count: 2 }] });
+    expect(reason("sandbox_values")?.count).toBe(1);
+    expect(reason("preference_without_id")?.count).toBe(1);
+    expect(reason("unrecognised_block")?.items).toEqual([{ name: "Shop: <foo>", count: 1 }]);
+    expect(reason("other_object_types")?.items).toEqual([{ name: "Product", count: 1 }]);
+    expect(reason("file_not_read")?.items).toEqual([{ name: "x/catalogs/", count: 2 }, { name: "x/version.txt", count: 1 }]);
+    expect(reason("unknown_preference")?.items).toEqual([{ name: "unknownPref", count: 1 }]);
+    expect(reason("invalid_value")?.count).toBe(1);
+    await app.close();
+  });
+});
+
 describe("baseline import, metadata only, secret suggestions", () => {
   const META2 = `<?xml version="1.0" encoding="UTF-8"?>
 <metadata xmlns="http://www.demandware.com/xml/impex/metadata/2006-10-31">

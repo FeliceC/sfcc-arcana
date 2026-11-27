@@ -8,7 +8,7 @@ import { decryptSecret, encryptSecret, type Keyring, type SecretBlob } from "../
 import { grantAllows, PermissionsService } from "../permissions/permissions.service";
 import { AuditService } from "../audit/audit.service";
 import { ChangesetsService, secretAad } from "../changesets/changesets.service";
-import { coerce, parseUpload, type ParsedDefinition } from "./parse";
+import { coerce, notLoadedCollector, NotLoadedReason, parseUpload, type ImportInstance, type NotLoaded, type ParsedDefinition } from "./parse";
 
 export interface ImportChange {
   site: string; attributeId: string; groupId: string; instanceType: InstanceType; locale: string;
@@ -40,6 +40,25 @@ export interface ImportReport {
   /** New definitions whose name looks like a credential although SFCC types them as plain text. */
   suggestedSecrets: string[];
   definitionsOnly: boolean;
+  perSite: ImportSiteSummary[];
+  definitions: ImportDefinitionsSummary;
+  /** What the file holds and is not loaded, grouped by reason. */
+  notLoaded: NotLoaded[];
+}
+
+/** One site of the file. `values` always equals baselined + toChangeset + notAllowed + unchanged + unknown + invalid. */
+export interface ImportSiteSummary {
+  site: string; isNew: boolean;
+  /** Values read for each instance type; an all-instances value counts once per instance type. */
+  values: number; byInstance: Record<ImportInstance, number>;
+  baselined: number; toChangeset: number; notAllowed: number; unchanged: number; unknown: number; invalid: number;
+}
+
+export interface ImportDefinitionsSummary {
+  inFile: number; new: number; existing: number;
+  /** Defined in the file but with no value in any of its sites. */
+  withoutValues: number;
+  typeConflicts: number;
 }
 
 export interface ImportOptions {
@@ -85,14 +104,21 @@ export class ImportService {
       enumValues: (d.enumValues as string[] | null) ?? null, isSecret: d.isSecret,
     }]));
     const warnings = [...parsed.warnings];
+    const notLoaded = notLoadedCollector();
+    for (const n of parsed.notLoaded) for (const i of n.items) notLoaded.add(n.reason, i.name, i.count);
     const definitionsNew: ParsedDefinition[] = [];
+    let typeConflicts = 0;
     for (const d of parsed.definitions) {
       const ex = defByAttr.get(d.attributeId);
       if (!ex) {
         const nd = { ...d, isSecret: d.isSecret || (markSecret.has(d.attributeId) && SECRET_TYPES.has(d.valueType)) };
         definitionsNew.push(nd); defByAttr.set(d.attributeId, nd); continue;
       }
-      if (ex.valueType !== d.valueType) warnings.push(`${d.attributeId}: type ${d.valueType} in the file, ${ex.valueType} here. The definition here was kept.`);
+      if (ex.valueType !== d.valueType) {
+        typeConflicts++;
+        notLoaded.add(NotLoadedReason.TypeConflict, `${d.attributeId}: ${d.valueType} → ${ex.valueType}`);
+        warnings.push(`${d.attributeId}: type ${d.valueType} in the file, ${ex.valueType} here. The definition here was kept.`);
+      }
     }
     if (sitesNew.length && !(await this.perms.can(actorId, "manage_sites"))) {
       throw new ForbiddenException(`The file holds sites that don't exist here (${sitesNew.map((s) => s.sfccSiteId).join(", ")}): creating them needs the manage sites permission`);
@@ -108,6 +134,12 @@ export class ImportService {
       changes: [], unchanged: 0, unknown: [], invalid: [], denied: 0,
       skippedFiles: parsed.skipped, warnings,
       baselined: 0, needsMeta: false, definitionsOnly: parsed.sites.length === 0,
+      perSite: [], notLoaded: [],
+      definitions: {
+        inFile: parsed.definitions.length, new: definitionsNew.length, existing: parsed.definitions.length - definitionsNew.length,
+        withoutValues: parsed.definitions.filter((d) => !parsed.sites.some((s) => s.values.some((v) => v.attributeId === d.attributeId))).length,
+        typeConflicts,
+      },
       suggestedSecrets: definitionsNew.filter((d) => !d.isSecret && SECRET_TYPES.has(d.valueType) && SECRET_NAME.test(d.attributeId)).map((d) => d.attributeId)
         .concat(parsed.definitions.filter((d) => !d.isSecret && SECRET_TYPES.has(d.valueType) && markSecret.has(d.attributeId)).map((d) => d.attributeId))
         .filter((v, i, a) => a.indexOf(v) === i),
@@ -132,19 +164,34 @@ export class ImportService {
     for (const ps of parsed.sites) {
       const site = siteBySfcc.get(ps.sfccSiteId);
       const current = site ? await this.currentValues(site.id) : new Map<string, unknown>();
+      const summary: ImportSiteSummary = {
+        site: ps.sfccSiteId, isNew: report.sitesNew.includes(ps.sfccSiteId),
+        values: ps.values.length, byInstance: { development: 0, staging: 0, production: 0 },
+        baselined: 0, toChangeset: 0, notAllowed: 0, unchanged: 0, unknown: 0, invalid: 0,
+      };
+      report.perSite.push(summary);
       for (const v of ps.values) {
+        summary.byInstance[v.instanceType]++;
         const def = defByAttr.get(v.attributeId);
-        if (!def) { report.unknown.push({ site: ps.sfccSiteId, attributeId: v.attributeId }); continue; }
+        if (!def) {
+          summary.unknown++; notLoaded.add(NotLoadedReason.UnknownPreference, v.attributeId);
+          report.unknown.push({ site: ps.sfccSiteId, attributeId: v.attributeId }); continue;
+        }
         const locale = def.localizable && v.locale !== "x-default" ? v.locale : "";
         const c = coerce(v.raw, def.valueType, def.enumValues);
-        if ("error" in c) { report.invalid.push({ site: ps.sfccSiteId, attributeId: v.attributeId, instanceType: v.instanceType, error: c.error }); continue; }
-        if (def.isSecret && typeof c.value !== "string") { report.invalid.push({ site: ps.sfccSiteId, attributeId: v.attributeId, instanceType: v.instanceType, error: "a secret must hold text" }); continue; }
+        const invalid = (error: string) => {
+          summary.invalid++; notLoaded.add(NotLoadedReason.InvalidValue, `${ps.sfccSiteId} · ${v.attributeId} · ${v.instanceType}: ${error}`);
+        };
+        if ("error" in c) { invalid(c.error); report.invalid.push({ site: ps.sfccSiteId, attributeId: v.attributeId, instanceType: v.instanceType, error: c.error }); continue; }
+        if (def.isSecret && typeof c.value !== "string") { invalid("a secret must hold text"); report.invalid.push({ site: ps.sfccSiteId, attributeId: v.attributeId, instanceType: v.instanceType, error: "a secret must hold text" }); continue; }
         const key = `${def.id}|${v.instanceType}|${locale}`;
         const from = def.id ? current.get(key) : undefined;
-        if (from !== undefined && same(from, c.value)) { report.unchanged++; continue; }
+        if (from !== undefined && same(from, c.value)) { report.unchanged++; summary.unchanged++; continue; }
         const baseline = !!opts.baseline && from === undefined;
         const allowed = baseline || myGrants.some((g) => grantAllows(g, "edit", { siteId: site?.id, groupId: def.groupId, instanceType: v.instanceType }));
-        if (!allowed) report.denied++;
+        if (!allowed) { report.denied++; summary.notAllowed++; notLoaded.add(NotLoadedReason.NotAllowed, `${ps.sfccSiteId} · ${def.groupId}`); }
+        else if (baseline) summary.baselined++;
+        else summary.toChangeset++;
         report.changes.push({
           site: ps.sfccSiteId, attributeId: def.attributeId, groupId: def.groupId, instanceType: v.instanceType, locale,
           from: def.isSecret ? (from === undefined ? null : "••••••••") : from ?? null,
@@ -164,6 +211,7 @@ export class ImportService {
       report.changesetId = cs.id;
     }
     report.needsMeta = report.unknown.length > 0;
+    report.notLoaded = notLoaded.list();
     if (!opts.dryRun) {
       await this.audit.record({
         actorId, action: "import.xml", target: report.changesetId ?? undefined, ip: opts.ip,
