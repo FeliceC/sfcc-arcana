@@ -607,3 +607,69 @@ button.tree-node.env:not(.on):hover { border-color: color-mix(in oklab, var(--ac
 .dialog .label b.mono { font-weight: 600; color: var(--ink); background: var(--w-fill); padding: 1px 6px; border-radius: 4px; }
 .dialog .label + .label { margin-top: 10px; }
 .input[aria-invalid="true"] { border-color: color-mix(in oklab, var(--danger) 55%, transparent); }
+
+/* import: two steps, callouts, long diffs */
+.imp-steps { list-style: none; padding: 0; margin: 0 0 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.imp-steps li { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--w-line); background: var(--w-bg); }
+.imp-steps li b { font-weight: 600; }
+.imp-steps li small { font-size: 12px; line-height: 1.45; }
+.imp-steps li.todo { border-color: color-mix(in oklab, var(--action) 40%, transparent); box-shadow: inset 3px 0 0 var(--action); }
+.imp-steps li.ok { box-shadow: inset 3px 0 0 #3f9a5a; }
+.imp-steps li.wait { opacity: .7; }
+.callout { display: block; margin: 14px 0; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--w-line-2); background: var(--w-bg); }
+.callout p { margin: 4px 0 0; color: var(--muted); }
+.callout.bad { border-color: color-mix(in oklab, var(--danger) 35%, transparent); background: color-mix(in oklab, var(--danger) 6%, var(--w-bg)); }
+.callout.bad b { color: var(--danger); }
+.callout.choice { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; border-color: color-mix(in oklab, var(--action) 35%, transparent); }
+.callout.choice input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--action); flex: none; }
+.callout.choice > span { display: flex; flex-direction: column; gap: 4px; }
+.callout.choice > span > span { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.secret-picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.rev-more { all: unset; display: block; width: 100%; box-sizing: border-box; text-align: center; padding: 10px; cursor: pointer; color: var(--action); font-weight: 500; border-top: 1px solid var(--w-line); }
+.rev-more:hover { background: var(--w-fill); }
+.rev-stat { display: inline-flex; gap: 10px; align-items: center; font-size: 12px; }
+.imp-done { margin: 16px 0; padding: 16px 18px; border-radius: 12px; background: #e3eee5; border: 1px solid #bcd6c2; }
+.imp-done h2 { margin: 0 0 6px; font-size: 18px; font-weight: 600; }
+.imp-done ul { margin: 0 0 12px; padding-left: 18px; }
+
+/* review list: hundreds of changes, grouped, filterable, with viewed marks */
+.review-bar { position: sticky; top: 52px; z-index: 20; margin: 0 0 14px; padding: 10px 12px; border-radius: 12px; background: color-mix(in oklab, var(--w-bg) 92%, transparent); backdrop-filter: blur(8px); box-shadow: 0 0 0 1px var(--w-line), 0 10px 24px -18px rgba(0,0,0,.35); }
+.push-right { margin-left: auto; }
+.rl { display: flex; flex-direction: column; gap: 12px; }
+.rl-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rl-bar .input[type=search] { flex: 1 1 240px; min-width: 0; }
+.rl-bar select.input { width: auto; }
+.seg { display: inline-flex; border-radius: 9px; border: 1px solid var(--w-line-2); overflow: hidden; background: var(--w-bg); }
+.seg button { all: unset; cursor: pointer; padding: 6px 10px; font-size: 13px; color: var(--w-soft); }
+.seg button + button { border-left: 1px solid var(--w-line-2); }
+.seg button span { font-size: 11px; opacity: .75; margin-left: 2px; }
+.seg button[aria-pressed=true] { background: var(--w-tint); color: var(--w-accent-text); }
+.seg button:focus-visible { outline: 2px solid var(--action); outline-offset: -2px; }
+.rl-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 13px; color: var(--w-soft); }
+.rl-meter { width: 160px; height: 6px; border-radius: 99px; background: var(--w-fill); overflow: hidden; box-shadow: inset 0 0 0 1px var(--w-line); }
+.rl-meter i { display: block; height: 100%; background: #3f9a5a; transition: width .2s; }
+.rl-check { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.rl-group { border: 1px solid var(--w-line); border-radius: 12px; background: var(--w-bg); overflow: hidden; }
+.rl-group > header { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--w-fill); border-bottom: 1px solid var(--w-line); font-size: 13px; }
+.rl-toggle { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.rl-toggle svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; transition: transform .15s; }
+.rl-toggle[aria-expanded=false] svg { transform: rotate(-90deg); }
+.rl-toggle b { font-weight: 600; font-size: 14px; }
+.rl-row { display: grid; grid-template-columns: 34px minmax(180px, 1.2fr) 110px minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; padding: 8px 12px; border-top: 1px solid var(--w-line); font-size: 13px; cursor: pointer; }
+.rl-row.head { cursor: default; border-top: 0; font: 500 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--w-soft); padding-top: 9px; padding-bottom: 9px; }
+.rl-row:not(.head):hover { background: color-mix(in oklab, var(--w-fill) 60%, transparent); }
+.rl-row.is-viewed { opacity: .55; }
+.rl-row input { width: 16px; height: 16px; accent-color: #3f9a5a; margin: 1px 0 0; }
+.rl-name b { font-weight: 600; word-break: break-word; }
+.rl-tag { margin-left: 6px; font-style: normal; font-size: 11px; padding: 1px 6px; border-radius: 6px; }
+.rl-tag.same { background: var(--w-fill); color: var(--w-soft); }
+.rl-tag.new { background: #dbe2f3; color: var(--w-accent-text); }
+.rl-val { font: 12.5px/1.45 var(--mono); word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding: 2px 6px; border-radius: 5px; }
+.rl-row.is-open .rl-val { -webkit-line-clamp: unset; display: block; white-space: pre-wrap; }
+.rl-val.before { background: color-mix(in oklab, #f0dcd8 55%, transparent); }
+.rl-val.after { background: color-mix(in oklab, #d9e8dc 70%, transparent); }
+@media (max-width: 860px) {
+  .rl-row { grid-template-columns: 28px 1fr; }
+  .rl-row.head { display: none; }
+  .rl-row > span:nth-child(n+3) { grid-column: 2; }
+}

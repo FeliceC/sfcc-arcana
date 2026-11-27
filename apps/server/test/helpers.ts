@@ -14,7 +14,8 @@ import { ValuesService } from "../src/values/values.service";
 import { DemoService } from "../src/demo/demo.service";
 
 export async function makeApp() {
-  const client = new PGlite();
+  // Same as in DatabaseModule: Drizzle parses json/jsonb, the driver must not parse them first.
+  const client = new PGlite({ parsers: { 114: (v: string) => v, 3802: (v: string) => v } });
   const db = drizzle(client, { schema }) as unknown as Database;
   await migrate(db as never, { migrationsFolder: join(__dirname, "..", "drizzle") });
   const keyring: Keyring = { current: 1, keys: new Map([[1, randomBytes(32)]]) };

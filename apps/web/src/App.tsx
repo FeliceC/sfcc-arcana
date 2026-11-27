@@ -120,7 +120,7 @@ function Shell() {
   } else if (section === "changesets") {
     view = <ChangesetList navigate={navigate} me={me} />;
   } else if (section === "import" && can(grants, "edit")) {
-    view = <Import sites={sites} navigate={navigate} onDone={reloadCatalog} />;
+    view = <Import sites={sites} defs={defs} isAdmin={isAdmin} navigate={navigate} onDone={reloadCatalog} />;
   } else if (section === "manage-sites" && can(grants, "manage_sites")) {
     view = <SitesAdmin sites={sites} onChanged={reloadCatalog} toast={toast} navigate={navigate} />;
   } else if (section === "backups") {

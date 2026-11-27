@@ -40,12 +40,13 @@ export interface SfccEnvInput { name: string; kind: InstanceType; host: string; 
 export interface Policy { siteId: string | null; groupId: string | null; instanceType: InstanceType | null; requiredApprovals: number; allowSelfApproval: boolean }
 export interface Snapshot { id: string; trigger: string; checksum: string; createdAt: string; storageUri: string }
 
-export interface ImportChange { site: string; attributeId: string; groupId: string; instanceType: InstanceType; locale: string; from: unknown; to: unknown; secret: boolean; allowed: boolean }
+export interface ImportChange { site: string; attributeId: string; groupId: string; instanceType: InstanceType; locale: string; from: unknown; to: unknown; secret: boolean; allowed: boolean; baseline: boolean }
 export interface ImportReport {
   dryRun: boolean; changesetId: string | null; sitesNew: string[]; sitesExisting: string[]; definitionsNew: string[];
   changes: ImportChange[]; unchanged: number; unknown: { site: string; attributeId: string }[];
   invalid: { site: string; attributeId: string; instanceType: string; error: string }[]; denied: number;
   skippedFiles: string[]; warnings: string[];
+  baselined: number; needsMeta: boolean; suggestedSecrets: string[]; definitionsOnly: boolean;
 }
 
 export class ApiError extends Error {
@@ -83,6 +84,8 @@ export const api = {
   setItem: (id: string, item: { siteId: string; definitionId: string; instanceType: InstanceType; value: unknown }) =>
     call<{ ok: true }>("PUT", `/changesets/${id}/items`, item),
   submit: (id: string) => call<Changeset>("POST", `/changesets/${id}/submit`),
+  removeItems: (id: string, ids: string[]) => call<{ removed: number }>("POST", `/changesets/${id}/items/remove`, { ids }),
+  discardChangeset: (id: string) => call<{ ok: boolean }>("DELETE", `/changesets/${id}`),
   review: (id: string, decision: "approved" | "rejected", comment?: string) =>
     call<Changeset>("POST", `/changesets/${id}/review`, { decision, comment }),
   publish: (id: string) => call<Changeset>("POST", `/changesets/${id}/publish`),
@@ -106,9 +109,11 @@ export const api = {
   audit: () => call<AuditEntry[]>("GET", "/admin/audit"),
   createSite: (b: { sfccSiteId: string; name?: string }) => call<Site>("POST", "/sites", b),
   deleteSite: (id: string, confirm: string) => call<{ ok: true; backupId: string; values: number; pendingItems: number }>("DELETE", `/sites/${id}`, { confirm }),
-  importFile: async (file: File, dryRun: boolean, site?: string): Promise<ImportReport> => {
+  importFile: async (file: File, dryRun: boolean, site?: string, opts: { baseline?: boolean; secrets?: string[] } = {}): Promise<ImportReport> => {
     const q = new URLSearchParams({ dryRun: String(dryRun), name: file.name });
     if (site) q.set("site", site);
+    if (opts.baseline) q.set("baseline", "true");
+    if (opts.secrets?.length) q.set("secrets", opts.secrets.join(","));
     const isZip = /\.zip$/i.test(file.name);
     const res = await fetch(`/api/import?${q}`, {
       method: "POST", credentials: "same-origin",
@@ -134,6 +139,7 @@ export function formatValue(v: unknown): string {
   if (v === null || v === undefined || v === "") return "";
   if (Array.isArray(v)) return v.join(", ");
   if (typeof v === "boolean") return v ? "true" : "false";
+  if (typeof v === "object") return JSON.stringify(v);
   return String(v);
 }
 

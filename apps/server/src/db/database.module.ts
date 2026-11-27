@@ -17,7 +17,9 @@ export type { Database } from "./types";
       useFactory: () => {
         const url = process.env.DATABASE_URL;
         if (!url) throw new Error("DATABASE_URL is not set");
-        return postgres(url, { max: 10 });
+        // Drizzle parses json/jsonb itself: if the driver parsed them too, a string value that happens to be valid JSON
+        // ("5", "true", '[{"ID":…}]', common in SFCC preferences) would come back as a number, boolean or object.
+        return postgres(url, { max: 10, types: { jsonText: { to: 114, from: [114, 3802], serialize: (v: string) => v, parse: (v: string) => v } } });
       },
     },
     {

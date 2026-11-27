@@ -140,3 +140,60 @@ describe("import and sites", () => {
     expect(await app.db.select().from(changesetItems).where(eq(changesetItems.siteId, ns!.id))).toHaveLength(0);
   });
 });
+
+describe("baseline import, metadata only, secret suggestions", () => {
+  const META2 = `<?xml version="1.0" encoding="UTF-8"?>
+<metadata xmlns="http://www.demandware.com/xml/impex/metadata/2006-10-31">
+  <type-extension type-id="SitePreferences">
+    <custom-attribute-definitions>
+      <attribute-definition attribute-id="shopMode"><type>string</type></attribute-definition>
+      <attribute-definition attribute-id="Acme_API_Key"><type>string</type></attribute-definition>
+    </custom-attribute-definitions>
+    <group-definitions><attribute-group group-id="Shop"><attribute attribute-id="shopMode"/><attribute attribute-id="Acme_API_Key"/></attribute-group></group-definitions>
+  </type-extension>
+</metadata>`;
+  const values = (mode: string) => zipSync({
+    "x/sites/Acme/preferences.xml": strToU8(PREFS(`<production>
+      <preference preference-id="shopMode">${mode}</preference>
+      <preference preference-id="Acme_API_Key">k-123</preference></production>`)),
+  });
+
+  it("imports metadata alone, suggests secrets by name, then uses the first values as the current state", async () => {
+    const app = await makeApp();
+    const admin = await app.auth.setup("root@example.com", "Root", "root password long");
+    const svc = new ImportService(app.db, app.keyring, app.perms, app.audit, app.changesets);
+
+    // Values before the metadata: nothing is known, and the report says the metadata is missing.
+    const early = await svc.run(admin.id, values("open"), { dryRun: true });
+    expect(early.needsMeta).toBe(true);
+
+    // Metadata alone (the single XML file).
+    const meta = await svc.run(admin.id, strToU8(META2), { dryRun: true });
+    expect(meta.definitionsOnly).toBe(true);
+    expect(meta.suggestedSecrets).toEqual(["Acme_API_Key"]);
+    await svc.run(admin.id, strToU8(META2), { dryRun: false, secrets: ["Acme_API_Key"] });
+    const defs = await app.db.query.preferenceDefinitions.findMany();
+    expect(defs.find((d) => d.attributeId === "Acme_API_Key")!.isSecret).toBe(true);
+
+    // First values: baseline, current at once, no changeset; the secret is stored encrypted.
+    const first = await svc.run(admin.id, values("open"), { dryRun: false, baseline: true });
+    expect(first.baselined).toBe(2);
+    expect(first.changesetId).toBeNull();
+    const vs = await app.db.select().from(preferenceValueVersions);
+    expect(vs).toHaveLength(2);
+    const key = vs.find((v) => v.valueSecretId)!;
+    expect(key.valuePlain).toBeNull();
+    expect(vs.find((v) => !v.valueSecretId)!.valuePlain).toBe("open");
+
+    // A later import with a different value never overwrites: it becomes a changeset.
+    const second = await svc.run(admin.id, values("closed"), { dryRun: false, baseline: true });
+    expect(second.baselined).toBe(0);
+    expect(second.changesetId).not.toBeNull();
+    expect(second.unchanged).toBe(1);
+
+    // Baseline is admin only.
+    const reader = await app.auth.createUser(admin.id, "r@example.com", "R", "reader password long");
+    await expect(svc.run(reader.id, values("x"), { dryRun: true, baseline: true })).rejects.toThrow(/admin/);
+    await app.close();
+  });
+});

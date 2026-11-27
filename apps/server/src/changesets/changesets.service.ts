@@ -9,7 +9,7 @@ import {
   approvalPolicies, approvals, changesetItems, changesets, preferenceDefinitions,
   preferenceValueVersions, secretBlobs, users,
 } from "../db/schema";
-import { PermissionsService, type Scope } from "../permissions/permissions.service";
+import { grantAllows, PermissionsService, type Scope } from "../permissions/permissions.service";
 import { AuditService } from "../audit/audit.service";
 import { KEYRING } from "../crypto/tokens";
 import { encryptSecret, type Keyring } from "../crypto/secrets";
@@ -124,6 +124,83 @@ export class ChangesetsService {
       actorId, action: "changeset.item_set", target: changesetId,
       details: { siteId: input.siteId, definitionId: def.id, instanceType: input.instanceType, locale, secret: def.isSecret },
     });
+  }
+
+  /**
+   * Many values at once (imports, time machine): one transaction, permissions read once, one audit entry.
+   * Same rules as setItem: author only, edit permission on each value, back to draft.
+   */
+  async setItems(actorId: string, changesetId: string, inputs: ItemInput[], auditAction = "changeset.items_set"): Promise<void> {
+    const cs = await this.get(changesetId);
+    if (cs.authorId !== actorId) throw new ForbiddenException("Only the author can edit a changeset");
+    if (cs.status === "published" || cs.status === "rolled_back") throw new ConflictException(`Changeset is ${cs.status}`);
+    if (!inputs.length) return;
+    const defs = await this.db.select().from(preferenceDefinitions)
+      .where(inArray(preferenceDefinitions.id, [...new Set(inputs.map((i) => i.definitionId))]));
+    const defById = new Map(defs.map((d) => [d.id, d]));
+    const gs = await this.perms.grantsFor(actorId);
+    for (const i of inputs) {
+      const def = defById.get(i.definitionId);
+      if (!def) throw new BadRequestException("Unknown preference");
+      if (!gs.some((g) => grantAllows(g, "edit", { siteId: i.siteId, groupId: def.groupId, instanceType: i.instanceType }))) {
+        throw new ForbiddenException(`No edit permission for ${def.attributeId}`);
+      }
+      if (def.isSecret && typeof i.value !== "string") throw new BadRequestException("Secret values must be strings");
+    }
+    await this.db.transaction(async (tx) => {
+      for (const i of inputs) {
+        const def = defById.get(i.definitionId)!;
+        const locale = i.locale ?? "";
+        let valuePlain: unknown = i.value;
+        let valueSecretId: string | null = null;
+        if (def.isSecret) {
+          const blob = encryptSecret(i.value as string, this.keyring, secretAad(i.siteId, def.id, i.instanceType, locale));
+          const [row] = await tx.insert(secretBlobs).values(blob).returning({ id: secretBlobs.id });
+          valueSecretId = row!.id; valuePlain = null;
+        }
+        await tx.delete(changesetItems).where(and(
+          eq(changesetItems.changesetId, changesetId), eq(changesetItems.siteId, i.siteId),
+          eq(changesetItems.definitionId, def.id), eq(changesetItems.instanceType, i.instanceType), eq(changesetItems.locale, locale),
+        ));
+        await tx.insert(changesetItems).values({ changesetId, siteId: i.siteId, definitionId: def.id, instanceType: i.instanceType, locale, valuePlain, valueSecretId });
+      }
+      await tx.update(changesets).set({ status: "draft", contentHash: null, scheduledAt: null, scheduledBy: null }).where(eq(changesets.id, changesetId));
+    });
+    await this.audit.record({ actorId, action: auditAction, target: changesetId, details: { items: inputs.length } });
+  }
+
+  /** Removes items (e.g. values that turned out equal to the current ones). Same effect as an edit: back to draft. */
+  async removeItems(actorId: string, changesetId: string, itemIds: string[]): Promise<number> {
+    const cs = await this.get(changesetId);
+    if (cs.authorId !== actorId) throw new ForbiddenException("Only the author can edit a changeset");
+    if (cs.status === "published" || cs.status === "rolled_back") throw new ConflictException(`Changeset is ${cs.status}`);
+    if (!itemIds.length) return 0;
+    const n = await this.db.transaction(async (tx) => {
+      const gone = await tx.delete(changesetItems)
+        .where(and(eq(changesetItems.changesetId, changesetId), inArray(changesetItems.id, itemIds)))
+        .returning({ blob: changesetItems.valueSecretId });
+      const blobs = gone.map((g) => g.blob).filter((b): b is string => !!b);
+      if (blobs.length) await tx.delete(secretBlobs).where(inArray(secretBlobs.id, blobs));
+      await tx.update(changesets).set({ status: "draft", contentHash: null, scheduledAt: null, scheduledBy: null }).where(eq(changesets.id, changesetId));
+      return gone.length;
+    });
+    await this.audit.record({ actorId, action: "changeset.items_removed", target: changesetId, details: { items: n } });
+    return n;
+  }
+
+  /** Throws away an unpublished changeset: its items, their encrypted values and its approvals. */
+  async discard(actorId: string, changesetId: string): Promise<void> {
+    const cs = await this.get(changesetId);
+    if (cs.authorId !== actorId && !(await this.perms.can(actorId, "admin"))) throw new ForbiddenException("Only the author or an admin can discard a changeset");
+    if (cs.status === "published" || cs.status === "rolled_back") throw new ConflictException("A published changeset is part of the history and can't be discarded");
+    await this.db.transaction(async (tx) => {
+      const gone = await tx.delete(changesetItems).where(eq(changesetItems.changesetId, changesetId)).returning({ blob: changesetItems.valueSecretId });
+      const blobs = gone.map((g) => g.blob).filter((b): b is string => !!b);
+      if (blobs.length) await tx.delete(secretBlobs).where(inArray(secretBlobs.id, blobs));
+      await tx.delete(approvals).where(eq(approvals.changesetId, changesetId));
+      await tx.delete(changesets).where(eq(changesets.id, changesetId));
+    });
+    await this.audit.record({ actorId, action: "changeset.discarded", target: changesetId, details: { title: cs.title } });
   }
 
   async submit(actorId: string, changesetId: string): Promise<Changeset> {

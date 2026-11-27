@@ -1,10 +1,14 @@
 import { useMemo, useRef, useState } from "react";
-import { api, formatValue, type ImportReport, type Site } from "./api";
+import { api, formatValue, type Definition, type ImportReport, type Site } from "./api";
 import { useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/en";
 import { Chip } from "./ui";
 
-export function Import({ sites, navigate, onDone }: { sites: Site[]; navigate: (h: string) => void; onDone: () => Promise<void> }) {
+const SHOW = 40;
+
+export function Import({ sites, defs, isAdmin, navigate, onDone }: {
+  sites: Site[]; defs: Definition[]; isAdmin: boolean; navigate: (h: string) => void; onDone: () => Promise<void>;
+}) {
   const { t } = useI18n();
   const [file, setFile] = useState<File | null>(null);
   const [site, setSite] = useState("");
@@ -14,16 +18,35 @@ export function Import({ sites, navigate, onDone }: { sites: Site[]; navigate: (
   const [drag, setDrag] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const isZip = !!file && /\.zip$/i.test(file.name);
+  const [isMeta, setIsMeta] = useState(false);
+  // Baseline: values SFCC already holds and that aren't here yet become current at once (admin only).
+  const [baseline, setBaseline] = useState(isAdmin);
+  const [secrets, setSecrets] = useState<Set<string>>(new Set());
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [done, setDone] = useState<ImportReport | null>(null);
+  const noDefs = defs.length === 0;
 
-  function pick(f: File | undefined) {
+  async function pick(f: File | undefined) {
     if (!f) return;
-    setFile(f); setReport(null); setError(null);
+    setFile(f); setReport(null); setError(null); setDone(null); setSecrets(new Set()); setOpen({});
+    // A single metadata XML needs no site.
+    setIsMeta(!/\.zip$/i.test(f.name) && /<metadata[\s>]/.test(await f.slice(0, 4000).text()));
   }
 
-  async function analyse() {
+  const opts = (sec = secrets) => ({ baseline: isAdmin && baseline, secrets: [...sec] });
+
+  async function analyse(sec?: Set<string>, base = baseline) {
     if (!file) return;
     setBusy(true); setError(null);
-    try { setReport(await api.importFile(file, true, isZip ? undefined : site)); }
+    try {
+      const r = await api.importFile(file, true, isZip || isMeta ? undefined : site, { baseline: isAdmin && base, secrets: [...(sec ?? secrets)] });
+      // Suggested secrets start ticked: an API key in clear is the worse mistake.
+      if (!sec && r.suggestedSecrets.length) {
+        const all = new Set(r.suggestedSecrets);
+        setSecrets(all);
+      }
+      setReport(r);
+    }
     catch (e) { setError((e as Error).message); setReport(null); }
     finally { setBusy(false); }
   }
@@ -32,10 +55,10 @@ export function Import({ sites, navigate, onDone }: { sites: Site[]; navigate: (
     if (!file) return;
     setBusy(true); setError(null);
     try {
-      const r = await api.importFile(file, false, isZip ? undefined : site);
+      const r = await api.importFile(file, false, isZip || isMeta ? undefined : site, opts());
       await onDone();
-      if (r.changesetId) navigate(`#/changesets/${r.changesetId}`);
-      else setReport(r);
+      if (r.changesetId && r.baselined === 0) navigate(`#/changesets/${r.changesetId}`);
+      else { setDone(r); setReport(null); }
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -45,23 +68,36 @@ export function Import({ sites, navigate, onDone }: { sites: Site[]; navigate: (
     for (const c of report?.changes ?? []) m.set(c.site, [...(m.get(c.site) ?? []), c]);
     return [...m.entries()];
   }, [report]);
-  const writable = (report?.changes.length ?? 0) - (report?.denied ?? 0);
+  const writable = (report?.changes.length ?? 0) - (report?.denied ?? 0) - (report?.baselined ?? 0);
 
   return (
     <div className="page">
-      <div className="page-head"><div><h1>{t("imp.title")}</h1><p>{t("imp.intro")}</p></div></div>
+      <div className="page-head"><div><h1>{t("imp.title")}</h1><p>{t("imp.intro2")}</p></div></div>
+
+      <ol className="imp-steps">
+        <li className={noDefs ? "todo" : "ok"}>
+          <b>{t("imp.step1")}</b>
+          <span>{noDefs ? t("imp.step1Todo") : t("imp.step1Ok", { n: defs.length })}</span>
+          <small className="muted">{t("imp.step1How")}</small>
+        </li>
+        <li className={noDefs ? "wait" : "todo"}>
+          <b>{t("imp.step2")}</b>
+          <span>{t("imp.step2Text")}</span>
+          <small className="muted">{t("imp.step2How")}</small>
+        </li>
+      </ol>
 
       <div className={`drop${drag ? " is-over" : ""}${file ? " has-file" : ""}`}
         onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files[0]); }}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0-4 4m4-4 4 4" /><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg>
-        {file ? <div><strong>{file.name}</strong><div className="hint">{(file.size / 1024).toFixed(0)} KB · {isZip ? t("imp.kindZip") : t("imp.kindXml")}</div></div>
+        {file ? <div><strong>{file.name}</strong><div className="hint">{(file.size / 1024).toFixed(0)} KB · {isZip ? t("imp.kindZip") : isMeta ? t("imp.kindMeta") : t("imp.kindXml")}</div></div>
           : <div><strong>{t("imp.drop")}</strong><div className="hint">{t("imp.dropHint")}</div></div>}
         <button className="btn" onClick={() => input.current?.click()}>{file ? t("imp.change") : t("imp.choose")}</button>
         <input ref={input} type="file" accept=".zip,.xml" hidden onChange={(e) => pick(e.target.files?.[0])} />
       </div>
 
-      {file && !isZip && (
+      {file && !isZip && !isMeta && (
         <label className="sched" style={{ marginTop: 14 }}>
           <span>{t("imp.siteFor")}</span>
           <select className="input" value={site} onChange={(e) => setSite(e.target.value)}>
@@ -72,10 +108,23 @@ export function Import({ sites, navigate, onDone }: { sites: Site[]; navigate: (
       )}
 
       <div className="actions">
-        <button className="btn primary" disabled={!file || busy || (!isZip && !site)} onClick={analyse}>{t("imp.analyse")}</button>
+        <button className="btn primary" disabled={!file || busy || (!isZip && !isMeta && !site)} onClick={() => analyse()}>{busy && !report ? t("imp.analysing") : t("imp.analyse")}</button>
         <span className="hint">{t("imp.safe")}</span>
       </div>
       {error && <p className="note bad">{error}</p>}
+
+      {done && (
+        <div className="imp-done">
+          <h2>{t("imp.doneTitle")}</h2>
+          <ul>
+            {done.definitionsNew.length > 0 && <li>{t("imp.doneDefs", { n: done.definitionsNew.length })}</li>}
+            {done.sitesNew.length > 0 && <li>{t("imp.doneSites", { list: done.sitesNew.join(", ") })}</li>}
+            {done.baselined > 0 && <li>{t("imp.doneBaseline", { n: done.baselined })}</li>}
+            {done.changesetId && <li>{t("imp.doneChangeset")} <a href={`#/changesets/${done.changesetId}`} onClick={(e) => { e.preventDefault(); navigate(`#/changesets/${done.changesetId}`); }}>{t("imp.openChangeset")}</a></li>}
+          </ul>
+          {sites[0] && done.baselined > 0 && <button className="btn primary" onClick={() => navigate(`#/sites/${(sites.find((s) => done.sitesNew.concat(done.sitesExisting).includes(s.sfccSiteId)) ?? sites[0]!).id}`)}>{t("imp.seeValues")}</button>}
+        </div>
+      )}
 
       {report && (
         <>
@@ -88,8 +137,43 @@ export function Import({ sites, navigate, onDone }: { sites: Site[]; navigate: (
             <Tile n={report.skippedFiles.length} label={t("imp.tSkipped")} />
           </div>
 
+          {report.needsMeta && (
+            <div className="callout bad">
+              <b>{t("imp.metaMissingTitle")}</b>
+              <p>{t("imp.metaMissing", { n: report.unknown.length })}</p>
+            </div>
+          )}
+          {report.definitionsOnly && <p className="note">{t("imp.metaOnly", { n: report.definitionsNew.length })}</p>}
+
+          {isAdmin && !report.definitionsOnly && (
+            <label className="callout choice">
+              <input type="checkbox" checked={baseline} onChange={(e) => { setBaseline(e.target.checked); void analyse(secrets, e.target.checked); }} />
+              <span>
+                <b>{t("imp.baseline")}</b>
+                <span>{t("imp.baselineText", { n: report.baselined })}</span>
+              </span>
+            </label>
+          )}
+
+          {report.suggestedSecrets.length > 0 && (
+            <div className="callout">
+              <b>{t("imp.secretsTitle")}</b>
+              <p>{t("imp.secretsText")}</p>
+              <div className="secret-picks">
+                {report.suggestedSecrets.map((id) => (
+                  <label key={id} className={`leaf${secrets.has(id) ? " on" : ""}`}>
+                    <input type="checkbox" hidden checked={secrets.has(id)} onChange={() => {
+                      const n = new Set(secrets); if (n.has(id)) n.delete(id); else n.add(id); setSecrets(n);
+                    }} />
+                    <span className="sw"><i /></span><span className="mono">{id}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
           {report.sitesNew.length > 0 && <p className="note">{t("imp.sitesNewNote", { list: report.sitesNew.join(", ") })}</p>}
-          {report.definitionsNew.length > 0 && <p className="note">{t("imp.defsNewNote", { list: report.definitionsNew.join(", ") })}</p>}
+          {report.definitionsNew.length > 0 && !report.definitionsOnly && <p className="note">{t("imp.defsNewNote2", { n: report.definitionsNew.length })}</p>}
           {report.denied > 0 && <p className="note bad">{t("imp.deniedNote", { n: report.denied })}</p>}
 
           {bySite.map(([s, rows]) => (
@@ -99,22 +183,33 @@ export function Import({ sites, navigate, onDone }: { sites: Site[]; navigate: (
                 <span className="rev-path">sites/{s}<i>/</i><b>preferences.xml</b></span>
                 {report.sitesNew.includes(s) && <Chip kind="work">{t("imp.newSite")}</Chip>}
                 <span className="spacer" />
-                <span className="rev-stat"><b className="add">+{rows.length}</b><b className="del">&minus;{rows.filter((r) => r.from !== null).length}</b></span>
+                <span className="rev-stat">
+                  {rows.some((r) => r.baseline) && <span className="muted">{t("imp.siteBaseline", { n: rows.filter((r) => r.baseline).length })}</span>}
+                  {rows.some((r) => !r.baseline) && <b className="add">{t("imp.siteChanges", { n: rows.filter((r) => !r.baseline).length })}</b>}
+                </span>
               </div>
-              {rows.map((c, i) => (
+              {(open[s] ? rows : rows.slice(0, SHOW)).map((c, i) => (
                 <div className="rev-item" key={i}>
                   <div className="rev-hunk">
                     <span><b>{c.attributeId}</b> <span className="muted">{c.groupId}{c.locale ? ` · ${c.locale}` : ""}</span></span>
                     <span style={{ display: "flex", gap: 6 }}>
+                      {c.baseline && <Chip kind="done">{t("imp.chipBaseline")}</Chip>}
                       {!c.allowed && <Chip kind="bad">{t("imp.noPerm")}</Chip>}
                       <span className="inst" data-inst={c.instanceType}>{t(`inst.${c.instanceType}` as MessageKey)}</span>
                     </span>
                   </div>
-                  {c.from !== null ? <div className="rev-ln del"><i>&minus;</i><span>{formatValue(c.from)}</span></div>
-                    : <div className="rev-ln ctx"><i /><span className="muted">{t("common.notSet")}</span></div>}
-                  <div className="rev-ln add"><i>+</i><span>{formatValue(c.to) || t("common.empty")}</span></div>
+                  {c.baseline ? <div className="rev-ln ctx"><i /><span>{formatValue(c.to) || t("common.empty")}</span></div> : <>
+                    {c.from !== null ? <div className="rev-ln del"><i>&minus;</i><span>{formatValue(c.from)}</span></div>
+                      : <div className="rev-ln ctx"><i /><span className="muted">{t("common.notSet")}</span></div>}
+                    <div className="rev-ln add"><i>+</i><span>{formatValue(c.to) || t("common.empty")}</span></div>
+                  </>}
                 </div>
               ))}
+              {rows.length > SHOW && (
+                <button className="rev-more" onClick={() => setOpen({ ...open, [s]: !open[s] })}>
+                  {open[s] ? t("imp.showLess") : t("imp.showAll", { n: rows.length - SHOW })}
+                </button>
+              )}
             </div>
           ))}
 
@@ -130,10 +225,11 @@ export function Import({ sites, navigate, onDone }: { sites: Site[]; navigate: (
           )}
 
           <div className="actions">
-            <button className="btn primary" disabled={busy || (writable === 0 && report.sitesNew.length === 0 && report.definitionsNew.length === 0)} onClick={confirm}>
-              {writable > 0 ? t("imp.confirm", { n: writable }) : t("imp.confirmNoValues")}
+            <button className="btn primary" disabled={busy || (writable === 0 && report.baselined === 0 && report.sitesNew.length === 0 && report.definitionsNew.length === 0)} onClick={confirm}>
+              {busy ? t("imp.importing") : report.definitionsOnly ? t("imp.confirmMeta", { n: report.definitionsNew.length })
+                : t("imp.confirm2", { b: report.baselined, n: writable })}
             </button>
-            <span className="hint">{t("imp.confirmHint")}</span>
+            <span className="hint">{t("imp.confirmHint2")}</span>
           </div>
         </>
       )}

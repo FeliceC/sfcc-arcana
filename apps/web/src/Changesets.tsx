@@ -6,6 +6,7 @@ import {
 } from "./api";
 import { useI18n, formatDate } from "./i18n";
 import { Avatar, Chip, SideItem, Win, ago, type ChipKind } from "./ui";
+import { ReviewList } from "./ReviewList";
 
 
 type CsFilter = "open" | "mine" | "approved" | "scheduled" | "published" | "all";
@@ -128,38 +129,9 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
         </div>
       </div>
 
-      <div className="rev">
-        <div className="rev-head">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h5l3 3v8H4z" /><path d="M9 2.5v3h3" /></svg>
-          <span className="rev-path">{[...new Set(items.map((i) => siteById.get(i.siteId)?.name))].join(", ")}<i>/</i><b>{t("cs.revFile")}</b></span>
-          <span className="spacer" />
-          <span className="rev-stat"><b className="add">+{items.length}</b><b className="del">&minus;{items.filter((i) => current.has(`${i.definitionId}|${i.instanceType}|${i.locale}`)).length}</b></span>
-        </div>
-        {items.length === 0 && <p className="win-empty">{t("cs.empty")}</p>}
-        {items.map((i) => {
-          const d = defById.get(i.definitionId);
-          const cur = current.get(`${i.definitionId}|${i.instanceType}|${i.locale}`);
-          const live = i.secret ? (cur ? "••••••••" : "") : formatValue(cur?.value);
-          const next = i.secret ? t("cs.newSecretEnc") : formatValue(i.valuePlain) || t("common.empty");
-          return (
-            <div className="rev-item" key={i.id}>
-              <div className="rev-hunk">
-                <span><b>{d?.attributeId}</b> <span className="muted">{siteById.get(i.siteId)?.name} · {d?.groupId}{i.locale && i.locale !== "default" ? ` · ${i.locale}` : ""}</span></span>
-                <span className="inst" data-inst={i.instanceType}>{t(`inst.${i.instanceType}`)}</span>
-              </div>
-              {live ? <div className="rev-ln del"><i>&minus;</i><span>{live}</span></div>
-                : <div className="rev-ln ctx"><i /><span className="muted">{t("common.notSet")}</span></div>}
-              <div className="rev-ln add"><i>+</i><span>{next}</span></div>
-            </div>
-          );
-        })}
-      </div>
-
-      {touchesProd && <p className="note">{t("cs.prodNote")}</p>}
-
       {cs.scheduleError && <p className="note bad">{t("cs.schedFailed", { error: cs.scheduleError })}</p>}
       {error && <p className="error" style={{ marginTop: 14 }}>{error}</p>}
-      <div className="actions">
+      <div className="actions review-bar">
         {mine && (cs.status === "draft" || cs.status === "rejected") && (
           <button className="btn primary" disabled={busy || items.length === 0} onClick={() => act(() => api.submit(id), t("cs.submitted"))}>{t("cs.submit")}</button>
         )}
@@ -201,7 +173,21 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
         )}
         {cs.status === "approved" && !mayPublish && <span className="muted">{t("cs.waitingPublisher")}</span>}
         {cs.status === "published" && <span className="muted">{t("cs.publishedNote")}</span>}
+        {cs.status !== "published" && (mine || can(grants, "admin")) && (
+          <button className="btn ghost danger-text push-right" disabled={busy} onClick={async () => {
+            if (!window.confirm(t("rl.discardConfirm"))) return;
+            setBusy(true);
+            try { await api.discardChangeset(id); await onChange(); toast(t("rl.discarded")); location.hash = "#/changesets"; }
+            catch (e) { setError((e as Error).message); setBusy(false); }
+          }}>{t("rl.discard")}</button>
+        )}
       </div>
+      <ReviewList csId={cs.id} contentHash={cs.contentHash ?? null} items={items} current={current} defs={defs} sites={sites}
+        canEdit={mine && cs.status !== "published"}
+        onRemove={(ids) => act(() => api.removeItems(id, ids), t("rl.removed", { n: ids.length }))} />
+
+      {touchesProd && <p className="note">{t("cs.prodNote")}</p>}
+
       {mine && cs.status === "draft" && <p className="hint" style={{ marginTop: 10 }}>{t("cs.editHint")}</p>}
     </div>
   );

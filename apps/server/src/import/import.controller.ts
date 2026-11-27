@@ -23,17 +23,20 @@ export class ImportController {
       dryRun: z.enum(["true", "false"]).default("true"),
       name: z.string().max(200).optional(),
       site: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
+      baseline: z.enum(["true", "false"]).default("false"),
+      secrets: z.string().max(8000).regex(/^[A-Za-z0-9_.,-]*$/).optional(),
     }), q);
+    const extra = { baseline: o.baseline === "true", secrets: o.secrets ? o.secrets.split(",").filter(Boolean) : [] };
     const body = req.body;
     if (!(body instanceof Buffer) || body.length === 0) throw new BadRequestException("Send the zip or the XML file as the request body");
     const dryRun = o.dryRun === "true";
     try {
       if (!dryRun) {
         // Parse once before the backup, so a broken file doesn't leave a pointless backup behind.
-        await this.svc.run(u.id, body, { site: o.site, dryRun: true });
+        await this.svc.run(u.id, body, { site: o.site, dryRun: true, ...extra });
         await this.backups.create("import", u.id);
       }
-      return await this.svc.run(u.id, body, { site: o.site, dryRun, fileName: o.name, ip: req.ip });
+      return await this.svc.run(u.id, body, { site: o.site, dryRun, fileName: o.name, ip: req.ip, ...extra });
     } catch (e) {
       if (e instanceof ImportFormatError) throw new BadRequestException(e.message);
       throw e;

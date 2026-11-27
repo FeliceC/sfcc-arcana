@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Post, Put, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, ForbiddenException, Get, Param, Post, Put, UseGuards } from "@nestjs/common";
+import { PermissionsService } from "../permissions/permissions.service";
 import { z } from "zod";
 import { ChangesetsService } from "./changesets.service";
 import { CurrentUser, parse, SessionGuard } from "../common/http";
@@ -16,7 +17,7 @@ const Item = z.object({
 @Controller("changesets")
 @UseGuards(SessionGuard)
 export class ChangesetsController {
-  constructor(private readonly svc: ChangesetsService, private readonly backups: BackupService) {}
+  constructor(private readonly svc: ChangesetsService, private readonly backups: BackupService, private readonly perms: PermissionsService) {}
 
   @Get()
   list() {
@@ -29,8 +30,12 @@ export class ChangesetsController {
   }
 
   @Get(":id")
-  async get(@Param("id") id: string) {
+  async get(@CurrentUser() u: SessionUser, @Param("id") id: string) {
     const items = await this.svc.items(id);
+    // Values of a site you can't see stay hidden, as everywhere else.
+    for (const siteId of new Set(items.map((i) => i.siteId))) {
+      if (!(await this.perms.canSeeSite(u.id, siteId))) throw new ForbiddenException("This changeset touches a site you can't see");
+    }
     // Secret values never leave the server here: only whether one was set.
     return {
       changeset: await this.svc.get(id),
@@ -41,6 +46,18 @@ export class ChangesetsController {
   @Put(":id/items")
   async setItem(@CurrentUser() u: SessionUser, @Param("id") id: string, @Body() body: unknown) {
     await this.svc.setItem(u.id, id, parse(Item, body));
+    return { ok: true };
+  }
+
+  @Post(":id/items/remove")
+  async removeItems(@CurrentUser() u: SessionUser, @Param("id") id: string, @Body() body: unknown) {
+    const b = parse(z.object({ ids: z.array(z.string().uuid()).max(20000) }), body);
+    return { removed: await this.svc.removeItems(u.id, id, b.ids) };
+  }
+
+  @Delete(":id")
+  async discard(@CurrentUser() u: SessionUser, @Param("id") id: string) {
+    await this.svc.discard(u.id, id);
     return { ok: true };
   }
 

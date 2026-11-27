@@ -8,9 +8,10 @@ import { unzipSync, strFromU8 } from "fflate";
  * extension in `meta/*.xml` (definitions, which come from the code). Every other file is listed
  * as skipped. `sites/<id>/site.xml` is read only for the site's display name.
  *
- * TO VERIFY against a real export from your instance: element names of preferences.xml
- * (all-instances / development / staging / production), how set-of-* values are written, and
- * whether password preferences are present in clear in an export.
+ * Checked against a real site export (B2C Commerce 26.10): custom-preferences with all-instances /
+ * development / staging / production, set-of-* as repeated <value>, metadata in
+ * meta/system-objecttype-extensions.xml. Standard (system) preferences are not managed and are skipped.
+ * Note: an export holds every value in clear, including keys stored in plain string attributes.
  */
 
 export type ImportInstance = "development" | "staging" | "production";
@@ -132,6 +133,13 @@ function siteName(xml: string, file: string): string | null {
 /** `siteHint` names the site when a single preferences.xml is uploaded. */
 export function parseUpload(buf: Uint8Array, siteHint?: string): ParsedUpload {
   if (!isZip(buf)) {
+    const xml = strFromU8(buf);
+    // A metadata file on its own (system-objecttype-extensions.xml): definitions only, no values.
+    if (/<metadata[\s>]/.test(xml.slice(0, 4000))) {
+      const definitions = parseMetadataXml(xml, "metadata.xml");
+      if (!definitions.length) throw new ImportFormatError("This metadata file has no SitePreferences attribute definitions");
+      return { sites: [], definitions, skipped: [], warnings: [] };
+    }
     if (!siteHint) throw new ImportFormatError("A single preferences.xml needs the site it belongs to");
     const { values, warnings } = parsePreferencesXml(strFromU8(buf), "preferences.xml");
     return { sites: [{ sfccSiteId: siteHint, name: null, values }], definitions: [], skipped: [], warnings };
@@ -175,7 +183,9 @@ export function parseUpload(buf: Uint8Array, siteHint?: string): ParsedUpload {
     if (!defs.length) skipped.push(name);
     for (const d of defs) definitions.set(d.attributeId, d);
   }
-  if (!sites.size) throw new ImportFormatError("No sites/<site>/preferences.xml found in the zip");
+  if (!sites.size && !definitions.size) {
+    throw new ImportFormatError("Nothing to import: the zip has neither sites/<site>/preferences.xml nor SitePreferences definitions in meta/");
+  }
   return { sites: [...sites.values()].sort((a, b) => a.sfccSiteId.localeCompare(b.sfccSiteId)), definitions: [...definitions.values()], skipped: skipped.sort(), warnings };
 }
 
