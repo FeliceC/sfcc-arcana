@@ -53,6 +53,19 @@ sequenceDiagram
 Today **publish makes the values current inside sfcc-arcana** (history, export, matrix). Sending them to SFCC, through the
 direct connector or the CI export, is the next step: see [Environments](environments.md).
 
+### JSON values
+
+A text preference whose value is valid JSON opens in a JSON editor: indented, checked as you type ("line 3, column 3: a
+comma is expected"), and not added to the draft while it is broken. **Format** re-indents it.
+
+Saving changes whitespace only where you changed something: a value that was on one line goes back on one line, numbers
+and escapes stay as written (`1.50` is not turned into `1.5`), and a save with no real change stores the original text.
+So the editor never creates a whitespace-only difference with SFCC. A value that only *looks* like JSON (starts with `{`
+but is not valid) keeps the plain text field and is never blocked.
+
+In the review of a changeset and in the import preview, JSON values are shown indented, with the lines that differ marked
+on each side.
+
 ## Approval rules
 
 A rule says: *a changeset touching **this site**, **this preference group**, **this instance type** needs **N approvals**,
