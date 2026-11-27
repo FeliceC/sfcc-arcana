@@ -62,6 +62,28 @@ describe("OpenID Connect configured by environment variables", () => {
 });
 
 describe("OpenID Connect configured in the app", () => {
+  it("updates a returning person's name, and their email only when verified and not used by another account", async () => {
+    const provider = await startFakeProvider();
+    const app = await makeApp();
+    const admin = await app.auth.setup("root@example.com", "Root", "root password long");
+    const oidc = new OidcService(app.db, app.auth, app.audit, app.keyring);
+    await oidc.saveSettings(admin.id, { enabled: true, issuer: provider.issuer, clientId: "arcana", clientSecret: "s3cret", scopes: "openid email profile", label: "SSO", publicUrl: "http://arcana.test", linkByEmail: true });
+
+    const first = await provider.signIn(oidc, { sub: "u-1", email: "ada@example.com", email_verified: true, name: "Ada L" });
+    const again = await provider.signIn(oidc, { sub: "u-1", email: "ada.lovelace@example.com", email_verified: true, name: "Ada Lovelace" });
+    expect(again.user).toMatchObject({ id: first.user.id, displayName: "Ada Lovelace", email: "ada.lovelace@example.com" });
+
+    // Another account already has this email: the name follows, the email stays.
+    const taken = await provider.signIn(oidc, { sub: "u-1", email: "root@example.com", email_verified: true, name: "Ada King" });
+    expect(taken.user).toMatchObject({ displayName: "Ada King", email: "ada.lovelace@example.com" });
+    // Not verified: the email stays.
+    const unverified = await provider.signIn(oidc, { sub: "u-1", email: "other@example.com", email_verified: false });
+    expect(unverified.user.email).toBe("ada.lovelace@example.com");
+    expect(unverified.user.displayName).toBe("Ada King");
+    provider.close();
+    await app.close();
+  });
+
   it("is set by an admin without a restart, keeps the client secret encrypted and never shows it again", async () => {
     const provider = await startFakeProvider();
     const app = await makeApp();

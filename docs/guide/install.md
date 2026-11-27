@@ -110,6 +110,8 @@ sequenceDiagram
 - An existing local account is linked only if the provider says the email is **verified**; otherwise sign-in is refused with
   an explanation, never silently merged.
 - **Keep a local admin.** Local sign-in stays available, so you can still get in if the provider is down.
+- A person is recognised by the provider's subject (`sub`), not by email. At each sign-in their name follows the provider;
+  their email follows too, but only when the provider says it is verified and no other account uses it.
 - Disabled users can't sign in either way. Signing out ends the sfcc-arcana session only, not the provider's.
 - Not yet: mapping provider groups to roles.
 - Not yet verified against a real provider: the flow is tested against a local test provider.

@@ -214,6 +214,24 @@ export class OidcService {
     return { url, pending };
   }
 
+  /**
+   * Keeps a returning person's name and email in step with the provider. The email moves only when the provider says it is
+   * verified and no other account uses it, so a change at the provider can never take over someone else's address.
+   */
+  private async refreshProfile(user: typeof users.$inferSelect, providedName: string | null, email: string | null, verified: boolean, ip?: string) {
+    const changes: Partial<typeof users.$inferInsert> = {};
+    if (providedName && providedName !== user.displayName) changes.displayName = providedName;
+    if (email && email !== user.email) {
+      const [owner] = await this.db.select({ id: users.id }).from(users).where(eq(users.email, email));
+      if (verified && !owner) changes.email = email;
+      else await this.audit.record({ actorId: user.id, action: "user.oidc_email_kept", target: user.id, ip, details: { reason: verified ? "email_taken" : "not_verified" } });
+    }
+    if (!Object.keys(changes).length) return user;
+    const [updated] = await this.db.update(users).set(changes).where(eq(users.id, user.id)).returning();
+    await this.audit.record({ actorId: user.id, action: "user.updated_from_provider", target: user.id, ip, details: { fields: Object.keys(changes) } });
+    return updated!;
+  }
+
   /** Validates the provider's answer and returns a session for the matching (or new) user. */
   async finish(query: Record<string, string>, pending: OidcPending, ip?: string): Promise<{ token: string; user: SessionUser }> {
     if (Date.now() - pending.at > 10 * 60_000) throw new OidcLoginError("failed", "Sign-in took too long, try again");
@@ -236,9 +254,11 @@ export class OidcService {
     const subject = `${cfg.issuer}#${String(claims.sub)}`;
     const email = typeof claims.email === "string" ? claims.email.toLowerCase() : null;
     const verified = claims.email_verified === true || claims.email_verified === "true";
-    const name = (typeof claims.name === "string" && claims.name) || (typeof claims.preferred_username === "string" && claims.preferred_username) || email || "OIDC user";
+    const providedName = (typeof claims.name === "string" && claims.name) || (typeof claims.preferred_username === "string" && claims.preferred_username) || null;
+    const name = providedName || email || "OIDC user";
 
     let [user] = await this.db.select().from(users).where(eq(users.oidcSubject, subject));
+    if (user) user = await this.refreshProfile(user, providedName, email, verified, ip);
     if (!user) {
       if (!email) {
         await this.audit.record({ action: "auth.login_failed", ip, details: { method: "oidc", reason: "no_email", subject } });
