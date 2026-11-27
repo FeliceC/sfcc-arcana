@@ -58,6 +58,9 @@ dry run never shows a credential in clear.
 - Optional single sign-on with OpenID Connect: authorization code flow with PKCE, state and nonce; the ID token's signature,
   issuer, audience and nonce are checked. New people get no role; a local account is linked only to a provider-verified
   email. See [Install → Single sign-on](install.md#single-sign-on-openid-connect).
+- Single sign-on settings are changed by admins only and written to the audit log; the client secret is encrypted with the
+  master key, is never sent back to the browser, and can only be replaced. **Test** makes the server fetch the issuer URL an
+  admin typed, so only admins can make the server call an address of their choice.
 - A session is a random token in an `HttpOnly`, `SameSite=Strict` cookie; only its SHA-256 is stored. Sessions last
   `ARCANA_SESSION_HOURS` (12). Set `ARCANA_SECURE_COOKIES=true` behind HTTPS.
 - Disabling a user ends their sessions at the next request, and closes their live connections within a heartbeat.

@@ -75,9 +75,18 @@ Variables that only the image or tests use (`PORT`, `DATABASE_URL`, `ARCANA_WEB_
 
 ## Single sign-on (OpenID Connect)
 
-Optional, next to local accounts. Register sfcc-arcana at your provider (Entra ID, Okta, Google, Keycloak, Authentik…) as a
-web application with the redirect URI `<ARCANA_PUBLIC_URL>/api/auth/oidc/callback`, then set `ARCANA_PUBLIC_URL`,
-`ARCANA_OIDC_ISSUER`, `ARCANA_OIDC_CLIENT_ID` and the client secret. The sign-in page shows "Sign in with <label>".
+Optional, next to local accounts. An admin sets it up in **Administration → Single sign-on**, and it applies at once:
+
+1. Register sfcc-arcana at your provider (Entra ID, Okta, Google, Keycloak, Authentik…) as a web application, with the
+   redirect URI the page shows (`<address of sfcc-arcana>/api/auth/oidc/callback`).
+2. Fill in the issuer URL (**Test** checks that the provider answers), the client ID and secret, the button name, and
+   switch it on. The sign-in page shows "Sign in with <name>".
+
+The client secret is stored encrypted with the master key and never shown again. Every change is in the audit log.
+
+**Environment variables** still work and take over: when `ARCANA_OIDC_ISSUER` and `ARCANA_OIDC_CLIENT_ID` are set (with
+`ARCANA_PUBLIC_URL` and `ARCANA_OIDC_CLIENT_SECRET` or `ARCANA_OIDC_CLIENT_SECRET_FILE`), the page is read-only. Use them
+when the installation is managed as code.
 
 ```mermaid
 sequenceDiagram
@@ -102,7 +111,8 @@ sequenceDiagram
   an explanation, never silently merged.
 - **Keep a local admin.** Local sign-in stays available, so you can still get in if the provider is down.
 - Disabled users can't sign in either way. Signing out ends the sfcc-arcana session only, not the provider's.
-- Not yet: mapping provider groups to roles, configuring the provider from the UI.
+- Not yet: mapping provider groups to roles.
+- Not yet verified against a real provider: the flow is tested against a local test provider.
 
 ## Behind a reverse proxy
 
