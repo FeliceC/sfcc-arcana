@@ -1,10 +1,11 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger } from "@nestjs/common";
 import { readFileSync } from "node:fs";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { generators, Issuer, type BaseClient } from "openid-client";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/types";
-import { secretBlobs, settings, users } from "../db/schema";
+import { roles, secretBlobs, settings, userRoles, users } from "../db/schema";
+import { countActiveAdmins } from "../admin/admin.service";
 import { KEYRING } from "../crypto/tokens";
 import { decryptSecret, encryptSecret, type Keyring, type SecretBlob } from "../crypto/secrets";
 import { AuditService } from "../audit/audit.service";
@@ -58,11 +59,18 @@ export interface OidcSettingsInput {
 interface StoredOidcSettings extends Omit<OidcSettingsInput, "clientSecret"> { clientSecretId: string | null }
 
 const SETTINGS_KEY = "auth.oidc";
+const ROLE_MAPPING_KEY = "auth.oidc.roles";
+
+/** Which provider group gives which role. Kept apart from the provider settings, so it works with environment variables too. */
+export interface RoleMapping { claim: string; mappings: { group: string; roleId: string }[] }
+const NO_MAPPING: RoleMapping = { claim: "groups", mappings: [] };
 const SECRET_AAD = "oidc:client_secret";
 export const callbackUrl = (publicUrl: string) => `${publicUrl.replace(/\/+$/, "")}/api/auth/oidc/callback`;
 
 /** What the browser must keep between leaving for the provider and coming back. */
 export interface OidcPending { state: string; nonce: string; verifier: string; at: number }
+
+class LastAdminError extends Error {}
 
 export class OidcLoginError extends Error {
   constructor(readonly code: "no_email" | "email_taken" | "disabled" | "failed", message: string) { super(message); }
@@ -166,6 +174,60 @@ export class OidcService {
       details: { enabled: input.enabled, issuer, clientId: input.clientId.trim(), publicUrl, linkByEmail: input.linkByEmail, secretChanged: !!input.clientSecret },
     });
     return this.settingsView();
+  }
+
+  async roleMapping(): Promise<RoleMapping> {
+    const [row] = await this.db.select().from(settings).where(eq(settings.key, ROLE_MAPPING_KEY));
+    return (row?.value as RoleMapping | undefined) ?? NO_MAPPING;
+  }
+
+  async saveRoleMapping(actorId: string, input: RoleMapping): Promise<RoleMapping> {
+    const claim = input.claim.trim() || "groups";
+    const mappings = input.mappings
+      .map((m) => ({ group: m.group.trim(), roleId: m.roleId }))
+      .filter((m, i, all) => m.group && all.findIndex((o) => o.group === m.group && o.roleId === m.roleId) === i);
+    const roleIds = [...new Set(mappings.map((m) => m.roleId))];
+    const known = roleIds.length ? await this.db.select({ id: roles.id }).from(roles).where(inArray(roles.id, roleIds)) : [];
+    if (known.length !== roleIds.length) throw new BadRequestException("A mapping points to a role that does not exist");
+    const value: RoleMapping = { claim, mappings };
+    await this.db.insert(settings).values({ key: ROLE_MAPPING_KEY, value, updatedBy: actorId })
+      .onConflictDoUpdate({ target: settings.key, set: { value, updatedBy: actorId, updatedAt: new Date() } });
+    await this.audit.record({ actorId, action: "auth.oidc_role_mapping_changed", details: { claim, mappings: mappings.length } });
+    return value;
+  }
+
+  /**
+   * At every sign-in: gives the mapped roles of the person's groups and takes back the provider roles they no longer have.
+   * Roles given by an admin are never touched. Without the groups claim (or with too many groups for the token, as Entra ID
+   * does above about 200) nothing changes, so a provider hiccup can't strip everyone's roles.
+   */
+  private async syncRoles(userId: string, claims: Record<string, unknown>, ip?: string) {
+    const { claim, mappings } = await this.roleMapping();
+    if (!mappings.length) return;
+    const overage = !!(claims._claim_names as Record<string, unknown> | undefined)?.[claim];
+    const raw = claims[claim];
+    if (overage || raw === undefined) {
+      await this.audit.record({ actorId: userId, action: "user.provider_groups_missing", target: userId, ip, details: { claim, reason: overage ? "too_many_groups" : "claim_missing" } });
+      return;
+    }
+    const groups = new Set((Array.isArray(raw) ? raw : [raw]).map(String));
+    const wanted = new Set(mappings.filter((m) => groups.has(m.group)).map((m) => m.roleId));
+    const held = await this.db.select().from(userRoles).where(eq(userRoles.userId, userId));
+    const added = [...wanted].filter((roleId) => !held.some((h) => h.roleId === roleId));
+    const removed = held.filter((h) => h.fromProvider && !wanted.has(h.roleId)).map((h) => h.roleId);
+    if (!added.length && !removed.length) return;
+    try {
+      await this.db.transaction(async (tx) => {
+        if (removed.length) await tx.delete(userRoles).where(and(eq(userRoles.userId, userId), inArray(userRoles.roleId, removed)));
+        if (added.length) await tx.insert(userRoles).values(added.map((roleId) => ({ userId, roleId, fromProvider: true })));
+        if (await countActiveAdmins(tx as unknown as Database) === 0) throw new LastAdminError();
+      });
+    } catch (e) {
+      if (!(e instanceof LastAdminError)) throw e;
+      await this.audit.record({ actorId: userId, action: "user.provider_roles_kept", target: userId, ip, details: { reason: "last_admin" } });
+      return;
+    }
+    await this.audit.record({ actorId: userId, action: "user.roles_from_provider", target: userId, ip, details: { added, removed } });
   }
 
   /** Reads the provider's discovery document, so an admin knows the issuer answers before turning sign-in on. */
@@ -281,6 +343,7 @@ export class OidcService {
       await this.audit.record({ actorId: user!.id, action: "auth.login_failed", ip, details: { method: "oidc", reason: "disabled" } });
       throw new OidcLoginError("disabled", "This account is disabled");
     }
+    await this.syncRoles(user!.id, claims, ip);
     return this.auth.startSession(user!.id, ip, "oidc");
   }
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "user_roles" ADD COLUMN "from_provider" boolean DEFAULT false NOT NULL;

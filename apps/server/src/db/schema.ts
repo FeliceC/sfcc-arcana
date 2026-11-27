@@ -36,6 +36,8 @@ export const roles = pgTable("roles", {
 export const userRoles = pgTable("user_roles", {
   userId: uuid("user_id").notNull().references(() => users.id),
   roleId: uuid("role_id").notNull().references(() => roles.id),
+  /** Given at sign-in from the provider's groups, and taken away the same way; roles given by an admin are never touched. */
+  fromProvider: boolean("from_provider").notNull().default(false),
 }, (t) => [uniqueIndex("user_roles_uq").on(t.userId, t.roleId)]);
 
 /** A grant is scoped: null columns mean "any". */

@@ -43,6 +43,13 @@
       "when": 1795790077941,
       "tag": "0005_backup_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795820302675,
+      "tag": "0006_provider_roles",
+      "breakpoints": true
     }
   ]
 }

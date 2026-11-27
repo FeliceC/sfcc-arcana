@@ -2,7 +2,10 @@ import { describe, it, expect, afterAll, beforeAll } from "vitest";
 import { makeApp } from "./helpers";
 import { startFakeProvider } from "./fake-oidc";
 import { OidcLoginError, OidcService } from "../src/auth/oidc.service";
-import { secretBlobs, settings } from "../src/db/schema";
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { AdminService } from "../src/admin/admin.service";
+import { grants, roles, secretBlobs, settings, userRoles, users } from "../src/db/schema";
 
 const ENV_KEYS = ["ARCANA_OIDC_ISSUER", "ARCANA_OIDC_CLIENT_ID", "ARCANA_OIDC_CLIENT_SECRET", "ARCANA_PUBLIC_URL", "ARCANA_OIDC_LABEL"];
 
@@ -62,6 +65,45 @@ describe("OpenID Connect configured by environment variables", () => {
 });
 
 describe("OpenID Connect configured in the app", () => {
+  it("gives and takes back roles from the provider's groups, never touching roles given by an admin", async () => {
+    const provider = await startFakeProvider();
+    const app = await makeApp();
+    const root = await app.auth.setup("root@example.com", "Root", "root password long");
+    const oidc = new OidcService(app.db, app.auth, app.audit, app.keyring);
+    await oidc.saveSettings(root.id, { enabled: true, issuer: provider.issuer, clientId: "arcana", clientSecret: "s3cret", scopes: "openid email profile", label: "SSO", publicUrl: "http://arcana.test", linkByEmail: true });
+    const [approvers, editors, readers, admins] = await app.db.insert(roles).values([{ name: "approvers" }, { name: "editors" }, { name: "readers" }, { name: "sso admins" }]).returning();
+    await app.db.insert(grants).values({ roleId: admins!.id, action: "admin" });
+    await expect(oidc.saveRoleMapping(root.id, { claim: "groups", mappings: [{ group: "x", roleId: randomUUID() }] })).rejects.toThrow(/does not exist/);
+    await oidc.saveRoleMapping(root.id, { claim: "groups", mappings: [
+      { group: "g-approvers", roleId: approvers!.id }, { group: "g-editors", roleId: editors!.id }, { group: "g-admins", roleId: admins!.id },
+    ] });
+    const held = async (userId: string) => (await app.db.select().from(userRoles).where(eq(userRoles.userId, userId))).map((r) => r.roleId).sort();
+    const sorted = (ids: string[]) => [...ids].sort();
+    const ada = { sub: "u-1", email: "ada@example.com", email_verified: true };
+
+    const first = await provider.signIn(oidc, { ...ada, groups: ["g-approvers", "unrelated"] });
+    const id = first.user.id;
+    expect(await held(id)).toEqual([approvers!.id]);
+
+    // An admin gives "readers" by hand; it survives every group change, and an edit of the user keeps each role's origin.
+    await new AdminService(app.db, app.audit).updateUser(root.id, id, { roleIds: [approvers!.id, readers!.id] });
+    await provider.signIn(oidc, { ...ada, groups: ["g-editors"] });
+    expect(await held(id)).toEqual(sorted([editors!.id, readers!.id]));
+
+    // No groups claim, or too many groups for the token: nothing changes.
+    await provider.signIn(oidc, ada);
+    await provider.signIn(oidc, { ...ada, _claim_names: { groups: "src1" } });
+    expect(await held(id)).toEqual(sorted([editors!.id, readers!.id]));
+
+    // The provider never removes the last active admin.
+    await provider.signIn(oidc, { ...ada, groups: ["g-admins"] });
+    await app.db.update(users).set({ disabled: true }).where(eq(users.id, root.id));
+    await provider.signIn(oidc, { ...ada, groups: [] });
+    expect(await held(id)).toContain(admins!.id);
+    provider.close();
+    await app.close();
+  });
+
   it("updates a returning person's name, and their email only when verified and not used by another account", async () => {
     const provider = await startFakeProvider();
     const app = await makeApp();

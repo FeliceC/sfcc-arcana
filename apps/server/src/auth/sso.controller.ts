@@ -32,6 +32,18 @@ export class SsoController {
   @Put()
   async save(@CurrentUser() u: SessionUser, @Body() body: unknown) { await this.admin(u); return this.oidc.saveSettings(u.id, parse(Settings, body)); }
 
+  @Get("roles")
+  async roles(@CurrentUser() u: SessionUser) { await this.admin(u); return this.oidc.roleMapping(); }
+
+  @Put("roles")
+  async saveRoles(@CurrentUser() u: SessionUser, @Body() body: unknown) {
+    await this.admin(u);
+    return this.oidc.saveRoleMapping(u.id, parse(z.object({
+      claim: z.string().max(100),
+      mappings: z.array(z.object({ group: z.string().max(300), roleId: z.string().uuid() })).max(500),
+    }), body));
+  }
+
   @Post("test")
   async test(@CurrentUser() u: SessionUser, @Body() body: unknown) {
     await this.admin(u);

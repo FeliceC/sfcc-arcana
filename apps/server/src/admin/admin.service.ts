@@ -9,6 +9,15 @@ import {
 import { AuditService } from "../audit/audit.service";
 import { hashPassword } from "../auth/password";
 
+/** People who can still administer: an admin grant through any role, and not disabled. */
+export async function countActiveAdmins(db: Database): Promise<number> {
+  const [r] = await db.select({ n: count() }).from(userRoles)
+    .innerJoin(grants, eq(grants.roleId, userRoles.roleId))
+    .innerJoin(users, eq(users.id, userRoles.userId))
+    .where(and(eq(grants.action, "admin"), eq(users.disabled, false)));
+  return r?.n ?? 0;
+}
+
 export interface GrantInput {
   action: PermissionAction;
   siteId?: string | null;
@@ -66,23 +75,19 @@ export class AdminService {
       if (Object.keys(set).length) await t.update(users).set(set).where(eq(users.id, id));
       if (patch.disabled || patch.password) await t.delete(sessions).where(eq(sessions.userId, id));
       if (patch.roleIds) {
-        await t.delete(userRoles).where(eq(userRoles.userId, id));
-        if (patch.roleIds.length) await t.insert(userRoles).values(patch.roleIds.map((roleId) => ({ userId: id, roleId })));
+        // Roles kept in the list keep their origin (given by an admin, or from the provider's groups).
+        const held = (await t.select().from(userRoles).where(eq(userRoles.userId, id))).map((r) => r.roleId);
+        const removed = held.filter((roleId) => !patch.roleIds!.includes(roleId));
+        const added = patch.roleIds.filter((roleId) => !held.includes(roleId));
+        if (removed.length) await t.delete(userRoles).where(and(eq(userRoles.userId, id), inArray(userRoles.roleId, removed)));
+        if (added.length) await t.insert(userRoles).values(added.map((roleId) => ({ userId: id, roleId })));
       }
-      if (await this.adminCount(t) === 0) throw new BadRequestException("At least one active admin must remain");
+      if (await countActiveAdmins(t) === 0) throw new BadRequestException("At least one active admin must remain");
     });
     await this.audit.record({
       actorId, action: "user.updated", target: id,
       details: { displayName: patch.displayName, disabled: patch.disabled, roleIds: patch.roleIds, passwordReset: !!patch.password },
     });
-  }
-
-  private async adminCount(db: Database): Promise<number> {
-    const [r] = await db.select({ n: count() }).from(userRoles)
-      .innerJoin(grants, eq(grants.roleId, userRoles.roleId))
-      .innerJoin(users, eq(users.id, userRoles.userId))
-      .where(and(eq(grants.action, "admin"), eq(users.disabled, false)));
-    return r?.n ?? 0;
   }
 
   // ---------- roles & grants ----------
@@ -123,7 +128,7 @@ export class AdminService {
         await t.delete(grants).where(eq(grants.roleId, id));
         if (patch.grants.length) await t.insert(grants).values(patch.grants.map((g) => ({ ...norm(g), roleId: id })));
       }
-      if (await this.adminCount(t) === 0) throw new BadRequestException("At least one active admin must remain");
+      if (await countActiveAdmins(t) === 0) throw new BadRequestException("At least one active admin must remain");
     });
     await this.audit.record({ actorId, action: "role.updated", target: id, details: patch as Record<string, unknown> });
   }
@@ -134,7 +139,7 @@ export class AdminService {
       await t.delete(userRoles).where(eq(userRoles.roleId, id));
       await t.delete(grants).where(eq(grants.roleId, id));
       await t.delete(roles).where(eq(roles.id, id));
-      if (await this.adminCount(t) === 0) throw new BadRequestException("At least one active admin must remain");
+      if (await countActiveAdmins(t) === 0) throw new BadRequestException("At least one active admin must remain");
     });
     await this.audit.record({ actorId, action: "role.deleted", target: id });
   }
