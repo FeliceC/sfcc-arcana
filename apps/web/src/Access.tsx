@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { RolesTree } from "./RolesTree";
 import {
   ACTIONS, api, INSTANCES, type AdminUser, type Definition, type InstanceType, type Role, type RoleGrant, type Site, type User,
 } from "./api";
@@ -33,7 +34,7 @@ export function Access({ me, sites, defs, toast, onChanged }: {
   me: User; sites: Site[]; defs: Definition[]; toast: (m: string) => void; onChanged: () => void;
 }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<"users" | "roles">("users");
+  const [tab, setTab] = useState<"users" | "roles">("roles");
   const [users, setUsers] = useState<AdminUser[] | null>(null);
   const [roles, setRoles] = useState<Role[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -57,13 +58,13 @@ export function Access({ me, sites, defs, toast, onChanged }: {
     <div className="page">
       <div className="page-head"><div><h1>{t("access.title")}</h1><p style={{ maxWidth: "70ch" }}>{t("access.intro")}</p></div></div>
       <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === "users"} onClick={() => setTab("users")}>{t("access.users")}</button>
         <button role="tab" aria-selected={tab === "roles"} onClick={() => setTab("roles")}>{t("access.roles")}</button>
+        <button role="tab" aria-selected={tab === "users"} onClick={() => setTab("users")}>{t("access.users")}</button>
       </div>
       {error && <p className="error">{error}</p>}
       {users === null ? <p className="muted">{t("common.loading")}</p> : tab === "users"
         ? <Users me={me} users={users} roles={roles} run={run} />
-        : <Roles roles={roles} sites={sites} groups={groups} run={run} />}
+        : <RolesTree roles={roles} users={users} sites={sites} groups={groups} run={run} />}
     </div>
   );
 }
