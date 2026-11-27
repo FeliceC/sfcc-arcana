@@ -48,8 +48,19 @@ export interface ImportReport {
   dryRun: boolean; changesetId: string | null; sitesNew: string[]; sitesExisting: string[]; definitionsNew: string[];
   changes: ImportChange[]; unchanged: number; unknown: { site: string; attributeId: string }[];
   invalid: { site: string; attributeId: string; instanceType: string; error: string }[]; denied: number;
-  skippedFiles: string[]; warnings: string[];
   baselined: number; needsMeta: boolean; suggestedSecrets: string[]; definitionsOnly: boolean;
+  perSite: ImportSiteSummary[];
+  definitions: { inFile: number; new: number; existing: number; withoutValues: number; typeConflicts: number };
+  notLoaded: NotLoaded[];
+}
+export interface ImportSiteSummary {
+  site: string; isNew: boolean; values: number; byInstance: Record<"development" | "staging" | "production", number>;
+  baselined: number; toChangeset: number; notAllowed: number; unchanged: number; unknown: number; invalid: number;
+}
+export interface NotLoaded {
+  reason: "standard_preferences" | "sandbox_values" | "unrecognised_block" | "preference_without_id" | "other_object_types"
+    | "file_not_read" | "unknown_preference" | "invalid_value" | "not_allowed" | "type_conflict";
+  count: number; items: { name: string; count: number }[];
 }
 
 export class ApiError extends Error {
@@ -150,5 +161,3 @@ export function formatValue(v: unknown): string {
   if (typeof v === "object") return JSON.stringify(v);
   return String(v);
 }
-
-

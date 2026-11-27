@@ -22,7 +22,7 @@ export interface ParsedSite { sfccSiteId: string; name: string | null; values: P
 export interface ParsedDefinition {
   attributeId: string; groupId: string; valueType: string; localizable: boolean; enumValues: string[] | null; isSecret: boolean;
 }
-export interface ParsedUpload { sites: ParsedSite[]; definitions: ParsedDefinition[]; skipped: string[]; warnings: string[]; notLoaded: NotLoaded[] }
+export interface ParsedUpload { sites: ParsedSite[]; definitions: ParsedDefinition[]; skipped: string[]; notLoaded: NotLoaded[] }
 
 /** Why something in the file is not loaded; the web app translates each one. */
 export enum NotLoadedReason {
@@ -104,7 +104,7 @@ const text = (n: unknown): string => {
 
 /** Values of one `<custom-preferences>` block. `all-instances` applies to every instance type. */
 export interface ParsedPreferences {
-  values: ParsedValue[]; warnings: string[];
+  values: ParsedValue[];
   standard: number; sandbox: number; withoutId: number; unrecognisedBlocks: string[];
 }
 
@@ -115,17 +115,16 @@ export function parsePreferencesXml(xml: string, file = "preferences.xml"): Pars
   const root = doc["preferences"] as Node | undefined;
   if (!root) throw new ImportFormatError(`${file}: the root element is not <preferences>`);
   const custom = root["custom-preferences"] as Node | undefined;
-  const warnings: string[] = [];
   const standardBlock = root["standard-preferences"] as Node | undefined;
   const standard = standardBlock ? Object.keys(standardBlock).filter((k) => !k.startsWith("@_")).reduce((n, k) => n + preferenceCount(standardBlock[k]), 0) : 0;
-  if (!custom) return { values: [], warnings: [`${file}: no <custom-preferences> block`], standard, sandbox: 0, withoutId: 0, unrecognisedBlocks: [] };
+  if (!custom) return { values: [], standard, sandbox: 0, withoutId: 0, unrecognisedBlocks: [] };
   let withoutId = 0;
   const unrecognisedBlocks: string[] = [];
   const out = new Map<string, ParsedValue>();
   const read = (block: unknown, targets: ImportInstance[]) => {
     for (const p of ((block as Node | undefined)?.["preference"] as Node[] | undefined) ?? []) {
       const attributeId = String(p["@_preference-id"] ?? "");
-      if (!attributeId) { withoutId++; warnings.push(`${file}: a <preference> without preference-id was skipped`); continue; }
+      if (!attributeId) { withoutId++; continue; }
       const locale = String(p["@_lang"] ?? p["@_xml:lang"] ?? "");
       const vals = p["value"] as unknown[] | undefined;
       const raw: string | string[] = vals ? vals.map(text) : text(p);
@@ -136,10 +135,9 @@ export function parsePreferencesXml(xml: string, file = "preferences.xml"): Pars
   read(custom["all-instances"], INSTANCES);
   for (const inst of INSTANCES) read(custom[inst], [inst]);
   for (const k of Object.keys(custom)) {
-    if (k === "sandbox") warnings.push(`${file}: values for <sandbox> were skipped (sandbox is not managed here)`);
-    else if (k !== "all-instances" && !INSTANCES.includes(k as ImportInstance) && !k.startsWith("@_")) { unrecognisedBlocks.push(k); warnings.push(`${file}: <${k}> was not recognised and was skipped`); }
+    if (k !== "sandbox" && k !== "all-instances" && !INSTANCES.includes(k as ImportInstance) && !k.startsWith("@_")) unrecognisedBlocks.push(k);
   }
-  return { values: [...out.values()], warnings, standard, sandbox: preferenceCount(custom["sandbox"]), withoutId, unrecognisedBlocks };
+  return { values: [...out.values()], standard, sandbox: preferenceCount(custom["sandbox"]), withoutId, unrecognisedBlocks };
 }
 
 /** SitePreferences attribute definitions and their groups from a metadata file. */
@@ -194,13 +192,13 @@ export function parseUpload(buf: Uint8Array, siteHint?: string): ParsedUpload {
       if (!definitions.length) throw new ImportFormatError("This metadata file has no SitePreferences attribute definitions");
       const notLoaded = notLoadedCollector();
       for (const t of otherTypes) notLoaded.add(NotLoadedReason.OtherObjectTypes, t);
-      return { sites: [], definitions, skipped: [], warnings: [], notLoaded: notLoaded.list() };
+      return { sites: [], definitions, skipped: [], notLoaded: notLoaded.list() };
     }
     if (!siteHint) throw new ImportFormatError("A single preferences.xml needs the site it belongs to");
     const prefs = parsePreferencesXml(strFromU8(buf), "preferences.xml");
     const notLoaded = notLoadedCollector();
     addPreferenceDrops(notLoaded, siteHint, prefs);
-    return { sites: [{ sfccSiteId: siteHint, name: null, values: prefs.values }], definitions: [], skipped: [], warnings: prefs.warnings, notLoaded: notLoaded.list() };
+    return { sites: [{ sfccSiteId: siteHint, name: null, values: prefs.values }], definitions: [], skipped: [], notLoaded: notLoaded.list() };
   }
   let files: Record<string, Uint8Array>;
   let total = 0; let count = 0;
@@ -225,7 +223,6 @@ export function parseUpload(buf: Uint8Array, siteHint?: string): ParsedUpload {
 
   const sites = new Map<string, ParsedSite>();
   const definitions = new Map<string, ParsedDefinition>();
-  const warnings: string[] = [];
   const notLoaded = notLoadedCollector();
   for (const [name, data] of Object.entries(files)) {
     const s = /(?:^|\/)sites\/([^/]+)\/(preferences|site)\.xml$/.exec(name);
@@ -233,7 +230,7 @@ export function parseUpload(buf: Uint8Array, siteHint?: string): ParsedUpload {
       const site = sites.get(s[1]!) ?? { sfccSiteId: s[1]!, name: null, values: [] };
       if (s[2] === "preferences") {
         const r = parsePreferencesXml(strFromU8(data), name);
-        site.values.push(...r.values); warnings.push(...r.warnings);
+        site.values.push(...r.values);
         addPreferenceDrops(notLoaded, s[1]!, r);
       } else site.name = siteName(strFromU8(data), name);
       sites.set(s[1]!, site);
@@ -250,7 +247,7 @@ export function parseUpload(buf: Uint8Array, siteHint?: string): ParsedUpload {
   }
   return {
     sites: [...sites.values()].sort((a, b) => a.sfccSiteId.localeCompare(b.sfccSiteId)), definitions: [...definitions.values()],
-    skipped: skipped.sort(), warnings, notLoaded: notLoaded.list(),
+    skipped: skipped.sort(), notLoaded: notLoaded.list(),
   };
 }
 

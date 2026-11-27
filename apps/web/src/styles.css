@@ -631,6 +631,26 @@ button.tree-node.env:not(.on):hover { border-color: color-mix(in oklab, var(--ac
 .imp-done { margin: 16px 0; padding: 16px 18px; border-radius: 12px; background: #e3eee5; border: 1px solid #bcd6c2; }
 .imp-done h2 { margin: 0 0 6px; font-size: 18px; font-weight: 600; }
 .imp-done ul { margin: 0 0 12px; padding-left: 18px; }
+.imp-done ol { margin: 0 0 12px; padding-left: 20px; }
+.imp-facts { display: flex; flex-direction: column; gap: 2px; margin: 12px 0 0; color: var(--muted); font-size: 14px; }
+.imp-section { margin-top: 22px; }
+.imp-section h2 { margin: 0 0 2px; font-size: 15px; font-weight: 600; }
+.imp-section > .hint { margin: 0 0 8px; }
+.imp-table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--w-bg); border-radius: 10px; box-shadow: inset 0 0 0 1px var(--w-line-2); font-size: 14px; }
+.imp-table th { text-align: left; font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 8px 12px; border-bottom: 1px solid var(--w-line); }
+.imp-table td { padding: 7px 12px; border-bottom: 1px solid var(--w-line); vertical-align: top; }
+.imp-table tbody tr:last-child td { border-bottom: 0; }
+.imp-table .num { text-align: right; font-feature-settings: "tnum" 1; white-space: nowrap; }
+.imp-table td.bad { color: color-mix(in oklab, var(--d-del) 62%, var(--ink)); font-weight: 600; }
+.imp-row { cursor: pointer; }
+.imp-row:hover td, .imp-row.is-open td { background: var(--w-fill); }
+.imp-row td:first-child { display: flex; align-items: center; gap: 8px; }
+.imp-toggle { all: unset; cursor: pointer; font-weight: 500; }
+.imp-toggle:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; border-radius: 4px; }
+.imp-detail > td { padding: 0; background: var(--ground); }
+.imp-values { padding: 10px 12px; max-height: 520px; overflow: auto; }
+.imp-values .search { margin-bottom: 8px; }
+.imp-items { margin: 0; padding: 10px 12px 10px 30px; columns: 2; font-size: 13px; }
 
 /* review list: hundreds of changes, grouped, filterable, with viewed marks */
 .review-bar { position: sticky; top: 52px; z-index: 20; margin: 0 0 14px; padding: 10px 12px; border-radius: 12px; background: color-mix(in oklab, var(--w-bg) 92%, transparent); backdrop-filter: blur(8px); box-shadow: 0 0 0 1px var(--w-line), 0 10px 24px -18px rgba(0,0,0,.35); }

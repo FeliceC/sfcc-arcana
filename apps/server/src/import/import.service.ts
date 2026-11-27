@@ -31,8 +31,6 @@ export interface ImportReport {
   unknown: { site: string; attributeId: string }[];
   invalid: { site: string; attributeId: string; instanceType: string; error: string }[];
   denied: number;
-  skippedFiles: string[];
-  warnings: string[];
   /** Values became current directly (baseline import). */
   baselined: number;
   /** Values in the file reference preferences that are defined neither here nor in the file: the metadata is missing. */
@@ -103,7 +101,6 @@ export class ImportService {
       id: d.id, attributeId: d.attributeId, groupId: d.groupId, valueType: d.valueType, localizable: d.localizable,
       enumValues: (d.enumValues as string[] | null) ?? null, isSecret: d.isSecret,
     }]));
-    const warnings = [...parsed.warnings];
     const notLoaded = notLoadedCollector();
     for (const n of parsed.notLoaded) for (const i of n.items) notLoaded.add(n.reason, i.name, i.count);
     const definitionsNew: ParsedDefinition[] = [];
@@ -117,7 +114,6 @@ export class ImportService {
       if (ex.valueType !== d.valueType) {
         typeConflicts++;
         notLoaded.add(NotLoadedReason.TypeConflict, `${d.attributeId}: ${d.valueType} → ${ex.valueType}`);
-        warnings.push(`${d.attributeId}: type ${d.valueType} in the file, ${ex.valueType} here. The definition here was kept.`);
       }
     }
     if (sitesNew.length && !(await this.perms.can(actorId, "manage_sites"))) {
@@ -132,7 +128,6 @@ export class ImportService {
       sitesNew: sitesNew.map((s) => s.sfccSiteId), sitesExisting: existingSites.map((s) => s.sfccSiteId),
       definitionsNew: definitionsNew.map((d) => d.attributeId),
       changes: [], unchanged: 0, unknown: [], invalid: [], denied: 0,
-      skippedFiles: parsed.skipped, warnings,
       baselined: 0, needsMeta: false, definitionsOnly: parsed.sites.length === 0,
       perSite: [], notLoaded: [],
       definitions: {

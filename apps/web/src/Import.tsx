@@ -1,10 +1,12 @@
-import { useMemo, useRef, useState } from "react";
-import { api, formatValue, type Definition, type ImportReport, type Site } from "./api";
+import { useRef, useState, type ReactNode } from "react";
+import { api, formatValue, type Definition, type ImportReport, type ImportSiteSummary, type NotLoaded, type Site } from "./api";
 import { useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/en";
 import { Chip } from "./ui";
 
-const SHOW = 40;
+const PAGE = 50;
+const INSTANCES = ["development", "staging", "production"] as const;
+const UNIT: Partial<Record<NotLoaded["reason"], MessageKey>> = { other_object_types: "imp.unitTypes", file_not_read: "imp.unitFiles", type_conflict: "imp.unitDefinitions" };
 
 export function Import({ sites, defs, isAdmin, navigate, onDone }: {
   sites: Site[]; defs: Definition[]; isAdmin: boolean; navigate: (h: string) => void; onDone: () => Promise<void>;
@@ -22,13 +24,12 @@ export function Import({ sites, defs, isAdmin, navigate, onDone }: {
   // Baseline: values SFCC already holds and that aren't here yet become current at once (admin only).
   const [baseline, setBaseline] = useState(isAdmin);
   const [secrets, setSecrets] = useState<Set<string>>(new Set());
-  const [open, setOpen] = useState<Record<string, boolean>>({});
   const [done, setDone] = useState<ImportReport | null>(null);
   const noDefs = defs.length === 0;
 
   async function pick(f: File | undefined) {
     if (!f) return;
-    setFile(f); setReport(null); setError(null); setDone(null); setSecrets(new Set()); setOpen({});
+    setFile(f); setReport(null); setError(null); setDone(null); setSecrets(new Set());
     // A single metadata XML needs no site.
     setIsMeta(!/\.zip$/i.test(f.name) && /<metadata[\s>]/.test(await f.slice(0, 4000).text()));
   }
@@ -57,17 +58,11 @@ export function Import({ sites, defs, isAdmin, navigate, onDone }: {
     try {
       const r = await api.importFile(file, false, isZip || isMeta ? undefined : site, opts());
       await onDone();
-      if (r.changesetId && r.baselined === 0) navigate(`#/changesets/${r.changesetId}`);
-      else { setDone(r); setReport(null); }
+      setDone(r); setReport(null);
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
 
-  const bySite = useMemo(() => {
-    const m = new Map<string, ImportReport["changes"]>();
-    for (const c of report?.changes ?? []) m.set(c.site, [...(m.get(c.site) ?? []), c]);
-    return [...m.entries()];
-  }, [report]);
   const writable = (report?.changes.length ?? 0) - (report?.denied ?? 0) - (report?.baselined ?? 0);
 
   return (
@@ -116,26 +111,33 @@ export function Import({ sites, defs, isAdmin, navigate, onDone }: {
       {done && (
         <div className="imp-done">
           <h2>{t("imp.doneTitle")}</h2>
-          <ul>
-            {done.definitionsNew.length > 0 && <li>{t("imp.doneDefs", { n: done.definitionsNew.length })}</li>}
+          <ol>
+            <li>{t("imp.doneBackup")}</li>
             {done.sitesNew.length > 0 && <li>{t("imp.doneSites", { list: done.sitesNew.join(", ") })}</li>}
+            {done.definitionsNew.length > 0 && <li>{t("imp.doneDefs", { n: done.definitionsNew.length })}</li>}
             {done.baselined > 0 && <li>{t("imp.doneBaseline", { n: done.baselined })}</li>}
             {done.changesetId && <li>{t("imp.doneChangeset")} <a href={`#/changesets/${done.changesetId}`} onClick={(e) => { e.preventDefault(); navigate(`#/changesets/${done.changesetId}`); }}>{t("imp.openChangeset")}</a></li>}
-          </ul>
+          </ol>
           {sites[0] && done.baselined > 0 && <button className="btn primary" onClick={() => navigate(`#/sites/${(sites.find((s) => done.sitesNew.concat(done.sitesExisting).includes(s.sfccSiteId)) ?? sites[0]!).id}`)}>{t("imp.seeValues")}</button>}
         </div>
       )}
+      {done && !done.definitionsOnly && <SiteTable report={done} />}
+      {done && <NotLoadedTable items={done.notLoaded} />}
 
       {report && (
         <>
           <div className="tiles">
-            <Tile n={report.changes.length} label={t("imp.tChanges")} accent />
+            <Tile n={report.perSite.reduce((n, s) => n + s.values, 0)} label={t("imp.tValues")} />
+            <Tile n={report.baselined} label={t("imp.tBaseline")} accent />
+            <Tile n={writable} label={t("imp.tChangeset")} />
             <Tile n={report.unchanged} label={t("imp.tSame")} />
-            <Tile n={report.sitesNew.length} label={t("imp.tSitesNew")} />
-            <Tile n={report.definitionsNew.length} label={t("imp.tDefsNew")} />
-            <Tile n={report.unknown.length + report.invalid.length} label={t("imp.tProblems")} bad={report.unknown.length + report.invalid.length > 0} />
-            <Tile n={report.skippedFiles.length} label={t("imp.tSkipped")} />
+            <Tile n={report.unknown.length + report.invalid.length + report.denied} label={t("imp.tProblems")} bad={report.unknown.length + report.invalid.length + report.denied > 0} />
           </div>
+          <p className="imp-facts">
+            {report.perSite.length > 0 && <span>{t("imp.factSites", { n: report.perSite.length, new: report.sitesNew.length })}</span>}
+            {report.definitions.inFile > 0 && <span>{t("imp.factDefs", { n: report.definitions.inFile, new: report.definitions.new, existing: report.definitions.existing })}</span>}
+            {report.definitions.withoutValues > 0 && <span>{t("imp.factNoValues", { n: report.definitions.withoutValues })}</span>}
+          </p>
 
           {report.needsMeta && (
             <div className="callout bad">
@@ -172,57 +174,8 @@ export function Import({ sites, defs, isAdmin, navigate, onDone }: {
             </div>
           )}
 
-          {report.sitesNew.length > 0 && <p className="note">{t("imp.sitesNewNote", { list: report.sitesNew.join(", ") })}</p>}
-          {report.definitionsNew.length > 0 && !report.definitionsOnly && <p className="note">{t("imp.defsNewNote2", { n: report.definitionsNew.length })}</p>}
-          {report.denied > 0 && <p className="note bad">{t("imp.deniedNote", { n: report.denied })}</p>}
-
-          {bySite.map(([s, rows]) => (
-            <div className="rev" key={s} style={{ marginTop: 16 }}>
-              <div className="rev-head">
-                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h5l3 3v8H4z" /><path d="M9 2.5v3h3" /></svg>
-                <span className="rev-path">sites/{s}<i>/</i><b>preferences.xml</b></span>
-                {report.sitesNew.includes(s) && <Chip kind="work">{t("imp.newSite")}</Chip>}
-                <span className="spacer" />
-                <span className="rev-stat">
-                  {rows.some((r) => r.baseline) && <span className="muted">{t("imp.siteBaseline", { n: rows.filter((r) => r.baseline).length })}</span>}
-                  {rows.some((r) => !r.baseline) && <b className="add">{t("imp.siteChanges", { n: rows.filter((r) => !r.baseline).length })}</b>}
-                </span>
-              </div>
-              {(open[s] ? rows : rows.slice(0, SHOW)).map((c, i) => (
-                <div className="rev-item" key={i}>
-                  <div className="rev-hunk">
-                    <span><b>{c.attributeId}</b> <span className="muted">{c.groupId}{c.locale ? ` · ${c.locale}` : ""}</span></span>
-                    <span style={{ display: "flex", gap: 6 }}>
-                      {c.baseline && <Chip kind="done">{t("imp.chipBaseline")}</Chip>}
-                      {!c.allowed && <Chip kind="bad">{t("imp.noPerm")}</Chip>}
-                      <span className="inst" data-inst={c.instanceType}>{t(`inst.${c.instanceType}` as MessageKey)}</span>
-                    </span>
-                  </div>
-                  {c.baseline ? <div className="rev-ln ctx"><i /><span>{formatValue(c.to) || t("common.empty")}</span></div> : <>
-                    {c.from !== null ? <div className="rev-ln del"><i>&minus;</i><span>{formatValue(c.from)}</span></div>
-                      : <div className="rev-ln ctx"><i /><span className="muted">{t("common.notSet")}</span></div>}
-                    <div className="rev-ln add"><i>+</i><span>{formatValue(c.to) || t("common.empty")}</span></div>
-                  </>}
-                </div>
-              ))}
-              {rows.length > SHOW && (
-                <button className="rev-more" onClick={() => setOpen({ ...open, [s]: !open[s] })}>
-                  {open[s] ? t("imp.showLess") : t("imp.showAll", { n: rows.length - SHOW })}
-                </button>
-              )}
-            </div>
-          ))}
-
-          {(report.unknown.length > 0 || report.invalid.length > 0 || report.warnings.length > 0 || report.skippedFiles.length > 0) && (
-            <details className="skips">
-              <summary>{t("imp.details")}</summary>
-              {report.invalid.length > 0 && <><h3>{t("imp.invalid")}</h3><ul>{report.invalid.map((x, i) => <li key={i}><b>{x.attributeId}</b> · {x.site} · {x.instanceType}: {x.error}</li>)}</ul></>}
-              {report.unknown.length > 0 && <><h3>{t("imp.unknown")}</h3><ul>{report.unknown.map((x, i) => <li key={i}><b>{x.attributeId}</b> · {x.site}</li>)}</ul></>}
-              {report.warnings.length > 0 && <><h3>{t("imp.warnings")}</h3><ul>{report.warnings.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
-              {report.skippedFiles.length > 0 && <><h3>{t("imp.skipped")}</h3><ul className="mono">{report.skippedFiles.slice(0, 200).map((x) => <li key={x}>{x}</li>)}</ul>
-                {report.skippedFiles.length > 200 && <p className="hint">{t("imp.more", { n: report.skippedFiles.length - 200 })}</p>}</>}
-            </details>
-          )}
+          {!report.definitionsOnly && <SiteTable report={report} />}
+          <NotLoadedTable items={report.notLoaded} />
 
           <div className="actions">
             <button className="btn primary" disabled={busy || (writable === 0 && report.baselined === 0 && report.sitesNew.length === 0 && report.definitionsNew.length === 0)} onClick={confirm}>
@@ -239,4 +192,129 @@ export function Import({ sites, defs, isAdmin, navigate, onDone }: {
 
 function Tile({ n, label, accent, bad }: { n: number; label: string; accent?: boolean; bad?: boolean }) {
   return <div className={`tile${accent ? " accent" : ""}${bad ? " bad" : ""}`}><b>{n}</b><span>{label}</span></div>;
+}
+
+/** One row per site; a click opens that site's values (one site at a time), searchable and shown 50 at a time. */
+function SiteTable({ report }: { report: ImportReport }) {
+  const { t } = useI18n();
+  const [openSite, setOpenSite] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [shown, setShown] = useState(PAGE);
+  const q = query.trim().toLowerCase();
+  const rows = openSite ? report.changes.filter((c) => c.site === openSite && (!q || c.attributeId.toLowerCase().includes(q) || c.groupId.toLowerCase().includes(q))) : [];
+  const toggle = (s: ImportSiteSummary) => { setOpenSite(openSite === s.site ? null : s.site); setQuery(""); setShown(PAGE); };
+  const leftOut = (s: ImportSiteSummary) => s.unknown + s.invalid + s.notAllowed;
+
+  return (
+    <section className="imp-section">
+      <h2>{t("imp.perSiteTitle")}</h2>
+      <p className="hint">{t("imp.perSiteHint")}</p>
+      <table className="imp-table">
+        <thead>
+          <tr>
+            <th>{t("imp.colSite")}</th>
+            {INSTANCES.map((i) => <th key={i} className="num">{t(`inst.${i}` as MessageKey)}</th>)}
+            <th className="num">{t("imp.colTotal")}</th>
+            <th className="num">{t("imp.colBaseline")}</th>
+            <th className="num">{t("imp.colChangeset")}</th>
+            <th className="num">{t("imp.colSame")}</th>
+            <th className="num">{t("imp.colLeftOut")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {report.perSite.map((s) => (
+            <SiteRow key={s.site} s={s} open={openSite === s.site} onToggle={() => toggle(s)} leftOut={leftOut(s)}>
+              <div className="imp-values">
+                <input className="input search" placeholder={t("imp.searchValues")} value={query} onChange={(e) => { setQuery(e.target.value); setShown(PAGE); }} />
+                {rows.length === 0 && <p className="hint">{t("imp.noValuesHere")}</p>}
+                {rows.slice(0, shown).map((c, i) => (
+                  <div className="rev-item" key={i}>
+                    <div className="rev-hunk">
+                      <span><b>{c.attributeId}</b> <span className="muted">{c.groupId}{c.locale ? ` · ${c.locale}` : ""}</span></span>
+                      <span style={{ display: "flex", gap: 6 }}>
+                        {c.baseline && <Chip kind="done">{t("imp.chipBaseline")}</Chip>}
+                        {!c.allowed && <Chip kind="bad">{t("imp.noPerm")}</Chip>}
+                        <span className="inst" data-inst={c.instanceType}>{t(`inst.${c.instanceType}` as MessageKey)}</span>
+                      </span>
+                    </div>
+                    {c.baseline ? <div className="rev-ln ctx"><i /><span>{formatValue(c.to) || t("common.empty")}</span></div> : <>
+                      {c.from !== null ? <div className="rev-ln del"><i>&minus;</i><span>{formatValue(c.from)}</span></div>
+                        : <div className="rev-ln ctx"><i /><span className="muted">{t("common.notSet")}</span></div>}
+                      <div className="rev-ln add"><i>+</i><span>{formatValue(c.to) || t("common.empty")}</span></div>
+                    </>}
+                  </div>
+                ))}
+                {rows.length > shown && <button className="rev-more" onClick={() => setShown(shown + PAGE)}>{t("imp.showAll", { n: Math.min(PAGE, rows.length - shown) })}</button>}
+              </div>
+            </SiteRow>
+          ))}
+        </tbody>
+      </table>
+      <p className="hint">{t("imp.allInstancesNote")}</p>
+    </section>
+  );
+}
+
+function SiteRow({ s, open, onToggle, leftOut, children }: { s: ImportSiteSummary; open: boolean; onToggle: () => void; leftOut: number; children: ReactNode }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <tr className={`imp-row${open ? " is-open" : ""}`} onClick={onToggle}>
+        <td>
+          <button className="imp-toggle" aria-expanded={open}>{open ? "▾" : "▸"} <span className="mono">{s.site}</span></button>
+          {s.isNew && <Chip kind="work">{t("imp.newSite")}</Chip>}
+        </td>
+        {INSTANCES.map((i) => <td key={i} className="num">{s.byInstance[i]}</td>)}
+        <td className="num"><b>{s.values}</b></td>
+        <td className="num">{s.baselined || "–"}</td>
+        <td className="num">{s.toChangeset || "–"}</td>
+        <td className="num">{s.unchanged || "–"}</td>
+        <td className={`num${leftOut ? " bad" : ""}`}>{leftOut || "–"}</td>
+      </tr>
+      {open && <tr className="imp-detail"><td colSpan={9}>{children}</td></tr>}
+    </>
+  );
+}
+
+/** What the file holds and is not loaded, one row per reason; a click lists the items. */
+function NotLoadedTable({ items }: { items: NotLoaded[] }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <section className="imp-section">
+      <h2>{t("imp.notLoadedTitle")}</h2>
+      {items.length === 0 ? <p className="hint">{t("imp.notLoadedNone")}</p> : (
+        <table className="imp-table">
+          <thead><tr><th>{t("imp.colWhat")}</th><th className="num">{t("imp.colCount")}</th><th>{t("imp.colWhy")}</th></tr></thead>
+          <tbody>
+            {items.map((n) => (
+              <NotLoadedRow key={n.reason} n={n} open={open === n.reason} onToggle={() => setOpen(open === n.reason ? null : n.reason)} unit={t(UNIT[n.reason] ?? "imp.unitValues")} />
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+function NotLoadedRow({ n, open, onToggle, unit }: { n: NotLoaded; open: boolean; onToggle: () => void; unit: string }) {
+  const { t } = useI18n();
+  const [shown, setShown] = useState(PAGE);
+  return (
+    <>
+      <tr className={`imp-row${open ? " is-open" : ""}`} onClick={onToggle}>
+        <td><button className="imp-toggle" aria-expanded={open}>{open ? "▾" : "▸"} {t(`imp.reason.${n.reason}` as MessageKey)}</button></td>
+        <td className="num"><b>{n.count}</b> <span className="muted">{unit}</span></td>
+        <td className="muted">{t(`imp.why.${n.reason}` as MessageKey)}</td>
+      </tr>
+      {open && (
+        <tr className="imp-detail"><td colSpan={3}>
+          <ul className="imp-items">
+            {n.items.slice(0, shown).map((i) => <li key={i.name}><span className="mono">{i.name}</span>{i.count > 1 && <span className="muted"> · {i.count}</span>}</li>)}
+          </ul>
+          {n.items.length > shown && <button className="rev-more" onClick={() => setShown(shown + PAGE)}>{t("imp.showAll", { n: Math.min(PAGE, n.items.length - shown) })}</button>}
+        </td></tr>
+      )}
+    </>
+  );
 }
