@@ -176,3 +176,31 @@ export const auditLog = pgTable("audit_log", {
   details: jsonb("details"),
   createdAt: createdAt(),
 }, (t) => [index("audit_created_idx").on(t.createdAt)]);
+
+// ---------- added in step 2 ----------
+
+/** Login sessions. Only a SHA-256 of the token is stored. */
+export const sessions = pgTable("sessions", {
+  id: id(),
+  tokenHash: text("token_hash").notNull().unique(),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
+
+/**
+ * Proposed values inside a changeset. They become preference_value_versions
+ * only when the changeset is applied, so history contains approved values only.
+ */
+export const changesetItems = pgTable("changeset_items", {
+  id: id(),
+  changesetId: uuid("changeset_id").notNull().references(() => changesets.id),
+  siteId: uuid("site_id").notNull().references(() => sites.id),
+  definitionId: uuid("definition_id").notNull().references(() => preferenceDefinitions.id),
+  instanceType: instanceType("instance_type").notNull(),
+  locale: text("locale").notNull().default(""),
+  valuePlain: jsonb("value_plain"),
+  valueSecretId: uuid("value_secret_id").references(() => secretBlobs.id),
+}, (t) => [
+  uniqueIndex("cs_items_key_uq").on(t.changesetId, t.siteId, t.definitionId, t.instanceType, t.locale),
+]);

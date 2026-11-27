@@ -3,18 +3,22 @@ FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
 RUN npm ci
 COPY apps/server apps/server
-RUN npm run build -w @sfcc-arcana/server
+COPY apps/web apps/web
+RUN npm run build -w @sfcc-arcana/server && npm run build -w @sfcc-arcana/web
 
 FROM node:22-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
 COPY apps/server/package.json apps/server/
-RUN npm ci --omit=dev && npm cache clean --force
+COPY apps/web/package.json apps/web/
+RUN npm ci --omit=dev -w @sfcc-arcana/server && npm cache clean --force
 COPY --chown=node:node --from=build /app/apps/server/dist apps/server/dist
 COPY --chown=node:node apps/server/drizzle apps/server/drizzle
+COPY --chown=node:node --from=build /app/apps/web/dist apps/web/dist
 RUN mkdir -p /data/keys && chown -R node:node /data
 USER node
 VOLUME ["/data"]

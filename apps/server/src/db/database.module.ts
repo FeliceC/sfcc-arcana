@@ -1,13 +1,13 @@
 import { Global, Inject, Logger, Module, type OnApplicationShutdown } from "@nestjs/common";
-import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { join } from "node:path";
 import * as schema from "./schema";
 
-export const DB = Symbol("DB");
-export const SQL = Symbol("SQL");
-export type Database = PostgresJsDatabase<typeof schema>;
+import { DB, SQL } from "./tokens";
+export { DB, SQL };
+export type { Database } from "./types";
 
 @Global()
 @Module({

@@ -1,0 +1,118 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  api, can, formatValue, INSTANCES, instanceLabel, type Changeset, type ChangesetItem, type CurrentValue,
+  type Definition, type Grant, type InstanceType, type Site, type User,
+} from "./api";
+import { ValueEditor } from "./ValueEditor";
+import { History } from "./History";
+
+const keyOf = (definitionId: string, instance: string) => `${definitionId}|${instance}`;
+
+export function Preferences({ site, defs, me, grants, draft, onDraftChange, navigate, toast }: {
+  site: Site; defs: Definition[]; me: User; grants: Grant[];
+  draft: { changeset: Changeset; items: ChangesetItem[] } | null;
+  onDraftChange: () => Promise<void>; navigate: (h: string) => void; toast: (m: string) => void;
+}) {
+  const [values, setValues] = useState<CurrentValue[] | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [history, setHistory] = useState<{ def: Definition; instance: InstanceType } | null>(null);
+  const [filter, setFilter] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => api.values(site.id).then(setValues).catch((e) => setError(e.message)), [site.id]);
+  useEffect(() => { setValues(null); load(); }, [load]);
+
+  const current = useMemo(() => new Map((values ?? []).filter((v) => v.locale === "").map((v) => [keyOf(v.definitionId, v.instanceType), v])), [values]);
+  const pending = useMemo(() => new Map((draft?.items ?? []).filter((i) => i.siteId === site.id && i.locale === "")
+    .map((i) => [keyOf(i.definitionId, i.instanceType), i])), [draft, site.id]);
+
+  const groups = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    const m = new Map<string, Definition[]>();
+    for (const d of defs) {
+      if (q && !d.attributeId.toLowerCase().includes(q) && !d.groupId.toLowerCase().includes(q)) continue;
+      m.set(d.groupId, [...(m.get(d.groupId) ?? []), d]);
+    }
+    return [...m.entries()];
+  }, [defs, filter]);
+
+  async function save(def: Definition, instance: InstanceType, value: unknown) {
+    try {
+      let id = draft?.changeset.id;
+      if (!id) id = (await api.createChangeset(`Changes by ${me.displayName}, ${new Date().toLocaleDateString()}`)).id;
+      await api.setItem(id, { siteId: site.id, definitionId: def.id, instanceType: instance, value });
+      setEditing(null);
+      await onDraftChange();
+      toast(`${def.attributeId} · ${instanceLabel[instance]} added to your draft`);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1>{site.name}</h1>
+          <p className="mono">{site.sfccSiteId}</p>
+        </div>
+        <input className="input search" placeholder="Filter preferences" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter preferences" />
+      </div>
+      {error && <p className="error">{error}</p>}
+      {values === null ? <p className="muted">Loading…</p> : groups.map(([group, list]) => (
+        <section className="group" key={group}>
+          <header><h2>{group}</h2><span className="mono muted">{list.length}</span></header>
+          <table className="matrix">
+            <thead><tr><th className="attr">Preference</th>{INSTANCES.map((i) => <th key={i}>{instanceLabel[i]}</th>)}</tr></thead>
+            <tbody>
+              {list.map((d) => (
+                <tr key={d.id}>
+                  <td className="attr-cell">
+                    <button onClick={() => setHistory({ def: d, instance: "production" })} title="Show history">{d.attributeId}</button>
+                    <span className="type">{d.valueType}{d.isSecret ? " · secret" : ""}</span>
+                  </td>
+                  {INSTANCES.map((i) => {
+                    const k = keyOf(d.id, i);
+                    const cur = current.get(k);
+                    const pend = pending.get(k);
+                    const editable = can(grants, "edit", { siteId: site.id, groupId: d.groupId, instanceType: i });
+                    if (editing === k) {
+                      return <td key={i}><ValueEditor def={d} initial={pend ? pend.valuePlain : cur?.value} onCancel={() => setEditing(null)} onSave={(v) => save(d, i, v)} /></td>;
+                    }
+                    const shown = d.isSecret ? (cur ? "••••••••" : "") : formatValue(cur?.value);
+                    return (
+                      <td key={i}>
+                        <button className={`cell${pend ? " pending" : ""}`} disabled={!editable} onClick={() => setEditing(k)}
+                          title={editable ? "Edit" : "You cannot edit this value"}>
+                          {pend ? (
+                            <>
+                              {shown && <div className="was">{shown}</div>}
+                              <div className="val">{d.isSecret ? "new secret" : formatValue(pend.valuePlain) || "empty"}</div>
+                              <div className="ver">in your draft</div>
+                            </>
+                          ) : shown ? (
+                            <>
+                              <div className="val">{shown}</div>
+                              <div className="ver">v{cur!.version}</div>
+                            </>
+                          ) : <span className="empty">not set</span>}
+                        </button>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ))}
+      {draft && draft.items.length > 0 && (
+        <div className="tray" role="status">
+          <span><strong>{draft.items.length} {draft.items.length === 1 ? "change" : "changes"}</strong> in your draft, not live yet.</span>
+          <button className="btn primary" onClick={() => navigate(`#/changesets/${draft.changeset.id}`)}>Review and submit</button>
+        </div>
+      )}
+      {history && <History site={site} def={history.def} grants={grants} initial={history.instance} onClose={() => setHistory(null)} />}
+    </div>
+  );
+}

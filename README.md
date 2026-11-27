@@ -42,7 +42,7 @@ cd sfcc-arcana
 docker compose up -d
 ```
 
-Open http://localhost:8080/api/health. On first start the app:
+Open http://localhost:8080 and create the first admin. On first start the app:
 
 - applies database migrations automatically;
 - generates a master key in the `app-data` volume (`/data/keys/master.key`).
@@ -53,7 +53,16 @@ Open http://localhost:8080/api/health. On first start the app:
 docker compose cp app:/data/keys/master.key ./master.key.backup
 ```
 
-Optional settings (port, database password, external master key) go in a `.env` file: see `.env.example`.
+Optional settings (port, database password, external master key, demo mode) go in a `.env` file: see `.env.example`.
+
+### Try it without SFCC
+
+```sh
+ARCANA_DEMO=true docker compose up -d
+```
+
+Demo mode adds example sites and preferences and a second account (`reviewer@demo.local` / `demo-reviewer-pass`)
+so you can try the approval flow alone. Never enable it in production.
 
 ## Development
 
@@ -66,6 +75,7 @@ npm test
 
 ## Layout
 
+- `apps/web`: React UI, built into the same image and served by the server.
 - `apps/server`: NestJS API (Fastify adapter), database schema and migrations (Drizzle + PostgreSQL),
   SFCC client, drift detection, secret encryption.
 

@@ -1,7 +1,8 @@
 import { Global, Logger, Module } from "@nestjs/common";
 import { resolveMasterKey } from "../config/master-key";
 
-export const KEYRING = Symbol("KEYRING");
+import { KEYRING } from "./tokens";
+export { KEYRING };
 
 @Global()
 @Module({

@@ -17,6 +17,9 @@ services:
       SFCC_CLIENT_SECRET: ${SFCC_CLIENT_SECRET:-}
       SFCC_HOST: ${SFCC_HOST:-}
       SFCC_OCAPI_VERSION: ${SFCC_OCAPI_VERSION:-v24_5}
+      # true = example sites and preferences, plus a demo reviewer account. Never in production.
+      ARCANA_DEMO: ${ARCANA_DEMO:-false}
+      ARCANA_BACKUP_INTERVAL_HOURS: ${ARCANA_BACKUP_INTERVAL_HOURS:-24}
     volumes:
       - app-data:/data
     ports:

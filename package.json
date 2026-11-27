@@ -5,9 +5,11 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build -w @sfcc-arcana/server",
+    "build": "npm run build -w @sfcc-arcana/server && npm run build -w @sfcc-arcana/web",
     "test": "npm test -w @sfcc-arcana/server",
-    "typecheck": "npm run typecheck -w @sfcc-arcana/server"
+    "typecheck": "npm run typecheck -w @sfcc-arcana/server && npm run typecheck -w @sfcc-arcana/web",
+    "dev:server": "npm run dev -w @sfcc-arcana/server",
+    "dev:web": "npm run dev -w @sfcc-arcana/web"
   },
   "engines": {
     "node": ">=22"

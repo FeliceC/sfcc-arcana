@@ -12,6 +12,8 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/static": "^10.1.12",
     "@nestjs/common": "^11.2.12",
     "@nestjs/core": "^11.2.12",
     "@nestjs/platform-fastify": "^11.2.12",
@@ -23,6 +25,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.0",
     "@nestjs/testing": "^11.2.12",
     "@swc/core": "^1.16.22",
     "@types/node": "^26.6.11",

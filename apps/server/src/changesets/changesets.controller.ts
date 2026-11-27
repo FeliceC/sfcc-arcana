@@ -1,0 +1,61 @@
+import { Body, Controller, Get, Param, Post, Put, UseGuards } from "@nestjs/common";
+import { z } from "zod";
+import { ChangesetsService } from "./changesets.service";
+import { CurrentUser, parse, SessionGuard } from "../common/http";
+import type { SessionUser } from "../auth/auth.service";
+
+const Item = z.object({
+  siteId: z.string().uuid(),
+  definitionId: z.string().uuid(),
+  instanceType: z.enum(["sandbox", "development", "staging", "production"]),
+  locale: z.string().optional(),
+  value: z.unknown(),
+});
+
+@Controller("changesets")
+@UseGuards(SessionGuard)
+export class ChangesetsController {
+  constructor(private readonly svc: ChangesetsService) {}
+
+  @Get()
+  list() {
+    return this.svc.list();
+  }
+
+  @Post()
+  create(@CurrentUser() u: SessionUser, @Body() body: unknown) {
+    return this.svc.create(u.id, parse(z.object({ title: z.string().min(1).max(200) }), body).title);
+  }
+
+  @Get(":id")
+  async get(@Param("id") id: string) {
+    const items = await this.svc.items(id);
+    // Secret values never leave the server here: only whether one was set.
+    return {
+      changeset: await this.svc.get(id),
+      items: items.map((i) => ({ ...i, valuePlain: i.valueSecretId ? null : i.valuePlain, secret: !!i.valueSecretId, valueSecretId: undefined })),
+    };
+  }
+
+  @Put(":id/items")
+  async setItem(@CurrentUser() u: SessionUser, @Param("id") id: string, @Body() body: unknown) {
+    await this.svc.setItem(u.id, id, parse(Item, body));
+    return { ok: true };
+  }
+
+  @Post(":id/submit")
+  submit(@CurrentUser() u: SessionUser, @Param("id") id: string) {
+    return this.svc.submit(u.id, id);
+  }
+
+  @Post(":id/review")
+  review(@CurrentUser() u: SessionUser, @Param("id") id: string, @Body() body: unknown) {
+    const b = parse(z.object({ decision: z.enum(["approved", "rejected"]), comment: z.string().max(2000).optional() }), body);
+    return this.svc.review(u.id, id, b.decision, b.comment);
+  }
+
+  @Post(":id/publish")
+  publish(@CurrentUser() u: SessionUser, @Param("id") id: string) {
+    return this.svc.publish(u.id, id);
+  }
+}

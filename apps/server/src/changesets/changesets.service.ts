@@ -1,0 +1,214 @@
+import {
+  BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException,
+} from "@nestjs/common";
+import { createHash } from "node:crypto";
+import { and, count, desc, eq, inArray, max } from "drizzle-orm";
+import { DB } from "../db/tokens";
+import type { Database, InstanceType } from "../db/types";
+import {
+  approvalPolicies, approvals, changesetItems, changesets, preferenceDefinitions,
+  preferenceValueVersions, secretBlobs, users,
+} from "../db/schema";
+import { PermissionsService, type Scope } from "../permissions/permissions.service";
+import { AuditService } from "../audit/audit.service";
+import { KEYRING } from "../crypto/tokens";
+import { encryptSecret, type Keyring } from "../crypto/secrets";
+
+export interface ItemInput {
+  siteId: string;
+  definitionId: string;
+  instanceType: InstanceType;
+  locale?: string;
+  value: unknown;
+}
+
+type Changeset = typeof changesets.$inferSelect;
+type Item = typeof changesetItems.$inferSelect;
+type Policy = typeof approvalPolicies.$inferSelect;
+
+export const secretAad = (siteId: string, definitionId: string, instanceType: string, locale: string) =>
+  `pref:${siteId}:${definitionId}:${instanceType}:${locale}`;
+
+const DEFAULT_REQUIRED = Number(process.env.ARCANA_DEFAULT_REQUIRED_APPROVALS ?? "1");
+
+export function policyMatches(p: Policy, s: Required<Pick<Scope, "siteId" | "groupId" | "instanceType">>): boolean {
+  return (!p.siteId || p.siteId === s.siteId)
+    && (!p.groupId || p.groupId === s.groupId)
+    && (!p.instanceType || p.instanceType === s.instanceType);
+}
+
+/** Most restrictive rule wins: highest approval count, self-approval only if every matching policy allows it. */
+export function effectivePolicy(policies: Policy[], scopes: Required<Pick<Scope, "siteId" | "groupId" | "instanceType">>[]) {
+  const matching = policies.filter((p) => scopes.some((s) => policyMatches(p, s)));
+  if (matching.length === 0) return { required: DEFAULT_REQUIRED, allowSelf: false };
+  return {
+    required: Math.max(...matching.map((p) => p.requiredApprovals)),
+    allowSelf: matching.every((p) => p.allowSelfApproval),
+  };
+}
+
+export function hashItems(items: Item[]): string {
+  const norm = items
+    .map((i) => [i.siteId, i.definitionId, i.instanceType, i.locale, i.valueSecretId ?? null, i.valuePlain ?? null])
+    .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  return createHash("sha256").update(JSON.stringify(norm)).digest("hex");
+}
+
+@Injectable()
+export class ChangesetsService {
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    @Inject(KEYRING) private readonly keyring: Keyring,
+    private readonly perms: PermissionsService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async create(actorId: string, title: string): Promise<Changeset> {
+    const [cs] = await this.db.insert(changesets).values({ title, authorId: actorId }).returning();
+    await this.audit.record({ actorId, action: "changeset.created", target: cs!.id });
+    return cs!;
+  }
+
+  async get(id: string) {
+    const [cs] = await this.db.select().from(changesets).where(eq(changesets.id, id));
+    if (!cs) throw new NotFoundException("Changeset not found");
+    return cs;
+  }
+
+  async items(id: string): Promise<Item[]> {
+    return this.db.select().from(changesetItems).where(eq(changesetItems.changesetId, id));
+  }
+
+  private async scopesOf(items: Item[]) {
+    if (items.length === 0) return [];
+    const defs = await this.db.select().from(preferenceDefinitions)
+      .where(inArray(preferenceDefinitions.id, [...new Set(items.map((i) => i.definitionId))]));
+    const groupOf = new Map(defs.map((d) => [d.id, d.groupId]));
+    return items.map((i) => ({ siteId: i.siteId, groupId: groupOf.get(i.definitionId)!, instanceType: i.instanceType }));
+  }
+
+  /** Adds or replaces a value. Any edit sends the changeset back to draft; earlier approvals lapse via the hash. */
+  async setItem(actorId: string, changesetId: string, input: ItemInput): Promise<void> {
+    const cs = await this.get(changesetId);
+    if (cs.authorId !== actorId) throw new ForbiddenException("Only the author can edit a changeset");
+    if (cs.status === "published" || cs.status === "rolled_back") throw new ConflictException(`Changeset is ${cs.status}`);
+    const [def] = await this.db.select().from(preferenceDefinitions).where(eq(preferenceDefinitions.id, input.definitionId));
+    if (!def) throw new BadRequestException("Unknown preference");
+    const locale = input.locale ?? "";
+    if (!(await this.perms.can(actorId, "edit", { siteId: input.siteId, groupId: def.groupId, instanceType: input.instanceType }))) {
+      throw new ForbiddenException("No edit permission for this preference");
+    }
+
+    await this.db.transaction(async (tx) => {
+      let valuePlain: unknown = input.value;
+      let valueSecretId: string | null = null;
+      if (def.isSecret) {
+        if (typeof input.value !== "string") throw new BadRequestException("Secret values must be strings");
+        const blob = encryptSecret(input.value, this.keyring, secretAad(input.siteId, def.id, input.instanceType, locale));
+        const [row] = await tx.insert(secretBlobs).values(blob).returning({ id: secretBlobs.id });
+        valueSecretId = row!.id;
+        valuePlain = null;
+      }
+      await tx.delete(changesetItems).where(and(
+        eq(changesetItems.changesetId, changesetId), eq(changesetItems.siteId, input.siteId),
+        eq(changesetItems.definitionId, def.id), eq(changesetItems.instanceType, input.instanceType),
+        eq(changesetItems.locale, locale),
+      ));
+      await tx.insert(changesetItems).values({
+        changesetId, siteId: input.siteId, definitionId: def.id, instanceType: input.instanceType,
+        locale, valuePlain, valueSecretId,
+      });
+      await tx.update(changesets).set({ status: "draft", contentHash: null }).where(eq(changesets.id, changesetId));
+    });
+    await this.audit.record({
+      actorId, action: "changeset.item_set", target: changesetId,
+      details: { siteId: input.siteId, definitionId: def.id, instanceType: input.instanceType, locale, secret: def.isSecret },
+    });
+  }
+
+  async submit(actorId: string, changesetId: string): Promise<Changeset> {
+    const cs = await this.get(changesetId);
+    if (cs.authorId !== actorId) throw new ForbiddenException("Only the author can submit");
+    if (cs.status !== "draft" && cs.status !== "rejected") throw new ConflictException(`Changeset is ${cs.status}`);
+    const items = await this.items(changesetId);
+    if (items.length === 0) throw new BadRequestException("Changeset is empty");
+    const policy = effectivePolicy(await this.db.select().from(approvalPolicies), await this.scopesOf(items));
+    const status = policy.required === 0 ? "approved" : "in_review";
+    const [updated] = await this.db.update(changesets)
+      .set({ status, contentHash: hashItems(items) })
+      .where(eq(changesets.id, changesetId)).returning();
+    await this.audit.record({ actorId, action: "changeset.submitted", target: changesetId, details: { status } });
+    return updated!;
+  }
+
+  async review(actorId: string, changesetId: string, decision: "approved" | "rejected", comment?: string): Promise<Changeset> {
+    const cs = await this.get(changesetId);
+    if (cs.status !== "in_review") throw new ConflictException(`Changeset is ${cs.status}`);
+    const items = await this.items(changesetId);
+    const hash = hashItems(items);
+    if (hash !== cs.contentHash) throw new ConflictException("Changeset changed since submission");
+    const scopes = await this.scopesOf(items);
+    if (!(await this.perms.canAll(actorId, "approve", scopes))) {
+      throw new ForbiddenException("Approve permission is required on every preference in the changeset");
+    }
+    const policy = effectivePolicy(await this.db.select().from(approvalPolicies), scopes);
+    if (cs.authorId === actorId && !policy.allowSelf) throw new ForbiddenException("Self-approval is not allowed");
+
+    await this.db.insert(approvals).values({ changesetId, approverId: actorId, decision, contentHash: hash, comment });
+    let status: Changeset["status"] = "in_review";
+    if (decision === "rejected") {
+      status = "rejected";
+    } else {
+      const valid = await this.db.selectDistinct({ a: approvals.approverId }).from(approvals).where(and(
+        eq(approvals.changesetId, changesetId), eq(approvals.contentHash, hash), eq(approvals.decision, "approved"),
+      ));
+      if (valid.length >= policy.required) status = "approved";
+    }
+    const [updated] = await this.db.update(changesets).set({ status }).where(eq(changesets.id, changesetId)).returning();
+    await this.audit.record({ actorId, action: `changeset.${decision}`, target: changesetId, details: { comment } });
+    return updated!;
+  }
+
+  /** Makes the approved values current in the app. Pushing to SFCC is layered on top in step 3. */
+  async publish(actorId: string, changesetId: string): Promise<Changeset> {
+    const cs = await this.get(changesetId);
+    if (cs.status !== "approved") throw new ConflictException(`Changeset is ${cs.status}`);
+    const items = await this.items(changesetId);
+    if (hashItems(items) !== cs.contentHash) throw new ConflictException("Changeset changed since approval");
+    if (!(await this.perms.canAll(actorId, "publish", await this.scopesOf(items)))) {
+      throw new ForbiddenException("Publish permission is required on every preference in the changeset");
+    }
+    const updated = await this.db.transaction(async (tx) => {
+      for (const i of items) {
+        const [cur] = await tx.select({ v: max(preferenceValueVersions.version) }).from(preferenceValueVersions).where(and(
+          eq(preferenceValueVersions.siteId, i.siteId), eq(preferenceValueVersions.definitionId, i.definitionId),
+          eq(preferenceValueVersions.instanceType, i.instanceType), eq(preferenceValueVersions.locale, i.locale),
+        ));
+        await tx.insert(preferenceValueVersions).values({
+          siteId: i.siteId, definitionId: i.definitionId, instanceType: i.instanceType, locale: i.locale,
+          version: (cur?.v ?? 0) + 1, valuePlain: i.valuePlain, valueSecretId: i.valueSecretId,
+          changesetId, createdBy: cs.authorId, reason: cs.title,
+        });
+      }
+      const [u] = await tx.update(changesets).set({ status: "published" }).where(eq(changesets.id, changesetId)).returning();
+      return u!;
+    });
+    await this.audit.record({ actorId, action: "changeset.published", target: changesetId, details: { items: items.length } });
+    return updated;
+  }
+
+  async list(limit = 100) {
+    const rows = await this.db
+      .select({ c: changesets, author: users.displayName })
+      .from(changesets)
+      .innerJoin(users, eq(users.id, changesets.authorId))
+      .orderBy(desc(changesets.createdAt))
+      .limit(limit);
+    const counts = rows.length
+      ? await this.db.select({ id: changesetItems.changesetId, n: count() }).from(changesetItems)
+          .where(inArray(changesetItems.changesetId, rows.map((r) => r.c.id))).groupBy(changesetItems.changesetId)
+      : [];
+    const byId = new Map(counts.map((c) => [c.id, c.n]));
+    return rows.map((r) => ({ ...r.c, author: r.author, itemCount: byId.get(r.c.id) ?? 0 }));
+  }
+}
