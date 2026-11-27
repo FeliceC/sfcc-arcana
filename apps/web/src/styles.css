@@ -526,3 +526,35 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .rail-foot .lang button { background: var(--surface); padding: 3px 10px; font-size: 12px; border: 0; }
 .rail-foot .lang button[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
 @media (max-width: 860px) { .rail-foot { margin-top: 0; } }
+
+/* approval rules: same tree as permissions, environments as branches, a gate of approvers on each */
+.tree-root:has(.scope-pickers) { width: 170px; }
+.scope-pickers { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.scope-pickers .input { height: 30px; font-size: 13px; padding: 0 8px; }
+button.tree-node.env { cursor: pointer; font: inherit; text-align: left; }
+button.tree-node.env:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+button.tree-node.env:not(.on):hover { border-color: color-mix(in oklab, var(--action) 40%, transparent); color: var(--ink); }
+.gate { display: inline-flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 999px; border: 1px solid color-mix(in oklab, var(--action) 35%, transparent); background: var(--w-tint); color: var(--w-accent-text); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.gate.off { border-style: dashed; border-color: #c4c2bc; background: transparent; color: var(--w-soft); font-weight: 400; }
+.gate-people { display: flex; }
+.gate-person { width: 18px; height: 18px; border-radius: 50%; background: var(--action); box-shadow: 0 0 0 2px var(--w-bg); position: relative; }
+.gate-person + .gate-person { margin-left: -5px; }
+.gate-person::after { content: ""; position: absolute; left: 6px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+.gate-free { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding: 2px 6px; border-radius: 6px; background: #d9e8dc; color: #24532f; }
+.gate-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--w-line); }
+.stepper { display: inline-flex; align-items: center; gap: 10px; }
+.stepper .btn { width: 30px; height: 30px; padding: 0; justify-content: center; }
+.stepper span { min-width: 112px; text-align: center; }
+.scope-grid .eff { height: 38px; border-radius: 7px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; border: 1px solid var(--w-line-2); background: var(--w-fill); }
+.scope-grid .eff b { font-size: 14px; font-weight: 600; }
+.scope-grid .eff small { font-size: 10px; color: var(--w-soft); }
+.scope-grid .eff.free { background: #d9e8dc; color: #24532f; }
+.scope-grid .eff.mine { box-shadow: inset 0 0 0 2px var(--action); }
+.try-answer.neutral { background: var(--w-tint); color: var(--w-accent-text); }
+.gate { max-width: 100%; min-width: 0; overflow: hidden; }
+.gate-text { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 760px) {
+  .tree-root:has(.scope-pickers) { width: 100%; flex-wrap: wrap; justify-content: flex-start; }
+  .tree-root:has(.scope-pickers) .scope-pickers { flex-direction: row; }
+  .tree-root:has(.scope-pickers) .scope-pickers .input { flex: 1; min-width: 0; }
+}
