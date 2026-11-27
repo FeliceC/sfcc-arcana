@@ -10,7 +10,7 @@ approvals and backups, and publishes them to SFCC.
 
 ## Documentation
 
-Guides with flow diagrams are in [docs/](docs/README.md): install and settings, architecture, changesets and approvals,
+Guides with flow diagrams are in [docs/guide/](docs/guide/README.md): install and settings, architecture, changesets and approvals,
 permissions, environments and SFCC, import and export, security, backups, live presence. The docs also list what is
 built and what is not yet.
 
@@ -61,7 +61,7 @@ docker compose cp app:/data/keys/master.key ./master.key.backup
 
 Optional settings (port, database password, external master key, demo mode) go in a `.env` file: see `.env.example`.
 
-Behind a reverse proxy, WebSocket upgrades must be passed through: see [docs/install.md](docs/install.md#behind-a-reverse-proxy).
+Behind a reverse proxy, WebSocket upgrades must be passed through: see [docs/guide/install.md](docs/guide/install.md#behind-a-reverse-proxy).
 
 ### Try it without SFCC
 
