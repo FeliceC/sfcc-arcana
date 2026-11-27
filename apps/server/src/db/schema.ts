@@ -7,9 +7,9 @@ export const changesetStatus = pgEnum("changeset_status", [
   "draft", "in_review", "approved", "rejected", "published", "rolled_back",
 ]);
 export const publicationChannel = pgEnum("publication_channel", ["xml_ci", "direct"]);
-export const snapshotTrigger = pgEnum("snapshot_trigger", ["scheduled", "manual", "pre_publish", "import"]);
+export const snapshotTrigger = pgEnum("snapshot_trigger", ["scheduled", "manual", "pre_publish", "import", "pre_delete"]);
 export const permissionAction = pgEnum("permission_action", [
-  "read", "edit", "approve", "publish", "reveal_secret", "backup", "restore", "admin",
+  "read", "edit", "approve", "publish", "reveal_secret", "backup", "restore", "admin", "manage_sites",
 ]);
 
 const id = () => uuid("id").primaryKey().defaultRandom();

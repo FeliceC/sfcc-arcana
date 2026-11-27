@@ -15,6 +15,13 @@ async function bootstrap() {
   app.enableShutdownHooks();
   app.setGlobalPrefix("api");
   await app.register(fastifyCookie);
+  // Imports arrive as the raw file (a site export zip or one XML), up to ARCANA_IMPORT_MAX_MB.
+  const importMax = Number(process.env.ARCANA_IMPORT_MAX_MB ?? "50") * 1024 * 1024;
+  app.getHttpAdapter().getInstance().addContentTypeParser(
+    ["application/zip", "application/x-zip-compressed", "application/xml", "text/xml", "application/octet-stream"],
+    { parseAs: "buffer", bodyLimit: importMax },
+    (_req: unknown, body: Buffer, done: (err: Error | null, body?: Buffer) => void) => done(null, body),
+  );
 
   // The web UI is built into apps/web/dist and served by the same process.
   const webDir = process.env.ARCANA_WEB_DIR ?? join(__dirname, "..", "..", "web", "dist");

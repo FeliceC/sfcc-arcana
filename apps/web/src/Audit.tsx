@@ -13,7 +13,7 @@ function category(action: string): Exclude<Cat, "all"> {
   if (p === "secret") return "secrets";
   if (p === "auth" || p === "setup") return "signins";
   if (p === "user" || p === "role" || p === "policies") return "people";
-  if (p === "environment" || p === "export") return "sfcc";
+  if (p === "environment" || p === "export" || p === "import" || p === "site") return "sfcc";
   return "backups";
 }
 
@@ -50,17 +50,19 @@ export function Audit({ sites, defs }: { sites: Site[]; defs: Definition[] }) {
 
   function sentence(e: AuditEntry): string {
     const d = (e.details ?? {}) as D;
-    const target = e.targetLabel ?? t("audit.removed");
+    const target = e.targetLabel ?? (d.sfccSiteId ? String(d.sfccSiteId) : t("audit.removed"));
     const key = `audit.ev.${e.action}` as MessageKey;
     const vars: Record<string, string | number> = { target };
     if (e.action === "changeset.item_set") {
-      vars.attr = defById.get(String(d.definitionId))?.attributeId ?? "?";
-      vars.site = siteById.get(String(d.siteId))?.name ?? "?";
+      vars.attr = defById.get(String(d.definitionId))?.attributeId ?? t("audit.removed");
+      vars.site = siteById.get(String(d.siteId))?.name ?? t("audit.siteRemoved");
       vars.inst = t(`inst.${String(d.instanceType)}` as MessageKey);
     }
     if (e.action === "changeset.published") vars.n = Number(d.items ?? 0);
     if (e.action === "changeset.scheduled" && d.at) vars.at = formatDate(String(d.at), locale);
     if (e.action === "auth.login_failed") vars.email = String(d.email ?? "");
+    if (e.action === "site.deleted") vars.name = String(d.name ?? d.sfccSiteId ?? "");
+    if (e.action === "import.xml") vars.file = String(d.file ?? "XML");
     if (e.action === "export.xml") vars.sites = Array.isArray(d.sites) ? d.sites.join(", ") : "";
     if (e.action === "backup.created") vars.trigger = t(`backup.trigger.${String(d.trigger ?? e.targetLabel ?? "manual")}` as MessageKey);
     const s = t(key, vars);

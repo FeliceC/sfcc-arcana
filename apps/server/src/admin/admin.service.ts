@@ -190,6 +190,8 @@ export class AdminService {
         .where(inArray(preferenceValueVersions.id, vs));
       for (const r of rows) labels.set(r.id, `${r.attr} · ${r.site} · ${r.inst}`);
     }
+    const ss = valid(ids("site."));
+    if (ss.length) for (const r of await this.db.select({ id: sites.id, l: sites.name }).from(sites).where(inArray(sites.id, ss))) labels.set(r.id, r.l);
     const bs = valid(ids("backup."));
     if (bs.length) for (const r of await this.db.select({ id: snapshots.id, l: snapshots.trigger }).from(snapshots).where(inArray(snapshots.id, bs))) labels.set(r.id, r.l);
     return labels;

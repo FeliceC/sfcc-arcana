@@ -26,7 +26,7 @@ export interface HistoryEntry {
   versionId: string; version: number; value: unknown; secret: boolean; author: string;
   reason: string | null; changesetId: string | null; createdAt: string;
 }
-export const ACTIONS = ["read", "edit", "approve", "publish", "reveal_secret", "backup", "restore", "admin"] as const;
+export const ACTIONS = ["read", "edit", "approve", "publish", "reveal_secret", "backup", "restore", "manage_sites", "admin"] as const;
 export type Action = (typeof ACTIONS)[number];
 export interface AdminUser { id: string; email: string; displayName: string; disabled: boolean; createdAt: string; roleIds: string[] }
 export interface RoleGrant { action: Action; siteId: string | null; groupId: string | null; instanceType: InstanceType | null }
@@ -39,6 +39,14 @@ export interface SfccEnv {
 export interface SfccEnvInput { name: string; kind: InstanceType; host: string; clientId?: string | null; clientSecret?: string | null; apiVersion?: string }
 export interface Policy { siteId: string | null; groupId: string | null; instanceType: InstanceType | null; requiredApprovals: number; allowSelfApproval: boolean }
 export interface Snapshot { id: string; trigger: string; checksum: string; createdAt: string; storageUri: string }
+
+export interface ImportChange { site: string; attributeId: string; groupId: string; instanceType: InstanceType; locale: string; from: unknown; to: unknown; secret: boolean; allowed: boolean }
+export interface ImportReport {
+  dryRun: boolean; changesetId: string | null; sitesNew: string[]; sitesExisting: string[]; definitionsNew: string[];
+  changes: ImportChange[]; unchanged: number; unknown: { site: string; attributeId: string }[];
+  invalid: { site: string; attributeId: string; instanceType: string; error: string }[]; denied: number;
+  skippedFiles: string[]; warnings: string[];
+}
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
@@ -96,6 +104,20 @@ export const api = {
   deleteEnvironment: (id: string) => call<{ ok: true }>("DELETE", `/admin/environments/${id}`),
   testEnvironment: (id: string) => call<{ ok: boolean; message: string }>("POST", `/admin/environments/${id}/test`),
   audit: () => call<AuditEntry[]>("GET", "/admin/audit"),
+  createSite: (b: { sfccSiteId: string; name?: string }) => call<Site>("POST", "/sites", b),
+  deleteSite: (id: string, confirm: string) => call<{ ok: true; backupId: string; values: number; pendingItems: number }>("DELETE", `/sites/${id}`, { confirm }),
+  importFile: async (file: File, dryRun: boolean, site?: string): Promise<ImportReport> => {
+    const q = new URLSearchParams({ dryRun: String(dryRun), name: file.name });
+    if (site) q.set("site", site);
+    const isZip = /\.zip$/i.test(file.name);
+    const res = await fetch(`/api/import?${q}`, {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": isZip ? "application/zip" : "application/xml" }, body: file,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, (data as { message?: string }).message ?? res.statusText);
+    return data as ImportReport;
+  },
   backups: () => call<Snapshot[]>("GET", "/backups"),
   backupNow: () => call<Snapshot>("POST", "/backups"),
 };

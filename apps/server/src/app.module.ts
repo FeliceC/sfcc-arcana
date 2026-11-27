@@ -1,3 +1,7 @@
+import { SitesController } from "./sites/sites.controller";
+import { SitesService } from "./sites/sites.service";
+import { ImportController } from "./import/import.controller";
+import { ImportService } from "./import/import.service";
 import { Module } from "@nestjs/common";
 import { CryptoModule } from "./crypto/crypto.module";
 import { DatabaseModule } from "./db/database.module";
@@ -25,10 +29,10 @@ import { SchedulerService } from "./changesets/scheduler.service";
 
 @Module({
   imports: [CryptoModule, DatabaseModule, SfccModule],
-  controllers: [HealthController, AuthController, CatalogController, ChangesetsController, BackupController, AdminController, EnvironmentsController, ExportController],
+  controllers: [HealthController, AuthController, CatalogController, ChangesetsController, BackupController, AdminController, EnvironmentsController, ExportController, SitesController, ImportController],
   providers: [
     AuditService, AuthService, PermissionsService, ChangesetsService, ValuesService,
-    BackupService, DemoService, SessionGuard, AdminService, EnvironmentsService, ExportService, SchedulerService,
+    BackupService, DemoService, SessionGuard, AdminService, EnvironmentsService, ExportService, SchedulerService, SitesService, ImportService,
   ],
 })
 export class AppModule {}

@@ -9,6 +9,8 @@ import { Access } from "./Access";
 import { Rules } from "./Rules";
 import { Audit } from "./Audit";
 import { Connections } from "./Connections";
+import { Import } from "./Import";
+import { SitesAdmin } from "./SitesAdmin";
 import { I18nProvider, useI18n } from "./i18n";
 import { LangSwitch } from "./LangSwitch";
 
@@ -68,6 +70,12 @@ function Shell() {
 
   useEffect(() => { boot(); }, []);
 
+  const reloadCatalog = useCallback(async () => {
+    const [s, d] = await Promise.all([api.sites(), api.definitions()]);
+    setSites(s); setDefs(d);
+    await refreshChangesets();
+  }, [refreshChangesets]);
+
   if (phase === "loading") return null;
   if (phase !== "ready" || !me) return <Auth needsSetup={phase === "setup"} onDone={() => boot()} />;
 
@@ -84,6 +92,10 @@ function Shell() {
     view = <ChangesetDetail key={id} id={id} me={me} grants={grants} sites={sites} defs={defs} onChange={() => refreshChangesets()} toast={toast} />;
   } else if (section === "changesets") {
     view = <ChangesetList navigate={navigate} me={me} />;
+  } else if (section === "import" && can(grants, "edit")) {
+    view = <Import sites={sites} navigate={navigate} onDone={reloadCatalog} />;
+  } else if (section === "manage-sites" && can(grants, "manage_sites")) {
+    view = <SitesAdmin sites={sites} onChanged={reloadCatalog} toast={toast} navigate={navigate} />;
   } else if (section === "backups") {
     view = <Backups toast={toast} />;
   } else if (section === "access" && isAdmin) {
@@ -115,6 +127,7 @@ function Shell() {
           <h6>{t("nav.workflow")}</h6>
           <nav>
             {link("#/changesets", t("nav.changesets"), inReview > 0 ? <span className="count">{t("nav.toReview", { n: inReview })}</span> : null)}
+            {can(grants, "edit") && link("#/import", t("nav.import"))}
             {can(grants, "backup") && link("#/backups", t("nav.backups"))}
           </nav>
         </div>
@@ -122,6 +135,7 @@ function Shell() {
           <div>
             <h6>{t("nav.admin")}</h6>
             <nav>
+              {link("#/manage-sites", t("nav.manageSites"))}
               {link("#/connections", t("nav.connections"))}
               {link("#/access", t("nav.access"))}
               {link("#/rules", t("nav.rules"))}

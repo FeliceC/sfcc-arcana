@@ -1,0 +1,42 @@
+import { BadRequestException, Controller, Post, Query, Req, UseGuards } from "@nestjs/common";
+import type { FastifyRequest } from "fastify";
+import { z } from "zod";
+import { ImportService } from "./import.service";
+import { ImportFormatError } from "./parse";
+import { BackupService } from "../backup/backup.service";
+import { CurrentUser, parse, SessionGuard } from "../common/http";
+import type { SessionUser } from "../auth/auth.service";
+
+/**
+ * POST /api/import?dryRun=true&name=<file name>[&site=<sfcc site id>]
+ * Body: the zip of a site export, or one preferences.xml (then `site` is required), sent as is.
+ * A dry run only reports; a real run takes a backup first and returns the draft changeset.
+ */
+@Controller("import")
+@UseGuards(SessionGuard)
+export class ImportController {
+  constructor(private readonly svc: ImportService, private readonly backups: BackupService) {}
+
+  @Post()
+  async run(@CurrentUser() u: SessionUser, @Query() q: unknown, @Req() req: FastifyRequest) {
+    const o = parse(z.object({
+      dryRun: z.enum(["true", "false"]).default("true"),
+      name: z.string().max(200).optional(),
+      site: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
+    }), q);
+    const body = req.body;
+    if (!(body instanceof Buffer) || body.length === 0) throw new BadRequestException("Send the zip or the XML file as the request body");
+    const dryRun = o.dryRun === "true";
+    try {
+      if (!dryRun) {
+        // Parse once before the backup, so a broken file doesn't leave a pointless backup behind.
+        await this.svc.run(u.id, body, { site: o.site, dryRun: true });
+        await this.backups.create("import", u.id);
+      }
+      return await this.svc.run(u.id, body, { site: o.site, dryRun, fileName: o.name, ip: req.ip });
+    } catch (e) {
+      if (e instanceof ImportFormatError) throw new BadRequestException(e.message);
+      throw e;
+    }
+  }
+}

@@ -1,0 +1,146 @@
+import { useMemo, useRef, useState } from "react";
+import { api, formatValue, type ImportReport, type Site } from "./api";
+import { useI18n } from "./i18n";
+import type { MessageKey } from "./i18n/en";
+import { Chip } from "./ui";
+
+export function Import({ sites, navigate, onDone }: { sites: Site[]; navigate: (h: string) => void; onDone: () => Promise<void> }) {
+  const { t } = useI18n();
+  const [file, setFile] = useState<File | null>(null);
+  const [site, setSite] = useState("");
+  const [report, setReport] = useState<ImportReport | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [drag, setDrag] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const isZip = !!file && /\.zip$/i.test(file.name);
+
+  function pick(f: File | undefined) {
+    if (!f) return;
+    setFile(f); setReport(null); setError(null);
+  }
+
+  async function analyse() {
+    if (!file) return;
+    setBusy(true); setError(null);
+    try { setReport(await api.importFile(file, true, isZip ? undefined : site)); }
+    catch (e) { setError((e as Error).message); setReport(null); }
+    finally { setBusy(false); }
+  }
+
+  async function confirm() {
+    if (!file) return;
+    setBusy(true); setError(null);
+    try {
+      const r = await api.importFile(file, false, isZip ? undefined : site);
+      await onDone();
+      if (r.changesetId) navigate(`#/changesets/${r.changesetId}`);
+      else setReport(r);
+    } catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+
+  const bySite = useMemo(() => {
+    const m = new Map<string, ImportReport["changes"]>();
+    for (const c of report?.changes ?? []) m.set(c.site, [...(m.get(c.site) ?? []), c]);
+    return [...m.entries()];
+  }, [report]);
+  const writable = (report?.changes.length ?? 0) - (report?.denied ?? 0);
+
+  return (
+    <div className="page">
+      <div className="page-head"><div><h1>{t("imp.title")}</h1><p>{t("imp.intro")}</p></div></div>
+
+      <div className={`drop${drag ? " is-over" : ""}${file ? " has-file" : ""}`}
+        onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+        onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files[0]); }}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0-4 4m4-4 4 4" /><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg>
+        {file ? <div><strong>{file.name}</strong><div className="hint">{(file.size / 1024).toFixed(0)} KB · {isZip ? t("imp.kindZip") : t("imp.kindXml")}</div></div>
+          : <div><strong>{t("imp.drop")}</strong><div className="hint">{t("imp.dropHint")}</div></div>}
+        <button className="btn" onClick={() => input.current?.click()}>{file ? t("imp.change") : t("imp.choose")}</button>
+        <input ref={input} type="file" accept=".zip,.xml" hidden onChange={(e) => pick(e.target.files?.[0])} />
+      </div>
+
+      {file && !isZip && (
+        <label className="sched" style={{ marginTop: 14 }}>
+          <span>{t("imp.siteFor")}</span>
+          <select className="input" value={site} onChange={(e) => setSite(e.target.value)}>
+            <option value="">{t("imp.pickSite")}</option>
+            {sites.map((s) => <option key={s.id} value={s.sfccSiteId}>{s.name} ({s.sfccSiteId})</option>)}
+          </select>
+        </label>
+      )}
+
+      <div className="actions">
+        <button className="btn primary" disabled={!file || busy || (!isZip && !site)} onClick={analyse}>{t("imp.analyse")}</button>
+        <span className="hint">{t("imp.safe")}</span>
+      </div>
+      {error && <p className="note bad">{error}</p>}
+
+      {report && (
+        <>
+          <div className="tiles">
+            <Tile n={report.changes.length} label={t("imp.tChanges")} accent />
+            <Tile n={report.unchanged} label={t("imp.tSame")} />
+            <Tile n={report.sitesNew.length} label={t("imp.tSitesNew")} />
+            <Tile n={report.definitionsNew.length} label={t("imp.tDefsNew")} />
+            <Tile n={report.unknown.length + report.invalid.length} label={t("imp.tProblems")} bad={report.unknown.length + report.invalid.length > 0} />
+            <Tile n={report.skippedFiles.length} label={t("imp.tSkipped")} />
+          </div>
+
+          {report.sitesNew.length > 0 && <p className="note">{t("imp.sitesNewNote", { list: report.sitesNew.join(", ") })}</p>}
+          {report.definitionsNew.length > 0 && <p className="note">{t("imp.defsNewNote", { list: report.definitionsNew.join(", ") })}</p>}
+          {report.denied > 0 && <p className="note bad">{t("imp.deniedNote", { n: report.denied })}</p>}
+
+          {bySite.map(([s, rows]) => (
+            <div className="rev" key={s} style={{ marginTop: 16 }}>
+              <div className="rev-head">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h5l3 3v8H4z" /><path d="M9 2.5v3h3" /></svg>
+                <span className="rev-path">sites/{s}<i>/</i><b>preferences.xml</b></span>
+                {report.sitesNew.includes(s) && <Chip kind="work">{t("imp.newSite")}</Chip>}
+                <span className="spacer" />
+                <span className="rev-stat"><b className="add">+{rows.length}</b><b className="del">&minus;{rows.filter((r) => r.from !== null).length}</b></span>
+              </div>
+              {rows.map((c, i) => (
+                <div className="rev-item" key={i}>
+                  <div className="rev-hunk">
+                    <span><b>{c.attributeId}</b> <span className="muted">{c.groupId}{c.locale ? ` · ${c.locale}` : ""}</span></span>
+                    <span style={{ display: "flex", gap: 6 }}>
+                      {!c.allowed && <Chip kind="bad">{t("imp.noPerm")}</Chip>}
+                      <span className="inst" data-inst={c.instanceType}>{t(`inst.${c.instanceType}` as MessageKey)}</span>
+                    </span>
+                  </div>
+                  {c.from !== null ? <div className="rev-ln del"><i>&minus;</i><span>{formatValue(c.from)}</span></div>
+                    : <div className="rev-ln ctx"><i /><span className="muted">{t("common.notSet")}</span></div>}
+                  <div className="rev-ln add"><i>+</i><span>{formatValue(c.to) || t("common.empty")}</span></div>
+                </div>
+              ))}
+            </div>
+          ))}
+
+          {(report.unknown.length > 0 || report.invalid.length > 0 || report.warnings.length > 0 || report.skippedFiles.length > 0) && (
+            <details className="skips">
+              <summary>{t("imp.details")}</summary>
+              {report.invalid.length > 0 && <><h3>{t("imp.invalid")}</h3><ul>{report.invalid.map((x, i) => <li key={i}><b>{x.attributeId}</b> · {x.site} · {x.instanceType}: {x.error}</li>)}</ul></>}
+              {report.unknown.length > 0 && <><h3>{t("imp.unknown")}</h3><ul>{report.unknown.map((x, i) => <li key={i}><b>{x.attributeId}</b> · {x.site}</li>)}</ul></>}
+              {report.warnings.length > 0 && <><h3>{t("imp.warnings")}</h3><ul>{report.warnings.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
+              {report.skippedFiles.length > 0 && <><h3>{t("imp.skipped")}</h3><ul className="mono">{report.skippedFiles.slice(0, 200).map((x) => <li key={x}>{x}</li>)}</ul>
+                {report.skippedFiles.length > 200 && <p className="hint">{t("imp.more", { n: report.skippedFiles.length - 200 })}</p>}</>}
+            </details>
+          )}
+
+          <div className="actions">
+            <button className="btn primary" disabled={busy || (writable === 0 && report.sitesNew.length === 0 && report.definitionsNew.length === 0)} onClick={confirm}>
+              {writable > 0 ? t("imp.confirm", { n: writable }) : t("imp.confirmNoValues")}
+            </button>
+            <span className="hint">{t("imp.confirmHint")}</span>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Tile({ n, label, accent, bad }: { n: number; label: string; accent?: boolean; bad?: boolean }) {
+  return <div className={`tile${accent ? " accent" : ""}${bad ? " bad" : ""}`}><b>{n}</b><span>{label}</span></div>;
+}

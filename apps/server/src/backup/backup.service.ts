@@ -49,7 +49,7 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
    * Logical backup of every table as gzipped JSON, read in one transaction.
    * Secret values stay encrypted; the master key is never included.
    */
-  async create(trigger: "scheduled" | "manual" | "pre_publish" | "import", actorId?: string) {
+  async create(trigger: "scheduled" | "manual" | "pre_publish" | "import" | "pre_delete", actorId?: string) {
     const tables: Record<string, unknown[]> = {};
     await this.db.transaction(async (tx) => {
       for (const t of backupTables()) tables[getTableConfig(t).name] = await tx.select().from(t);
