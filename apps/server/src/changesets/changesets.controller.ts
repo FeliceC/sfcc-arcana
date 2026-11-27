@@ -54,6 +54,17 @@ export class ChangesetsController {
     return this.svc.review(u.id, id, b.decision, b.comment);
   }
 
+  @Post(":id/schedule")
+  schedule(@CurrentUser() u: SessionUser, @Param("id") id: string, @Body() body: unknown) {
+    const b = parse(z.object({ at: z.string().datetime({ offset: true }) }), body);
+    return this.svc.schedule(u.id, id, new Date(b.at));
+  }
+
+  @Post(":id/unschedule")
+  unschedule(@CurrentUser() u: SessionUser, @Param("id") id: string) {
+    return this.svc.unschedule(u.id, id);
+  }
+
   @Post(":id/publish")
   publish(@CurrentUser() u: SessionUser, @Param("id") id: string) {
     return this.svc.publish(u.id, id);

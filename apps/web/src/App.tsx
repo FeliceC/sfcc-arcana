@@ -83,7 +83,7 @@ function Shell() {
   } else if (section === "changesets" && id) {
     view = <ChangesetDetail key={id} id={id} me={me} grants={grants} sites={sites} defs={defs} onChange={() => refreshChangesets()} toast={toast} />;
   } else if (section === "changesets") {
-    view = <ChangesetList navigate={navigate} />;
+    view = <ChangesetList navigate={navigate} me={me} />;
   } else if (section === "backups") {
     view = <Backups toast={toast} />;
   } else if (section === "access" && isAdmin) {
@@ -93,7 +93,7 @@ function Shell() {
   } else if (section === "connections" && isAdmin) {
     view = <Connections toast={toast} />;
   } else if (section === "audit" && isAdmin) {
-    view = <Audit />;
+    view = <Audit sites={sites} defs={defs} />;
   } else {
     view = <div className="page"><p className="note">{t("nav.noSites")}</p></div>;
   }

@@ -2,7 +2,7 @@ import {
   BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException,
 } from "@nestjs/common";
 import { createHash } from "node:crypto";
-import { and, count, desc, eq, inArray, max } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, lte, max } from "drizzle-orm";
 import { DB } from "../db/tokens";
 import type { Database, InstanceType } from "../db/types";
 import {
@@ -118,7 +118,7 @@ export class ChangesetsService {
         changesetId, siteId: input.siteId, definitionId: def.id, instanceType: input.instanceType,
         locale, valuePlain, valueSecretId,
       });
-      await tx.update(changesets).set({ status: "draft", contentHash: null }).where(eq(changesets.id, changesetId));
+      await tx.update(changesets).set({ status: "draft", contentHash: null, scheduledAt: null, scheduledBy: null }).where(eq(changesets.id, changesetId));
     });
     await this.audit.record({
       actorId, action: "changeset.item_set", target: changesetId,
@@ -195,6 +195,63 @@ export class ChangesetsService {
     });
     await this.audit.record({ actorId, action: "changeset.published", target: changesetId, details: { items: items.length } });
     return updated;
+  }
+
+  /** Schedules publication of an approved changeset. The scheduler re-checks everything at run time. */
+  async schedule(actorId: string, changesetId: string, at: Date): Promise<Changeset> {
+    const cs = await this.get(changesetId);
+    if (cs.status !== "approved") throw new ConflictException("Only approved changesets can be scheduled");
+    if (Number.isNaN(at.getTime()) || at.getTime() < Date.now() + 60_000) throw new BadRequestException("Pick a time at least one minute from now");
+    if (!(await this.perms.canAll(actorId, "publish", await this.scopesOf(await this.items(changesetId))))) {
+      throw new ForbiddenException("Publish permission is required on every preference in the changeset");
+    }
+    const [u] = await this.db.update(changesets).set({ scheduledAt: at, scheduledBy: actorId, scheduleError: null })
+      .where(eq(changesets.id, changesetId)).returning();
+    await this.audit.record({ actorId, action: "changeset.scheduled", target: changesetId, details: { at: at.toISOString() } });
+    return u!;
+  }
+
+  async unschedule(actorId: string, changesetId: string): Promise<Changeset> {
+    const cs = await this.get(changesetId);
+    if (!cs.scheduledAt) throw new ConflictException("Changeset is not scheduled");
+    if (cs.scheduledBy !== actorId && !(await this.perms.can(actorId, "admin"))) {
+      throw new ForbiddenException("Only who scheduled it, or an admin, can cancel");
+    }
+    const [u] = await this.db.update(changesets).set({ scheduledAt: null, scheduledBy: null }).where(eq(changesets.id, changesetId)).returning();
+    await this.audit.record({ actorId, action: "changeset.unscheduled", target: changesetId });
+    return u!;
+  }
+
+  /**
+   * Publishes every changeset whose time has come, as the person who scheduled it.
+   * publish() re-checks status, content hash and permissions, so a changeset edited
+   * or a permission revoked after scheduling is not published: the error is kept on
+   * the changeset and the schedule is cleared.
+   */
+  async runDue(now = new Date(), beforePublish?: (changesetId: string, actorId: string) => Promise<void>) {
+    const due = await this.db.select().from(changesets)
+      .where(and(isNotNull(changesets.scheduledAt), lte(changesets.scheduledAt, now)));
+    const results: { id: string; ok: boolean; error?: string }[] = [];
+    for (const cs of due) {
+      const actor = cs.scheduledBy!;
+      // Claim it first so two runs can't both publish.
+      const claimed = await this.db.update(changesets).set({ scheduledAt: null })
+        .where(and(eq(changesets.id, cs.id), isNotNull(changesets.scheduledAt))).returning({ id: changesets.id });
+      if (!claimed.length) continue;
+      try {
+        await beforePublish?.(cs.id, actor);
+        await this.publish(actor, cs.id);
+        await this.db.update(changesets).set({ scheduledBy: null, scheduleError: null }).where(eq(changesets.id, cs.id));
+        await this.audit.record({ actorId: actor, action: "changeset.scheduled_published", target: cs.id });
+        results.push({ id: cs.id, ok: true });
+      } catch (e) {
+        const error = (e as Error).message;
+        await this.db.update(changesets).set({ scheduledBy: null, scheduleError: error }).where(eq(changesets.id, cs.id));
+        await this.audit.record({ actorId: actor, action: "changeset.scheduled_failed", target: cs.id, details: { error } });
+        results.push({ id: cs.id, ok: false, error });
+      }
+    }
+    return results;
   }
 
   async list(limit = 100) {

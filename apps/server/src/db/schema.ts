@@ -102,6 +102,10 @@ export const changesets = pgTable("changesets", {
   status: changesetStatus("status").notNull().default("draft"),
   /** Hash of the changeset contents; approvals bind to it and lapse when it changes. */
   contentHash: text("content_hash"),
+  /** Scheduled publication (UTC). Only approved changesets can be scheduled. */
+  scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
+  scheduledBy: uuid("scheduled_by").references(() => users.id),
+  scheduleError: text("schedule_error"),
   createdAt: createdAt(),
 });
 

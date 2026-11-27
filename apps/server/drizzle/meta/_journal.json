@@ -22,6 +22,13 @@
       "when": 1795779116523,
       "tag": "0002_sfcc_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795779344299,
+      "tag": "0003_scheduling",
+      "breakpoints": true
     }
   ]
 }

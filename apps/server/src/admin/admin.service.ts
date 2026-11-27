@@ -2,7 +2,10 @@ import { BadRequestException, ConflictException, Inject, Injectable, NotFoundExc
 import { and, count, desc, eq, inArray, ne } from "drizzle-orm";
 import { DB } from "../db/tokens";
 import type { Database, InstanceType, PermissionAction } from "../db/types";
-import { approvalPolicies, auditLog, grants, roles, sessions, userRoles, users } from "../db/schema";
+import {
+  approvalPolicies, auditLog, changesets, environments, grants, preferenceDefinitions, preferenceValueVersions,
+  roles, sessions, sites, snapshots, userRoles, users,
+} from "../db/schema";
 import { AuditService } from "../audit/audit.service";
 import { hashPassword } from "../auth/password";
 
@@ -159,7 +162,37 @@ export class AdminService {
     const rows = await this.db.select({ a: auditLog, actor: users.displayName })
       .from(auditLog).leftJoin(users, eq(users.id, auditLog.actorId))
       .orderBy(desc(auditLog.createdAt)).limit(limit);
-    return rows.map(({ a, actor }) => ({ ...a, actor }));
+    const labels = await this.auditTargetLabels(rows.map((r) => r.a));
+    return rows.map(({ a, actor }) => ({ ...a, actor, targetLabel: a.target ? labels.get(a.target) ?? null : null }));
+  }
+
+  /** Human names for audit targets (changeset title, user, role, connection, preference), so the log
+   * reads as sentences. Ids that no longer resolve (a deleted role) keep a null label. */
+  private async auditTargetLabels(entries: { action: string; target: string | null; details: unknown }[]) {
+    const ids = (prefix: string) => [...new Set(entries.filter((e) => e.target && e.action.startsWith(prefix)).map((e) => e.target!))];
+    const labels = new Map<string, string>();
+    const uuidRe = /^[0-9a-f-]{36}$/i;
+    const valid = (xs: string[]) => xs.filter((x) => uuidRe.test(x));
+    const cs = valid(ids("changeset."));
+    if (cs.length) for (const r of await this.db.select({ id: changesets.id, l: changesets.title }).from(changesets).where(inArray(changesets.id, cs))) labels.set(r.id, r.l);
+    const us = valid([...ids("user."), ...ids("setup.")]);
+    if (us.length) for (const r of await this.db.select({ id: users.id, l: users.displayName }).from(users).where(inArray(users.id, us))) labels.set(r.id, r.l);
+    const rs = valid(ids("role."));
+    if (rs.length) for (const r of await this.db.select({ id: roles.id, l: roles.name }).from(roles).where(inArray(roles.id, rs))) labels.set(r.id, r.l);
+    const es = valid(ids("environment."));
+    if (es.length) for (const r of await this.db.select({ id: environments.id, l: environments.name }).from(environments).where(inArray(environments.id, es))) labels.set(r.id, r.l);
+    const vs = valid(ids("secret."));
+    if (vs.length) {
+      const rows = await this.db.select({ id: preferenceValueVersions.id, attr: preferenceDefinitions.attributeId, site: sites.name, inst: preferenceValueVersions.instanceType })
+        .from(preferenceValueVersions)
+        .innerJoin(preferenceDefinitions, eq(preferenceDefinitions.id, preferenceValueVersions.definitionId))
+        .innerJoin(sites, eq(sites.id, preferenceValueVersions.siteId))
+        .where(inArray(preferenceValueVersions.id, vs));
+      for (const r of rows) labels.set(r.id, `${r.attr} · ${r.site} · ${r.inst}`);
+    }
+    const bs = valid(ids("backup."));
+    if (bs.length) for (const r of await this.db.select({ id: snapshots.id, l: snapshots.trigger }).from(snapshots).where(inArray(snapshots.id, bs))) labels.set(r.id, r.l);
+    return labels;
   }
 
   async rolesExist(ids: string[]) {

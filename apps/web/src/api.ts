@@ -16,6 +16,7 @@ export type Status = "draft" | "in_review" | "approved" | "rejected" | "publishe
 export interface Changeset {
   id: string; title: string; authorId: string; author?: string; status: Status;
   contentHash: string | null; createdAt: string; itemCount?: number;
+  scheduledAt?: string | null; scheduledBy?: string | null; scheduleError?: string | null;
 }
 export interface ChangesetItem {
   id: string; siteId: string; definitionId: string; instanceType: InstanceType;
@@ -30,7 +31,7 @@ export type Action = (typeof ACTIONS)[number];
 export interface AdminUser { id: string; email: string; displayName: string; disabled: boolean; createdAt: string; roleIds: string[] }
 export interface RoleGrant { action: Action; siteId: string | null; groupId: string | null; instanceType: InstanceType | null }
 export interface Role { id: string; name: string; description: string | null; grants: RoleGrant[]; memberCount: number }
-export interface AuditEntry { id: string; action: string; target: string | null; actor: string | null; ip: string | null; details: unknown; createdAt: string }
+export interface AuditEntry { id: string; action: string; target: string | null; targetLabel?: string | null; actor: string | null; ip: string | null; details: unknown; createdAt: string }
 export interface SfccEnv {
   id: string; name: string; kind: InstanceType; host: string; clientId: string | null; apiVersion: string;
   writable: boolean; hasSecret: boolean; lastTestAt: string | null; lastTestOk: boolean | null; lastTestMessage: string | null;
@@ -77,6 +78,8 @@ export const api = {
   review: (id: string, decision: "approved" | "rejected", comment?: string) =>
     call<Changeset>("POST", `/changesets/${id}/review`, { decision, comment }),
   publish: (id: string) => call<Changeset>("POST", `/changesets/${id}/publish`),
+  schedule: (id: string, at: string) => call<Changeset>("POST", `/changesets/${id}/schedule`, { at }),
+  unschedule: (id: string) => call<Changeset>("POST", `/changesets/${id}/unschedule`),
   policies: () => call<Policy[]>("GET", "/policies"),
   adminUsers: () => call<AdminUser[]>("GET", "/admin/users"),
   createUser: (b: { email: string; displayName: string; password: string; roleIds: string[] }) => call<{ id: string }>("POST", "/admin/users", b),
