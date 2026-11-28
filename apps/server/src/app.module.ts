@@ -36,15 +36,17 @@ import { ApiTokensController } from "./tokens/api-tokens.controller";
 import { ApiTokensService } from "./tokens/api-tokens.service";
 import { McpController } from "./mcp/mcp.controller";
 import { ArcanaTools } from "./mcp/tools";
+import { AssistantSettingsController } from "./assistant/assistant-settings.controller";
+import { AssistantSettingsService } from "./assistant/assistant-settings.service";
 import { RestoreService } from "./restore/restore.service";
 import { RestoreController } from "./restore/restore.controller";
 
 @Module({
   imports: [CryptoModule, DatabaseModule],
-  controllers: [HealthController, AuthController, CatalogController, ChangesetsController, BackupController, AdminController, EnvironmentsController, ExportController, SitesController, ImportController, RestoreController, SsoController, DriftController, SfccPublishController, ApiTokensController, McpController],
+  controllers: [HealthController, AuthController, CatalogController, ChangesetsController, BackupController, AdminController, EnvironmentsController, ExportController, SitesController, ImportController, RestoreController, SsoController, DriftController, SfccPublishController, ApiTokensController, McpController, AssistantSettingsController],
   providers: [
     AuditService, AuthService, PermissionsService, ChangesetsService, ValuesService,
-    BackupService, DemoService, SessionGuard, AdminService, EnvironmentsService, ExportService, SchedulerService, SitesService, ImportService, LiveService, OidcService, RestoreService, DriftService, SfccPublishService, ApiTokensService, ArcanaTools,
+    BackupService, DemoService, SessionGuard, AdminService, EnvironmentsService, ExportService, SchedulerService, SitesService, ImportService, LiveService, OidcService, RestoreService, DriftService, SfccPublishService, ApiTokensService, ArcanaTools, AssistantSettingsService,
   ],
 })
 export class AppModule {}
