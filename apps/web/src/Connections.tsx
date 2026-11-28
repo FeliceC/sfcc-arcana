@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, INSTANCES, type InstanceType, type SfccEnv, type SfccEnvInput } from "./api";
+import { api, type SfccEnv, type SfccEnvInput } from "./api";
 import { formatDate, useI18n } from "./i18n";
 
 export function Connections({ toast }: { toast: (m: string) => void }) {
@@ -40,13 +40,13 @@ export function Connections({ toast }: { toast: (m: string) => void }) {
           ) : (
             <article key={e.id} className="card">
               <header>
-                <div><h3>{e.name}</h3><span className="mono muted">{e.host}</span></div>
+                <div><h3>{e.name}</h3><span className="mono muted">{e.organizationId}</span></div>
                 <span className="pill">{t(`inst.${e.kind}`)}</span>
               </header>
               <dl className="facts">
                 <dt>{t("conn.clientId")}</dt><dd className="mono">{e.clientId ?? "—"}</dd>
                 <dt>{t("conn.clientSecret")}</dt><dd>{e.hasSecret ? t("conn.secretStored") : t("conn.noSecret")}</dd>
-                <dt>{t("conn.apiVersion")}</dt><dd className="mono">{e.apiVersion}</dd>
+                <dt>{t("conn.shortCode")}</dt><dd className="mono">{e.shortCode}</dd>
               </dl>
               {!e.writable && <p className="hint" style={{ margin: 0 }}>{t("conn.readOnly")}</p>}
               <p className={`status ${e.lastTestOk === null ? "" : e.lastTestOk ? "ok" : "bad"}`}>
@@ -61,7 +61,7 @@ export function Connections({ toast }: { toast: (m: string) => void }) {
           ))}
         </div>
       )}
-      <p className="note">{t("conn.ocapiNote")}</p>
+      <p className="note">{t("conn.scapiNote")}</p>
     </div>
   );
 }
@@ -71,22 +71,18 @@ function EnvForm({ env, onSave, onCancel, onDelete }: {
 }) {
   const { t } = useI18n();
   const [b, setB] = useState<SfccEnvInput>({
-    name: env?.name ?? "", kind: env?.kind ?? "sandbox", host: env?.host ?? "",
-    clientId: env?.clientId ?? "", clientSecret: "", apiVersion: env?.apiVersion ?? "v24_5",
+    name: env?.name ?? "", shortCode: env?.shortCode ?? "", organizationId: env?.organizationId ?? "",
+    clientId: env?.clientId ?? "", clientSecret: "",
   });
   const submit = (e: FormEvent) => { e.preventDefault(); onSave({ ...b, clientSecret: b.clientSecret || undefined }); };
   return (
     <form className="panel" onSubmit={submit} style={{ gridColumn: "1 / -1" }}>
       <div className="grid2">
         <label>{t("conn.name")}<input className="input" required value={b.name} onChange={(e) => setB({ ...b, name: e.target.value })} /></label>
-        <label>{t("conn.kind")}
-          <select className="input" value={b.kind} onChange={(e) => setB({ ...b, kind: e.target.value as InstanceType })}>
-            {(["sandbox", ...INSTANCES] as InstanceType[]).map((i) => <option key={i} value={i}>{t(`inst.${i}`)}</option>)}
-          </select>
-        </label>
-        <label>{t("conn.host")}<input className="input mono" required value={b.host} placeholder="zzxx-001.dx.commercecloud.salesforce.com"
-          onChange={(e) => setB({ ...b, host: e.target.value.trim() })} /><span className="hint">{t("conn.hostHint")}</span></label>
-        <label>{t("conn.apiVersion")}<input className="input mono" value={b.apiVersion} onChange={(e) => setB({ ...b, apiVersion: e.target.value })} /></label>
+        <label>{t("conn.organizationId")}<input className="input mono" required value={b.organizationId} placeholder="f_ecom_zzte_053"
+          onChange={(e) => setB({ ...b, organizationId: e.target.value.trim() })} /><span className="hint">{t("conn.organizationIdHint")}</span></label>
+        <label>{t("conn.shortCode")}<input className="input mono" required value={b.shortCode} placeholder="kv7kzm78"
+          onChange={(e) => setB({ ...b, shortCode: e.target.value.trim() })} /><span className="hint">{t("conn.shortCodeHint")}</span></label>
         <label>{t("conn.clientId")}<input className="input mono" autoComplete="off" value={b.clientId ?? ""} onChange={(e) => setB({ ...b, clientId: e.target.value })} /></label>
         <label>{t("conn.clientSecret")}<input className="input mono" type="password" autoComplete="new-password" value={b.clientSecret ?? ""}
           onChange={(e) => setB({ ...b, clientSecret: e.target.value })} />

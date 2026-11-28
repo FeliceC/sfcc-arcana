@@ -4,15 +4,13 @@ import { EnvironmentsService } from "./environments.service";
 import { CurrentUser, parse, SessionGuard } from "../common/http";
 import type { SessionUser } from "../auth/auth.service";
 import { PermissionsService } from "../permissions/permissions.service";
-import { instanceType } from "../db/schema";
 
 const Env = z.object({
   name: z.string().min(1).max(80),
-  kind: z.enum(instanceType.enumValues),
-  host: z.string().min(3).max(253),
+  shortCode: z.string().max(20),
+  organizationId: z.string().max(40),
   clientId: z.string().max(200).nullable().optional(),
   clientSecret: z.string().max(500).nullable().optional(),
-  apiVersion: z.string().max(10).optional(),
 });
 
 @Controller("admin/environments")

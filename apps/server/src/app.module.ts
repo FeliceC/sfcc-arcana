@@ -5,7 +5,6 @@ import { ImportService } from "./import/import.service";
 import { Module } from "@nestjs/common";
 import { CryptoModule } from "./crypto/crypto.module";
 import { DatabaseModule } from "./db/database.module";
-import { SfccModule } from "./sfcc/sfcc.module";
 import { HealthController } from "./health/health.controller";
 import { AuditService } from "./audit/audit.service";
 import { AuthService } from "./auth/auth.service";
@@ -33,7 +32,7 @@ import { RestoreService } from "./restore/restore.service";
 import { RestoreController } from "./restore/restore.controller";
 
 @Module({
-  imports: [CryptoModule, DatabaseModule, SfccModule],
+  imports: [CryptoModule, DatabaseModule],
   controllers: [HealthController, AuthController, CatalogController, ChangesetsController, BackupController, AdminController, EnvironmentsController, ExportController, SitesController, ImportController, RestoreController, SsoController],
   providers: [
     AuditService, AuthService, PermissionsService, ChangesetsService, ValuesService,

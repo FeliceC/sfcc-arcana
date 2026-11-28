@@ -33,10 +33,11 @@ export interface RoleGrant { action: Action; siteId: string | null; groupId: str
 export interface Role { id: string; name: string; description: string | null; grants: RoleGrant[]; memberCount: number }
 export interface AuditEntry { id: string; action: string; target: string | null; targetLabel?: string | null; actor: string | null; ip: string | null; details: unknown; createdAt: string }
 export interface SfccEnv {
-  id: string; name: string; kind: InstanceType; host: string; clientId: string | null; apiVersion: string;
+  id: string; name: string; kind: InstanceType; shortCode: string; organizationId: string; clientId: string | null;
   writable: boolean; hasSecret: boolean; lastTestAt: string | null; lastTestOk: boolean | null; lastTestMessage: string | null;
 }
-export interface SfccEnvInput { name: string; kind: InstanceType; host: string; clientId?: string | null; clientSecret?: string | null; apiVersion?: string }
+/** The instance type is derived from the organization ID on the server. */
+export interface SfccEnvInput { name: string; shortCode: string; organizationId: string; clientId?: string | null; clientSecret?: string | null }
 export interface Policy { siteId: string | null; groupId: string | null; instanceType: InstanceType | null; requiredApprovals: number; allowSelfApproval: boolean }
 export interface Snapshot { id: string; trigger: string; checksum: string; createdAt: string; storageUri: string; createdBy: string | null; bytes: number | null; missing: boolean }
 export interface BackupSchedule { everyHours: number; at: string | null; keep: number; updatedAt: string | null; next: string | null }

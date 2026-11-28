@@ -65,9 +65,10 @@ export const environments = pgTable("environments", {
   id: id(),
   name: text("name").notNull().unique(),
   kind: instanceType("kind").notNull(),
-  host: text("host").notNull(),
+  /** B2C Commerce API (SCAPI): the realm's short code and the instance's organization ID (f_ecom_{realm}_{instance}). */
+  shortCode: text("short_code").notNull(),
+  organizationId: text("organization_id").notNull(),
   clientId: text("client_id"),
-  apiVersion: text("api_version").notNull().default("v24_5"),
   /** Encrypted client secret. The client id is not secret and stays in clear. */
   credentialsSecretId: uuid("credentials_secret_id").references(() => secretBlobs.id),
   lastTestAt: timestamp("last_test_at", { withTimezone: true }),

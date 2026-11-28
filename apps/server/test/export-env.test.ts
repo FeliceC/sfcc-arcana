@@ -67,17 +67,20 @@ describe("environments", () => {
     const app = await makeApp();
     const admin = await app.auth.setup("root@example.com", "Root", "root password long");
     const svc = new EnvironmentsService(app.db, app.keyring, app.audit);
-    await expect(svc.create(admin.id, { name: "x", kind: "staging", host: "https://evil.example/x" })).rejects.toThrow(/hostname/);
+    // Only the fixed patterns are accepted, so the server can't be pointed at another host.
+    await expect(svc.create(admin.id, { name: "x", shortCode: "evil.example/x", organizationId: "f_ecom_zzxx_stg" })).rejects.toThrow(/short code/);
+    await expect(svc.create(admin.id, { name: "x", shortCode: "kv7kzm78", organizationId: "zzxx_stg" })).rejects.toThrow(/organization ID/);
 
     const { id } = await svc.create(admin.id, {
-      name: "Staging", kind: "staging", host: "zzxx-002.dx.commercecloud.salesforce.com", clientId: "cid", clientSecret: "TOP-SECRET",
+      name: "Staging", shortCode: "kv7kzm78", organizationId: "f_ecom_zzxx_stg", clientId: "cid", clientSecret: "TOP-SECRET",
     });
-    const { id: prod } = await svc.create(admin.id, { name: "Prod", kind: "production", host: "zzxx-003.dx.commercecloud.salesforce.com" });
+    const { id: prod } = await svc.create(admin.id, { name: "Prod", shortCode: "kv7kzm78", organizationId: "f_ecom_zzxx_prd" });
     expect(JSON.stringify(await app.db.select().from(secretBlobs))).not.toContain("TOP-SECRET");
     const list = await svc.list();
     expect(JSON.stringify(list)).not.toContain("TOP-SECRET");
     expect(list.find((e) => e.id === id)?.hasSecret).toBe(true);
-    expect(list.find((e) => e.id === prod)?.writable).toBe(false);
+    expect(list.find((e) => e.id === id)).toMatchObject({ kind: "staging", writable: true });
+    expect(list.find((e) => e.id === prod)).toMatchObject({ kind: "production", writable: false });
 
     const calls: string[] = [];
     svc.fetchImpl = (async (url: string | URL, init?: RequestInit) => {
@@ -88,8 +91,11 @@ describe("environments", () => {
       }
       return new Response(JSON.stringify({ total: 2 }));
     }) as typeof fetch;
-    expect(await svc.test(admin.id, id)).toEqual({ ok: true, message: "Connected. 2 site(s) visible." });
-    expect(calls[1]).toBe("https://zzxx-002.dx.commercecloud.salesforce.com/s/-/dw/data/v24_5/sites?count=1");
+    // No site yet: the token alone proves the credentials.
+    expect(await svc.test(admin.id, id)).toMatchObject({ ok: true, message: expect.stringMatching(/Authenticated/) });
+    await app.db.insert(sites).values({ sfccSiteId: "RefArch", name: "RefArch" });
+    expect(await svc.test(admin.id, id)).toEqual({ ok: true, message: "Connected. 2 custom preference(s) on RefArch." });
+    expect(calls.at(-1)).toBe("https://kv7kzm78.api.commercecloud.salesforce.com/configuration/preferences/v1/organizations/f_ecom_zzxx_stg/site-custom-preferences?siteId=RefArch&limit=1");
 
     svc.fetchImpl = (async () => new Response("{}", { status: 401 })) as typeof fetch;
     expect((await svc.test(admin.id, id)).ok).toBe(false);

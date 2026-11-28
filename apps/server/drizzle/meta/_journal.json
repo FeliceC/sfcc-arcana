@@ -50,6 +50,20 @@
       "when": 1795820302675,
       "tag": "0006_provider_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795864287782,
+      "tag": "0007_drop_ocapi_connection",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795864289588,
+      "tag": "0008_scapi_connection",
+      "breakpoints": true
     }
   ]
 }
