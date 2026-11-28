@@ -418,6 +418,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .drift-filters .input { width: auto; }
 .drift-table td { vertical-align: top; }
 .drift-table td:first-child { width: 28px; }
+.assistant-page { display: flex; flex-direction: column; min-height: calc(100vh - 80px); }
+.assistant-log { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 8px 0 16px; max-width: 860px; }
+.assistant-line { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.assistant-line.is-me { align-items: flex-end; }
+.assistant-bubble { white-space: pre-wrap; padding: 10px 14px; border-radius: 12px; background: var(--w-bg); box-shadow: inset 0 0 0 1px var(--w-line-2); max-width: 75ch; line-height: 1.5; }
+.assistant-line.is-me .assistant-bubble { background: var(--w-tint); }
+.assistant-tools { display: flex; gap: 4px; flex-wrap: wrap; }
+.assistant-input { display: flex; gap: 8px; align-items: flex-end; max-width: 860px; position: sticky; bottom: 0; padding: 10px 0; background: var(--ground); }
+.assistant-input textarea { flex: 1; resize: vertical; }
 .sso-form + .sso-form { margin-top: 18px; }
 .panel-title { margin: 0 0 4px; font-size: 17px; font-weight: 600; }
 .sso-mapping { display: grid; grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }

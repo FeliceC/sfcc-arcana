@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { can, type Grant, type Site, type User } from "./api";
+import { api, can, type Grant, type Site, type User } from "./api";
 import { useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/en";
 import { Seal } from "./Seal";
@@ -16,6 +16,7 @@ const I = {
   access: <><circle cx="6" cy="5.5" r="2.3" /><path d="M2 13c.4-2.2 2-3.5 4-3.5s3.6 1.3 4 3.5" /><path d="M10.5 3.5a2.2 2.2 0 0 1 0 4.2M12 9.8c1 .5 1.8 1.6 2 3.2" /></>,
   rules: <><path d="M8 1.8 13 4v3.6c0 3-2.1 5.4-5 6.6-2.9-1.2-5-3.6-5-6.6V4z" /><path d="m5.8 8 1.6 1.6 3-3.2" /></>,
   audit: <><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3l2 1.5" /></>,
+  assistant: <><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5a1.5 1.5 0 0 1-1.5 1.5H7l-3 2.5V11h0A1 1 0 0 1 3 10z" /></>,
   tokens: <><circle cx="5.5" cy="10.5" r="2.5" /><path d="m7.3 8.7 5.2-5.2M10.5 5.5l1.5 1.5" /></>,
   drift: <><path d="M2.5 8h2l1.5-4 3 8 1.5-4h3" /></>,
   sso: <><circle cx="5.5" cy="8" r="2.5" /><path d="M8 8h6M12 8v2.5M14 8v2" /></>,
@@ -32,6 +33,8 @@ export function Sidebar({ hash, navigate, me, grants, sites, currentSite, inRevi
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const [assistantOn, setAssistantOn] = useState(false);
+  useEffect(() => { api.assistantStatus().then((s) => setAssistantOn(s.enabled)).catch(() => setAssistantOn(false)); }, [hash]);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
@@ -88,6 +91,7 @@ export function Sidebar({ hash, navigate, me, grants, sites, currentSite, inRevi
         })}
         {can(grants, "edit") && item("#/import", "import", t("nav.import"))}
         {can(grants, "read") && item("#/drift", "drift", t("nav.drift"))}
+        {grants.length > 0 && assistantOn && item("#/assistant", "assistant", t("nav.assistant"))}
         {grants.length > 0 && item("#/tokens", "tokens", t("nav.tokens"))}
         {(can(grants, "backup") || can(grants, "restore")) && item("#/backups", "backups", t("nav.backups"))}
       </nav>
@@ -99,6 +103,7 @@ export function Sidebar({ hash, navigate, me, grants, sites, currentSite, inRevi
           {item("#/connections", "connections", t("nav.connections"))}
           {item("#/access", "access", t("nav.access"))}
           {item("#/sso", "sso", t("nav.sso"))}
+          {item("#/assistant-settings", "assistant", t("nav.assistantSettings"))}
           {item("#/rules", "rules", t("nav.rules"))}
           {item("#/audit", "audit", t("nav.audit"))}
         </nav>

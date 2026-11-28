@@ -75,6 +75,8 @@ export interface SsoSettings extends Omit<SsoSettingsInput, "clientSecret"> { ma
 /** Which provider group gives which role, read from the claim named `claim` at every sign-in. */
 export interface SsoRoleMapping { claim: string; mappings: { group: string; roleId: string }[] }
 
+export interface AssistantTurn { conversationId: string; reply: string; tools: { name: string; ok: boolean }[]; changesetIds: string[] }
+export interface AssistantSettings { enabled: boolean; effort: "low" | "medium" | "high"; maxLevel: "read" | "propose"; model: string; hasApiKey: boolean }
 export interface ApiToken { id: string; name: string; level: "read" | "propose"; expiresAt: string; lastUsedAt: string | null; revokedAt: string | null; createdAt: string }
 export interface SfccSendState {
   targets: { id: string; name: string; kind: InstanceType; receives: InstanceType[] }[];
@@ -147,6 +149,10 @@ export const api = {
   testEnvironment: (id: string) => call<{ ok: boolean; message: string }>("POST", `/admin/environments/${id}/test`),
   audit: () => call<AuditEntry[]>("GET", "/admin/audit"),
   createSite: (b: { sfccSiteId: string; name?: string }) => call<Site>("POST", "/sites", b),
+  assistantStatus: () => call<{ enabled: boolean; maxLevel: "read" | "propose" | null }>("GET", "/assistant"),
+  askAssistant: (b: { conversationId?: string; message: string }) => call<AssistantTurn>("POST", "/assistant/chat", b),
+  assistantSettings: () => call<AssistantSettings>("GET", "/admin/assistant"),
+  saveAssistantSettings: (b: { enabled: boolean; effort: AssistantSettings["effort"]; maxLevel: AssistantSettings["maxLevel"]; apiKey?: string }) => call<AssistantSettings>("PUT", "/admin/assistant", b),
   tokens: () => call<ApiToken[]>("GET", "/tokens"),
   createToken: (b: { name: string; level: ApiToken["level"]; days: number }) => call<ApiToken & { token: string }>("POST", "/tokens", b),
   revokeToken: (id: string) => call<{ ok: true }>("DELETE", `/tokens/${id}`),

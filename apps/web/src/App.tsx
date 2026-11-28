@@ -11,6 +11,7 @@ import { Connections } from "./Connections";
 import { Sso } from "./Sso";
 import { Drift } from "./Drift";
 import { Tokens } from "./Tokens";
+import { AssistantAdmin, AssistantChat } from "./Assistant";
 import { Import } from "./Import";
 import { SitesAdmin } from "./SitesAdmin";
 import { I18nProvider, useI18n } from "./i18n";
@@ -129,6 +130,10 @@ function Shell() {
     view = <SitesAdmin sites={sites} isAdmin={isAdmin} onChanged={reloadCatalog} toast={toast} navigate={navigate} />;
   } else if (section === "drift" && can(grants, "read")) {
     view = <Drift grants={grants} navigate={navigate} toast={toast} />;
+  } else if (section === "assistant" && grants.length > 0) {
+    view = <AssistantChat navigate={navigate} />;
+  } else if (section === "assistant-settings" && isAdmin) {
+    view = <AssistantAdmin toast={toast} />;
   } else if (section === "tokens" && grants.length > 0) {
     view = <Tokens toast={toast} />;
   } else if (section === "backups") {
