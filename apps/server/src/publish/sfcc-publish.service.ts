@@ -112,7 +112,12 @@ export class SfccPublishService {
   }
 
   /** Past sends of the changeset, and the connections it can be sent to (name and kind only). */
-  async list(changesetId: string) {
+  async list(actorId: string, changesetId: string) {
+    // The log holds values read from SFCC: same rule as the changeset itself, every site must be visible.
+    const siteIds = new Set((await this.db.select({ siteId: changesetItems.siteId }).from(changesetItems).where(eq(changesetItems.changesetId, changesetId))).map((r) => r.siteId));
+    for (const siteId of siteIds) {
+      if (!(await this.perms.canSeeSite(actorId, siteId))) throw new ForbiddenException("This changeset touches a site you can't see");
+    }
     const sent = await this.db.select().from(publications).where(eq(publications.changesetId, changesetId)).orderBy(desc(publications.startedAt));
     const targets = (await this.db.select().from(environments))
       .filter((e) => e.writable && e.credentialsSecretId && WRITTEN_ON[e.kind].length)

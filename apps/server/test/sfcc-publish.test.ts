@@ -69,9 +69,12 @@ describe("sending a published changeset to SFCC", () => {
 
     // A development connection gets nothing from this changeset.
     await expect(push.push(admin.id, cs.id, dev)).rejects.toThrow(/Nothing/);
-    const listed = await push.list(cs.id);
+    const listed = await push.list(admin.id, cs.id);
     expect(listed.publications).toHaveLength(1);
     expect(listed.targets.map((t) => t.name).sort()).toEqual(["Dev", "Staging"]);
+    // The send log holds values read from SFCC: someone who can't see the site can't read it.
+    const outsider = await app.auth.createUser(admin.id, "o@example.com", "Outsider", "outsider password 1");
+    await expect(push.list(outsider.id, cs.id)).rejects.toThrow(/can't see/);
     await app.close();
   });
 });
