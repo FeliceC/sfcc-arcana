@@ -4,10 +4,11 @@ import { and, eq, inArray } from "drizzle-orm";
 import { generators, Issuer, type BaseClient } from "openid-client";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/types";
-import { roles, secretBlobs, settings, userRoles, users } from "../db/schema";
+import { roles, settings, userRoles, users } from "../db/schema";
 import { countActiveAdmins } from "../admin/admin.service";
 import { KEYRING } from "../crypto/tokens";
-import { decryptSecret, encryptSecret, type Keyring, type SecretBlob } from "../crypto/secrets";
+import type { Keyring } from "../crypto/secrets";
+import { readStoredSecret, replaceStoredSecret } from "../crypto/stored-secret";
 import { AuditService } from "../audit/audit.service";
 import { AuthService, type SessionUser } from "./auth.service";
 
@@ -119,11 +120,7 @@ export class OidcService {
   private async loadStored(): Promise<OidcConfig | null> {
     const s = await this.stored();
     if (!s?.enabled) return null;
-    let clientSecret: string | undefined;
-    if (s.clientSecretId) {
-      const [blob] = await this.db.select().from(secretBlobs).where(eq(secretBlobs.id, s.clientSecretId));
-      if (blob) clientSecret = decryptSecret(blob as SecretBlob, this.keyring, SECRET_AAD);
-    }
+    const clientSecret = await readStoredSecret(this.db, this.keyring, SECRET_AAD, s.clientSecretId);
     return { issuer: s.issuer, clientId: s.clientId, clientSecret, scopes: s.scopes, label: s.label, publicUrl: s.publicUrl, linkByEmail: s.linkByEmail };
   }
 
@@ -155,11 +152,7 @@ export class OidcService {
     }
     await this.db.transaction(async (tx) => {
       let clientSecretId = previous?.clientSecretId ?? null;
-      if (input.clientSecret) {
-        const [blob] = await tx.insert(secretBlobs).values(encryptSecret(input.clientSecret, this.keyring, SECRET_AAD)).returning();
-        if (clientSecretId) await tx.delete(secretBlobs).where(eq(secretBlobs.id, clientSecretId));
-        clientSecretId = blob!.id;
-      }
+      if (input.clientSecret) clientSecretId = await replaceStoredSecret(tx as unknown as Database, this.keyring, SECRET_AAD, input.clientSecret, clientSecretId);
       const value: StoredOidcSettings = {
         enabled: input.enabled, issuer, clientId: input.clientId.trim(), clientSecretId,
         scopes: input.scopes.trim() || "openid email profile", label: input.label.trim() || "SSO", publicUrl, linkByEmail: input.linkByEmail,
