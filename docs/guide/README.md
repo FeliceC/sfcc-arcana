@@ -39,6 +39,6 @@ The project is in early development. This table is the honest state of each part
 | Single sign-on with OpenID Connect | Set from the admin page (or environment variables); roles from the provider's groups; checked with a local test provider, **not yet with a company one** |
 | Password change by the user | **Not built yet** |
 | MCP server with API tokens (read, propose), Claude Code skill | Works; checked with a real MCP client against the local app |
-| Built-in AI assistant (your own API key) | **Planned** |
+| Built-in AI assistant (your own Anthropic API key), same tools and limits as MCP | Works against a simulated model; **not yet run with a real key** |
 
 Diagrams are written in [Mermaid](https://mermaid.js.org/), so GitHub renders them in place.

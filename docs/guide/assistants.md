@@ -52,7 +52,24 @@ A ready-made skill that explains the tools and how to propose a change is in
 [`integrations/claude/skills/sfcc-arcana`](../../integrations/claude/skills/sfcc-arcana/SKILL.md): copy it to
 `.claude/skills/sfcc-arcana/` in your project or to `~/.claude/skills/`.
 
+## The built-in assistant
+
+**Administration → Assistant** turns on a chat inside sfcc-arcana (**Assistant** in the menu). An admin gives it an Anthropic
+API key, stored encrypted with the master key and never shown again, and chooses:
+
+- **What it may do**: *read only*, or *read and propose* (draft changesets within each person's edit permission).
+- **Thoroughness**: quick, balanced or thorough (the model's effort; more is slower and costs more).
+
+It runs on the server with the same tools as the MCP server, as the person asking. Model `claude-opus-5-5`, with
+server-side fallback on a refusal. Each question may use at most 10 tool calls before it must answer; tool results longer
+than 60,000 characters are cut and the model is told so. Conversations are kept in memory for an hour (one app
+container), never in the database. The audit log records that a question was asked, which tools ran and which changesets
+were drafted, not the text.
+
 ## What leaves sfcc-arcana
 
 The AI client receives what the tools return: preference names and the values the person can see, never secret values.
 Where the client sends that (for example to its model provider) is up to the client and its settings.
+
+With the built-in assistant, the questions and what its tools return for the person asking go to Anthropic through the
+organization's API key; secret values never do. The page says so to everyone who uses it.
