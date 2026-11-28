@@ -69,7 +69,9 @@ describe("sending a published changeset to SFCC", () => {
 
     // A development connection gets nothing from this changeset.
     await expect(push.push(admin.id, cs.id, dev)).rejects.toThrow(/Nothing/);
-    expect(await push.list(cs.id)).toHaveLength(1);
+    const listed = await push.list(cs.id);
+    expect(listed.publications).toHaveLength(1);
+    expect(listed.targets.map((t) => t.name).sort()).toEqual(["Dev", "Staging"]);
     await app.close();
   });
 });

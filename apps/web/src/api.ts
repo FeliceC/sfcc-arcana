@@ -73,6 +73,11 @@ export interface SsoSettings extends Omit<SsoSettingsInput, "clientSecret"> { ma
 /** Which provider group gives which role, read from the claim named `claim` at every sign-in. */
 export interface SsoRoleMapping { claim: string; mappings: { group: string; roleId: string }[] }
 
+export interface SfccSendState {
+  targets: { id: string; name: string; kind: InstanceType; receives: InstanceType[] }[];
+  publications: { id: string; environmentId: string; status: "pending" | "running" | "succeeded" | "failed"; startedAt: string | null; finishedAt: string | null;
+    log: { skippedLocalized: number; groups: { site: string; groupId: string; instanceType: InstanceType; attributes: string[]; verified?: boolean; mismatched?: string[]; error?: string }[] } | null }[];
+}
 export interface DriftOverview { environmentId: string; name: string; kind: InstanceType; hasSecret: boolean; lastRunAt: string | null; differences: number | null; failedReads: number | null }
 export interface DriftReport {
   id: string; environmentId: string; runAt: string; instanceType: InstanceType; reads: number; failedReads: number; skippedLocalized: number;
@@ -139,6 +144,8 @@ export const api = {
   testEnvironment: (id: string) => call<{ ok: boolean; message: string }>("POST", `/admin/environments/${id}/test`),
   audit: () => call<AuditEntry[]>("GET", "/admin/audit"),
   createSite: (b: { sfccSiteId: string; name?: string }) => call<Site>("POST", "/sites", b),
+  sfccSends: (changesetId: string) => call<SfccSendState>("GET", `/changesets/${changesetId}/sfcc`),
+  sendToSfcc: (changesetId: string, environmentId: string) => call<SfccSendState["publications"][number]>("POST", `/changesets/${changesetId}/sfcc`, { environmentId }),
   driftOverview: () => call<DriftOverview[]>("GET", "/drift"),
   driftReport: (environmentId: string) => call<DriftReport | null>("GET", `/drift/${environmentId}`),
   runDrift: (environmentId: string) => call<DriftReport>("POST", `/drift/${environmentId}/run`),

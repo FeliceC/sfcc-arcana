@@ -111,7 +111,12 @@ export class SfccPublishService {
     return done!;
   }
 
+  /** Past sends of the changeset, and the connections it can be sent to (name and kind only). */
   async list(changesetId: string) {
-    return this.db.select().from(publications).where(eq(publications.changesetId, changesetId)).orderBy(desc(publications.startedAt));
+    const sent = await this.db.select().from(publications).where(eq(publications.changesetId, changesetId)).orderBy(desc(publications.startedAt));
+    const targets = (await this.db.select().from(environments))
+      .filter((e) => e.writable && e.credentialsSecretId && WRITTEN_ON[e.kind].length)
+      .map((e) => ({ id: e.id, name: e.name, kind: e.kind, receives: WRITTEN_ON[e.kind] }));
+    return { publications: sent, targets };
   }
 }

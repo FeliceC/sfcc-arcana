@@ -1,0 +1,63 @@
+import { useEffect, useState } from "react";
+import { api, type SfccSendState } from "./api";
+import { formatDate, useI18n } from "./i18n";
+import type { MessageKey } from "./i18n/en";
+import { Chip } from "./ui";
+
+/** Sending a published changeset to SFCC, and what each send did. */
+export function SfccSend({ changesetId, mayPublish, toast }: { changesetId: string; mayPublish: boolean; toast: (m: string) => void }) {
+  const { t, locale } = useI18n();
+  const [state, setState] = useState<SfccSendState | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = () => api.sfccSends(changesetId).then(setState).catch((e) => setError((e as Error).message));
+  useEffect(() => { void load(); }, [changesetId]);
+  if (!state) return null;
+
+  async function send(environmentId: string) {
+    setBusy(environmentId); setError(null);
+    try { const p = await api.sendToSfcc(changesetId, environmentId); toast(p.status === "succeeded" ? t("send.done") : t("send.failedToast")); await load(); }
+    catch (e) { setError((e as Error).message); }
+    finally { setBusy(null); }
+  }
+
+  return (
+    <section className="imp-section">
+      <h2>{t("send.title")}</h2>
+      <p className="hint">{t("send.intro")}</p>
+      {error && <p className="error">{error}</p>}
+      {state.targets.length === 0 ? <p className="note">{t("send.noTargets")}</p> : mayPublish && (
+        <div className="row" style={{ justifyContent: "flex-start", gap: 8, flexWrap: "wrap" }}>
+          {state.targets.map((target) => (
+            <button key={target.id} className="btn" disabled={!!busy} onClick={() => send(target.id)} title={t("send.receives", { list: target.receives.map((i) => t(`inst.${i}` as MessageKey)).join(", ") })}>
+              {busy === target.id ? <><span className="spin" aria-hidden="true" /> {t("send.sending")}</> : t("send.to", { name: target.name })}
+            </button>
+          ))}
+        </div>
+      )}
+      {state.publications.map((p) => (
+        <details key={p.id} className="skips" open={p === state.publications[0]}>
+          <summary>
+            <Chip kind={p.status === "succeeded" ? "done" : p.status === "failed" ? "bad" : "work"}>{t(`send.status.${p.status}` as MessageKey)}</Chip>{" "}
+            {state.targets.find((x) => x.id === p.environmentId)?.name ?? t("send.connection")} · {p.startedAt ? formatDate(p.startedAt, locale) : ""}
+          </summary>
+          <table className="imp-table" style={{ marginTop: 8 }}>
+            <thead><tr><th>{t("send.colGroup")}</th><th>{t("send.colValues")}</th><th>{t("send.colResult")}</th></tr></thead>
+            <tbody>
+              {(p.log?.groups ?? []).map((g, i) => (
+                <tr key={i}>
+                  <td><b className="mono">{g.groupId}</b><div className="muted">{g.site} · {t(`inst.${g.instanceType}` as MessageKey)}</div></td>
+                  <td className="mono">{g.attributes.join(", ")}</td>
+                  <td>{g.error ? <span className="bad-text">{t("send.groupError", { error: g.error })}</span>
+                    : g.verified ? <span className="ok-text">{t("send.verified")}</span>
+                      : <span className="bad-text">{t("send.mismatched", { list: (g.mismatched ?? []).join(", ") })}</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!!p.log?.skippedLocalized && <p className="hint">{t("send.skippedLocalized", { n: p.log.skippedLocalized })}</p>}
+        </details>
+      ))}
+    </section>
+  );
+}

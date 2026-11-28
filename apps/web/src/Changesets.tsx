@@ -7,6 +7,7 @@ import {
 import { useI18n, formatDate } from "./i18n";
 import { Avatar, Chip, SideItem, Win, ago, type ChipKind } from "./ui";
 import { ReviewList } from "./ReviewList";
+import { SfccSend } from "./SfccSend";
 
 
 type CsFilter = "open" | "mine" | "approved" | "scheduled" | "published" | "all";
@@ -182,6 +183,7 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
           }}>{t("rl.discard")}</button>
         )}
       </div>
+      {cs.status === "published" && <SfccSend changesetId={cs.id} mayPublish={mayPublish} toast={toast} />}
       <ReviewList csId={cs.id} contentHash={cs.contentHash ?? null} items={items} current={current} defs={defs} sites={sites}
         canEdit={mine && cs.status !== "published"}
         onRemove={(ids) => act(() => api.removeItems(id, ids), t("rl.removed", { n: ids.length }))} />
