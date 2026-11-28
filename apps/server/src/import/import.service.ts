@@ -1,13 +1,14 @@
 import { ForbiddenException, Inject, Injectable } from "@nestjs/common";
-import { desc, eq, inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { DB } from "../db/tokens";
 import type { Database, InstanceType } from "../db/types";
 import { preferenceDefinitions, preferenceValueVersions, secretBlobs, sites } from "../db/schema";
 import { KEYRING } from "../crypto/tokens";
-import { decryptSecret, encryptSecret, type Keyring, type SecretBlob } from "../crypto/secrets";
+import { encryptSecret, type Keyring } from "../crypto/secrets";
 import { grantAllows, PermissionsService } from "../permissions/permissions.service";
 import { AuditService } from "../audit/audit.service";
 import { ChangesetsService, secretAad } from "../changesets/changesets.service";
+import { currentValuesWithSecrets } from "../values/current-values";
 import { coerce, notLoadedCollector, NotLoadedReason, parseUpload, type ImportInstance, type NotLoaded, type ParsedDefinition } from "./parse";
 
 export interface ImportChange {
@@ -160,7 +161,7 @@ export class ImportService {
     const toBaseline: W[] = [];
     for (const ps of parsed.sites) {
       const site = siteBySfcc.get(ps.sfccSiteId);
-      const current = site ? await this.currentValues(site.id) : new Map<string, unknown>();
+      const current = site ? await currentValuesWithSecrets(this.db, this.keyring, site.id) : new Map<string, unknown>();
       const summary: ImportSiteSummary = {
         site: ps.sfccSiteId, isNew: report.sitesNew.includes(ps.sfccSiteId),
         values: ps.values.length, byInstance: { development: 0, staging: 0, production: 0 },
@@ -248,18 +249,5 @@ export class ImportService {
   }
 
   /** Current value per key, secrets decrypted only to compare them (never returned). */
-  private async currentValues(siteId: string): Promise<Map<string, unknown>> {
-    const rows = await this.db.select({ v: preferenceValueVersions, b: secretBlobs })
-      .from(preferenceValueVersions)
-      .leftJoin(secretBlobs, eq(secretBlobs.id, preferenceValueVersions.valueSecretId))
-      .where(eq(preferenceValueVersions.siteId, siteId))
-      .orderBy(desc(preferenceValueVersions.version));
-    const out = new Map<string, unknown>();
-    for (const { v, b } of rows) {
-      const key = `${v.definitionId}|${v.instanceType}|${v.locale}`;
-      if (out.has(key)) continue;
-      out.set(key, b ? decryptSecret(b as SecretBlob, this.keyring, secretAad(v.siteId, v.definitionId, v.instanceType, v.locale)) : v.valuePlain);
-    }
-    return out;
-  }
+
 }
