@@ -100,14 +100,16 @@ export class ImportService {
     const existingDefs = attrIds.length ? await this.db.select().from(preferenceDefinitions).where(inArray(preferenceDefinitions.attributeId, attrIds)) : [];
     const defByAttr = new Map<string, ParsedDefinition & { id?: string }>(existingDefs.map((d) => [d.attributeId, {
       id: d.id, attributeId: d.attributeId, groupId: d.groupId, valueType: d.valueType, localizable: d.localizable,
-      enumValues: (d.enumValues as string[] | null) ?? null, isSecret: d.isSecret,
+      enumValues: (d.enumValues as string[] | null) ?? null, isSecret: d.isSecret, displayName: d.displayName, description: d.description,
     }]));
     const notLoaded = notLoadedCollector();
     for (const n of parsed.notLoaded) for (const i of n.items) notLoaded.add(n.reason, i.name, i.count);
     const definitionsNew: ParsedDefinition[] = [];
     let typeConflicts = 0;
+    const relabelled: { id: string; displayName: string | null; description: string | null }[] = [];
     for (const d of parsed.definitions) {
       const ex = defByAttr.get(d.attributeId);
+      if (ex?.id && (ex.displayName !== d.displayName || ex.description !== d.description)) relabelled.push({ id: ex.id, displayName: d.displayName, description: d.description });
       if (!ex) {
         const nd = { ...d, isSecret: d.isSecret || (markSecret.has(d.attributeId) && SECRET_TYPES.has(d.valueType)) };
         definitionsNew.push(nd); defByAttr.set(d.attributeId, nd); continue;
@@ -143,8 +145,9 @@ export class ImportService {
 
     const suggested = new Set(report.suggestedSecrets);
 
-    // Create what's missing (not on a dry run), so values can point at it.
+    // Create what's missing (not on a dry run), so values can point at it; names and descriptions follow the metadata.
     if (!opts.dryRun) {
+      for (const r of relabelled) await this.db.update(preferenceDefinitions).set({ displayName: r.displayName, description: r.description }).where(eq(preferenceDefinitions.id, r.id));
       for (const s of sitesNew) {
         const [row] = await this.db.insert(sites).values({ sfccSiteId: s.sfccSiteId, name: s.name ?? s.sfccSiteId }).returning();
         siteBySfcc.set(s.sfccSiteId, row!);

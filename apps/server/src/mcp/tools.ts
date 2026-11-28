@@ -59,13 +59,19 @@ export class ArcanaTools {
       },
     },
     search_preferences: {
-      description: "Find site preference definitions by attribute id or group. Returns type, group, allowed values and whether it is a secret.",
-      input: { query: z.string().max(100).optional().describe("Part of the attribute id or group id, case-insensitive"), limit: z.number().int().min(1).max(200).optional() },
+      description: "Find site preference definitions. Every word of the query must appear in the attribute id, group, display name or description (case-insensitive). Without a query it lists every preference compactly (id, group, type, display name), so you can pick by meaning.",
+      input: { query: z.string().max(200).optional().describe("Words to look for, e.g. 'adyen key' or 'basket limit'"), limit: z.number().int().min(1).max(500).optional() },
       run: async (_caller: ToolCaller, a: { query?: string; limit?: number }) => {
-        const q = (a.query ?? "").toLowerCase();
+        const words = (a.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
         const defs = await this.db.select().from(preferenceDefinitions).orderBy(asc(preferenceDefinitions.groupId), asc(preferenceDefinitions.attributeId));
-        return defs.filter((d) => !q || d.attributeId.toLowerCase().includes(q) || d.groupId.toLowerCase().includes(q)).slice(0, a.limit ?? 50)
-          .map((d) => ({ attributeId: d.attributeId, groupId: d.groupId, type: d.valueType, localizable: d.localizable, enumValues: d.enumValues, secret: d.isSecret }));
+        if (!words.length) return defs.slice(0, a.limit ?? 500).map((d) => ({ attributeId: d.attributeId, groupId: d.groupId, type: d.valueType, displayName: d.displayName ?? undefined }));
+        return defs.filter((d) => {
+          const haystack = `${d.attributeId} ${d.groupId} ${d.displayName ?? ""} ${d.description ?? ""}`.toLowerCase();
+          return words.every((w) => haystack.includes(w));
+        }).slice(0, a.limit ?? 50).map((d) => ({
+          attributeId: d.attributeId, groupId: d.groupId, type: d.valueType, displayName: d.displayName ?? undefined, description: d.description ?? undefined,
+          localizable: d.localizable, enumValues: d.enumValues, secret: d.isSecret,
+        }));
       },
     },
     get_values: {

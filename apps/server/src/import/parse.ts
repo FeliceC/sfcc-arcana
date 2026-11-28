@@ -21,6 +21,7 @@ export interface ParsedValue { attributeId: string; instanceType: ImportInstance
 export interface ParsedSite { sfccSiteId: string; name: string | null; values: ParsedValue[] }
 export interface ParsedDefinition {
   attributeId: string; groupId: string; valueType: string; localizable: boolean; enumValues: string[] | null; isSecret: boolean;
+  displayName: string | null; description: string | null;
 }
 export interface ParsedUpload { sites: ParsedSite[]; definitions: ParsedDefinition[]; skipped: string[]; notLoaded: NotLoaded[] }
 
@@ -68,7 +69,7 @@ function skippedGroup(path: string) {
 const MAX_FILES = 20_000;
 const MAX_UNZIPPED = 200 * 1024 * 1024;
 
-const ARRAYS = new Set(["preference", "attribute-definition", "attribute-group", "attribute", "value-definition", "value", "type-extension", "display-name", "name"]);
+const ARRAYS = new Set(["preference", "attribute-definition", "attribute-group", "attribute", "value-definition", "value", "type-extension", "display-name", "description", "name"]);
 const parser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: "@_",
@@ -168,10 +169,19 @@ export function parseMetadataXml(xml: string, file = "meta.xml"): { definitions:
         localizable: text(a["localizable-flag"]) === "true",
         enumValues: enumValues.length ? enumValues : null,
         isSecret: sfType === "password",
+        displayName: defaultLanguageText(a["display-name"]),
+        description: defaultLanguageText(a["description"]),
       });
     }
   }
   return { definitions: defs, otherTypes };
+}
+
+/** The x-default text of a localized element (display-name, description), else its first language; null when absent. */
+function defaultLanguageText(nodes: unknown): string | null {
+  const list = (nodes as Node[] | undefined) ?? [];
+  const pick = list.find((n) => typeof n === "object" && (n?.["@_lang"] ?? n?.["@_xml:lang"]) === "x-default") ?? list[0];
+  return text(pick).trim() || null;
 }
 
 function siteName(xml: string, file: string): string | null {

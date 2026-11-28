@@ -18,6 +18,10 @@ describe("assistant tools", () => {
 
     expect(await tools.read.list_sites.run(me)).toEqual([{ siteId: "Acme", name: "Acme" }]);
     expect((await tools.read.search_preferences.run(me, { query: "api" })).map((d) => d.attributeId)).toEqual(["Acme_API_Key"]);
+    // Every word must match, in the id, group, display name or description from the metadata.
+    expect(await tools.read.search_preferences.run(me, { query: "basket items" })).toMatchObject([{ attributeId: "maxItems", displayName: "Basket size", description: "Most items a basket may hold" }]);
+    expect(await tools.read.search_preferences.run(me, { query: "basket chat" })).toEqual([]);
+    expect((await tools.read.search_preferences.run(me, {})).length).toBe(5);
     const values = await tools.read.get_values.run(me, { site: "Acme", instanceType: "staging" });
     expect(values.find((v) => v.attributeId === "maxItems")?.value).toBe(50);
     expect(values.find((v) => v.attributeId === "Acme_API_Key")?.value).toBe("(secret)");

@@ -250,6 +250,10 @@ describe("baseline import, metadata only, secret suggestions", () => {
     expect(second.changesetId).not.toBeNull();
     expect(second.unchanged).toBe(1);
 
+    // Display names and descriptions follow the metadata at every import.
+    await svc.run(admin.id, strToU8(META2.replace('<attribute-definition attribute-id="shopMode">', '<attribute-definition attribute-id="shopMode"><display-name xml:lang="x-default">Shop mode</display-name>')), { dryRun: false });
+    expect((await app.db.query.preferenceDefinitions.findMany()).find((d) => d.attributeId === "shopMode")?.displayName).toBe("Shop mode");
+
     // Baseline is admin only.
     const reader = await app.auth.createUser(admin.id, "r@example.com", "R", "reader password long");
     await expect(svc.run(reader.id, values("x"), { dryRun: true, baseline: true })).rejects.toThrow(/admin/);

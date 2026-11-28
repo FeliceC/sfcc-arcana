@@ -93,6 +93,9 @@ export const preferenceDefinitions = pgTable("preference_definitions", {
   localizable: boolean("localizable").notNull().default(false),
   enumValues: jsonb("enum_values"),
   isSecret: boolean("is_secret").notNull().default(false),
+  /** From the metadata: what Business Manager shows and what the preference is for; refreshed at every import. */
+  displayName: text("display_name"),
+  description: text("description"),
   sourceHash: text("source_hash").notNull(),
 }, (t) => [uniqueIndex("pref_def_uq").on(t.attributeId)]);
 

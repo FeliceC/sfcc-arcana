@@ -6,7 +6,7 @@ export const META = `<?xml version="1.0" encoding="UTF-8"?>
   <type-extension type-id="SitePreferences">
     <custom-attribute-definitions>
       <attribute-definition attribute-id="shopMode"><type>string</type></attribute-definition>
-      <attribute-definition attribute-id="maxItems"><type>int</type></attribute-definition>
+      <attribute-definition attribute-id="maxItems"><display-name xml:lang="de">Korb</display-name><display-name xml:lang="x-default">Basket size</display-name><description xml:lang="x-default">Most items a basket may hold</description><type>int</type></attribute-definition>
       <attribute-definition attribute-id="enableChat"><type>boolean</type></attribute-definition>
       <attribute-definition attribute-id="Acme_API_Key"><type>string</type></attribute-definition>
       <attribute-definition attribute-id="label"><type>string</type></attribute-definition>
