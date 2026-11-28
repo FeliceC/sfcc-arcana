@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>sfcc-arcana: site preference manager for SFCC teams</title>
-<meta name="description" content="Open source, self-hosted tool that versions Salesforce B2C Commerce site preferences, reviews every change, with drift checks against each instance on the way.">
+<meta name="description" content="Open source, self-hosted tool that versions Salesforce B2C Commerce site preferences, reviews every change, and checks each instance for drift.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="sfcc-arcana: site preference manager for SFCC teams">
-<meta property="og:description" content="Versioned and reviewed site preferences for Salesforce B2C Commerce, self-hosted. Drift checks are on the way.">
+<meta property="og:description" content="Versioned and reviewed site preferences for Salesforce B2C Commerce, self-hosted, with drift checks against each instance.">
 <meta property="og:image" content="share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -121,7 +121,7 @@
     <div class="wrap"><div class="hero-text grid hero__grid">
       <div class="hero__text span-5">
         <h1 id="hero-h">Site preference manager for SFCC teams</h1>
-        <p class="hero__lead">sfcc-arcana keeps every site preference value per instance type, with its author and reason, and lets only reviewed changes through. Drift checks and publishing to SFCC are on the way.</p>
+        <p class="hero__lead">sfcc-arcana keeps every site preference value per instance type, with its author and reason, and lets only reviewed changes through. Drift checks and sending values to SFCC are built and still to be tried on a real instance.</p>
         <div class="btn-row"><a class="btn btn--primary" href="https://github.com/FeliceC/sfcc-arcana">Watch releases on GitHub</a><a class="btn btn--secondary" href="#statement">See where values go</a></div>
         <p class="hero__proof">Open source under AGPL-3.0. In development, no release yet.</p>
       </div>
@@ -272,7 +272,7 @@
         <div class="grid">
           <article class="card card--row card--open span-6 m-nolift">
             <h3>Drift checks against SFCC</h3>
-            <p>Planned. On open it will read each instance, and a value changed in Business Manager will be flagged for a person, never overwritten.</p>
+            <p>Each instance is read on demand, and a value changed in Business Manager is flagged for a person, never overwritten. Still to be tried on a real instance.</p>
             <div class="panel frame--lit">
               <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:380px;--ax:32px;--ay:calc(100% - 180px);--ay-sm:calc(100% - 180px)" data-ui-loop>
                 <div class="ui ui-notify" data-ui="notify">
@@ -360,10 +360,10 @@
       <div class="grid fill">
         <div class="span-5 stack-6">
           <h2 id="routing-h">Preferences published by XML or direct connection</h2>
-          <p class="t-lead">Approved changesets leave sfcc-arcana as site import XML today. A direct connection is planned: you will pick per environment, and switch later without losing history.</p>
+          <p class="t-lead">Approved changesets leave sfcc-arcana as site import XML, or go straight to development and staging through the B2C Commerce API, read back to check. The direct connection is still to be tried on a real instance.</p>
           <ul class="stack-3">
             <li>Site import XML, downloaded and imported by your CI</li>
-            <li>Planned: a direct connection that writes the values through the SFCC API</li>
+            <li>A direct connection that writes the values through the B2C Commerce API and reads them back</li>
             <li>Either way, a backup is taken first</li>
           </ul>
           <a class="link" href="#faq">Read the questions</a>
