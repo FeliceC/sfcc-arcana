@@ -109,6 +109,8 @@ export const changesets = pgTable("changesets", {
   scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
   scheduledBy: uuid("scheduled_by").references(() => users.id),
   scheduleError: text("schedule_error"),
+  /** Set when an assistant (an MCP client or the built-in assistant) created it, e.g. "mcp:Claude Code". */
+  proposedVia: text("proposed_via"),
   createdAt: createdAt(),
 });
 

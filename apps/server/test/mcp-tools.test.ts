@@ -5,6 +5,7 @@ import { DriftService } from "../src/drift/drift.service";
 import { EnvironmentsService } from "../src/environments/environments.service";
 import { ArcanaTools, type ToolCaller } from "../src/mcp/tools";
 import { exportZip } from "./sfcc-fixtures";
+import { LiveService } from "../src/live/live.service";
 
 describe("assistant tools", () => {
   it("read as the caller, never show secrets, and hide sites the caller can't see", async () => {
@@ -12,7 +13,7 @@ describe("assistant tools", () => {
     const admin = await app.auth.setup("root@example.com", "Root", "root password long");
     await new ImportService(app.db, app.keyring, app.perms, app.audit, app.changesets).run(admin.id, exportZip(), { dryRun: false, baseline: true, secrets: ["Acme_API_Key"] });
     const drift = new DriftService(app.db, app.keyring, new EnvironmentsService(app.db, app.keyring, app.audit), app.perms, app.audit, app.changesets);
-    const tools = new ArcanaTools(app.db, app.perms, app.values, app.changesets, drift);
+    const tools = new ArcanaTools(app.db, app.perms, app.values, app.changesets, drift, new LiveService(app.auth, app.perms), app.audit);
     const me: ToolCaller = { user: { id: admin.id, email: "root@example.com", displayName: "Root" }, level: "read", via: "test" };
 
     expect(await tools.read.list_sites.run(me)).toEqual([{ siteId: "Acme", name: "Acme" }]);
@@ -27,6 +28,14 @@ describe("assistant tools", () => {
     const them: ToolCaller = { user: { id: stranger.id, email: "s@example.com", displayName: "S" }, level: "read", via: "test" };
     expect(await tools.read.list_sites.run(them)).toEqual([]);
     await expect(tools.read.get_values.run(them, { site: "Acme" })).rejects.toThrow(/No site Acme you can see/);
+
+    // Proposing: a draft marked as coming from an assistant, filled within edit rights, never with secrets, then submitted.
+    const draft = await tools.propose.create_changeset.run({ ...me, level: "propose", via: "mcp:Claude Code" }, { title: "Raise maxItems on staging" });
+    expect((await app.changesets.get(draft.id)).proposedVia).toBe("mcp:Claude Code");
+    await expect(tools.propose.set_values.run(me, { changesetId: draft.id, values: [{ site: "Acme", attributeId: "Acme_API_Key", instanceType: "staging", value: "x" }] })).rejects.toThrow(/secret/);
+    expect(await tools.propose.set_values.run(me, { changesetId: draft.id, values: [{ site: "Acme", attributeId: "maxItems", instanceType: "staging", value: 60 }] })).toEqual({ changesetId: draft.id, values: 1 });
+    await expect(tools.propose.set_values.run(them, { changesetId: draft.id, values: [{ site: "Acme", attributeId: "maxItems", instanceType: "staging", value: 1 }] })).rejects.toThrow();
+    expect((await tools.propose.submit_changeset.run(me, { id: draft.id })).status).not.toBe("draft");
     await app.close();
   });
 });

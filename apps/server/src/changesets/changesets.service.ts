@@ -63,9 +63,9 @@ export class ChangesetsService {
     private readonly audit: AuditService,
   ) {}
 
-  async create(actorId: string, title: string): Promise<Changeset> {
-    const [cs] = await this.db.insert(changesets).values({ title, authorId: actorId }).returning();
-    await this.audit.record({ actorId, action: "changeset.created", target: cs!.id });
+  async create(actorId: string, title: string, proposedVia?: string): Promise<Changeset> {
+    const [cs] = await this.db.insert(changesets).values({ title, authorId: actorId, proposedVia: proposedVia ?? null }).returning();
+    await this.audit.record({ actorId, action: "changeset.created", target: cs!.id, details: proposedVia ? { via: proposedVia } : undefined });
     return cs!;
   }
 

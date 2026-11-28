@@ -23,7 +23,8 @@ export class McpController {
     }
     const caller: ToolCaller = { user: resolved.user, level: resolved.level, via: `mcp:${resolved.tokenName}` };
     const server = new McpServer({ name: "sfcc-arcana", version: "0.1.0" });
-    for (const [name, tool] of Object.entries(this.tools.read)) {
+    const allowed = caller.level === "propose" ? { ...this.tools.read, ...this.tools.propose } : this.tools.read;
+    for (const [name, tool] of Object.entries(allowed)) {
       server.registerTool(name, { description: tool.description, inputSchema: tool.input }, async (args: unknown) => {
         try {
           const result = await (tool.run as (c: ToolCaller, a: unknown) => Promise<unknown>)(caller, args ?? {});

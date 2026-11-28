@@ -225,6 +225,7 @@ export const it: Messages = {
   "cs.waitingApprover": "In attesa di qualcuno con il permesso di approvare tutte le modifiche.",
   "cs.waitingPublisher": "Approvato. In attesa di qualcuno con il permesso di pubblicare.",
   "cs.publishedNote": "Pubblicato. Questi sono ora i valori correnti in sfcc-arcana. L'invio a SFCC è il prossimo passo dello sviluppo.",
+  "cs.proposedVia": "Proposto da un assistente ({via})",
   "cs.editHint": "Se modifichi un changeset dopo l'invio torna in bozza, e le approvazioni precedenti non valgono più.",
   "status.draft": "bozza",
   "status.in_review": "in revisione",

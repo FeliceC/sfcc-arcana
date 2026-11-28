@@ -17,6 +17,8 @@ export interface Changeset {
   id: string; title: string; authorId: string; author?: string; status: Status;
   contentHash: string | null; createdAt: string; itemCount?: number;
   scheduledAt?: string | null; scheduledBy?: string | null; scheduleError?: string | null;
+  /** Set when an assistant created it, e.g. "mcp:Claude Code". */
+  proposedVia?: string | null;
 }
 export interface ChangesetItem {
   id: string; siteId: string; definitionId: string; instanceType: InstanceType;

@@ -10,6 +10,8 @@ import { ChangesetsService } from "../changesets/changesets.service";
 import { DriftService } from "../drift/drift.service";
 import type { SessionUser } from "../auth/auth.service";
 import type { TokenLevel } from "../tokens/api-tokens.service";
+import { LiveService } from "../live/live.service";
+import { AuditService } from "../audit/audit.service";
 
 /** Who is calling and how far they may go. Approving, publishing, sending to SFCC and revealing secrets are not tools at all. */
 export interface ToolCaller { user: SessionUser; level: TokenLevel; via: string }
@@ -28,6 +30,8 @@ export class ArcanaTools {
     private readonly values: ValuesService,
     private readonly changesets: ChangesetsService,
     private readonly drift: DriftService,
+    private readonly live: LiveService,
+    private readonly audit: AuditService,
   ) {}
 
   /** A site by SFCC id or internal id, only if the caller may see it. */
@@ -112,6 +116,49 @@ export class ArcanaTools {
       description: "SFCC connections with their last drift check, or the differences found on one connection.",
       input: { connectionId: z.string().uuid().optional() },
       run: async (caller: ToolCaller, a: { connectionId?: string }) => a.connectionId ? this.drift.latest(caller.user.id, a.connectionId) : this.drift.overview(),
+    },
+  };
+
+  /** Only for tokens with the "propose" level. A proposal still needs people to approve and publish it. */
+  readonly propose = {
+    create_changeset: {
+      description: "Start a draft changeset. Give a title that says what changes and why; it is shown to the reviewers.",
+      input: { title: z.string().min(3).max(200) },
+      run: async (caller: ToolCaller, a: { title: string }) => {
+        const cs = await this.changesets.create(caller.user.id, a.title, caller.via);
+        this.live.changed(["changesets"]);
+        return { id: cs.id, title: cs.title, status: cs.status };
+      },
+    },
+    set_values: {
+      description: "Put new values into one of your draft changesets, for sites, groups and instance types you may edit. Secret preferences can't be set here: do that in the app.",
+      input: {
+        changesetId: z.string().uuid(),
+        values: z.array(z.object({ site: z.string(), attributeId: z.string(), instanceType: Instance, locale: z.string().optional(), value: z.unknown() })).min(1).max(500),
+      },
+      run: async (caller: ToolCaller, a: { changesetId: string; values: { site: string; attributeId: string; instanceType: z.infer<typeof Instance>; locale?: string; value: unknown }[] }) => {
+        const inputs = [];
+        for (const v of a.values) {
+          let site = await this.site(caller, v.site);
+          let def = await this.definition(v.attributeId);
+          if (def.isSecret) throw new ForbiddenException(`${def.attributeId} is a secret: set it in the app, not through an assistant`);
+          inputs.push({ siteId: site.id, definitionId: def.id, instanceType: v.instanceType, locale: v.locale ?? "", value: v.value });
+        }
+        await this.changesets.setItems(caller.user.id, a.changesetId, inputs, "changeset.items_set");
+        await this.audit.record({ actorId: caller.user.id, action: "assistant.values_proposed", target: a.changesetId, details: { via: caller.via, values: inputs.length } });
+        this.live.changed(["changesets"]);
+        return { changesetId: a.changesetId, values: inputs.length };
+      },
+    },
+    submit_changeset: {
+      description: "Send one of your draft changesets for review. People approve and publish it; an assistant never can.",
+      input: { id: z.string().uuid() },
+      run: async (caller: ToolCaller, a: { id: string }) => {
+        const cs = await this.changesets.submit(caller.user.id, a.id);
+        await this.audit.record({ actorId: caller.user.id, action: "assistant.submitted", target: a.id, details: { via: caller.via } });
+        this.live.changed(["changesets"]);
+        return { id: cs.id, status: cs.status };
+      },
     },
   };
 }

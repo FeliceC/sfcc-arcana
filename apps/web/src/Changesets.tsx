@@ -125,6 +125,7 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
       <div className="page-head">
         <div>
           <Chip kind={statusChip(cs)}>{cs.scheduledAt ? t("cs.scheduledChip") : t(`status.${cs.status}`)}</Chip>
+          {cs.proposedVia && <> <Chip kind="plain">{t("cs.proposedVia", { via: cs.proposedVia.replace(/^mcp:/, "") })}</Chip></>}
           <h1 style={{ marginTop: 10 }}>{cs.title}</h1>
           <p>{t("cs.by", { name: cs.author ?? me.displayName, date: formatDate(cs.createdAt, locale) })}</p>
         </div>

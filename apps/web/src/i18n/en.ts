@@ -223,6 +223,7 @@ export const en = {
   "cs.waitingApprover": "Waiting for someone with approve permission on every change.",
   "cs.waitingPublisher": "Approved. Waiting for someone with publish permission.",
   "cs.publishedNote": "Published. The values are now the current ones in sfcc-arcana. Pushing them to SFCC is the next development step.",
+  "cs.proposedVia": "Proposed by an assistant ({via})",
   "cs.editHint": "Editing a changeset after submission sends it back to draft, and earlier approvals no longer count.",
   "status.draft": "draft",
   "status.in_review": "in review",

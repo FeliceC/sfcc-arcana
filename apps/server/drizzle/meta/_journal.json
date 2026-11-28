@@ -71,6 +71,13 @@
       "when": 1795865591780,
       "tag": "0009_api_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795865909981,
+      "tag": "0010_changeset_proposed_via",
+      "breakpoints": true
     }
   ]
 }
