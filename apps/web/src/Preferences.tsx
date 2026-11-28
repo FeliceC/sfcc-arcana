@@ -104,6 +104,7 @@ export function Preferences({ site, defs, me, grants, draft, onDraftChange, navi
                 <tr key={d.id}>
                   <td className="attr-cell">
                     <button onClick={() => setHistory({ def: d, instance: "production" })} title={t("prefs.showHistory")}>{d.attributeId}</button>
+                    {d.displayName && d.displayName !== d.attributeId && <span className="attr-label" title={d.description ?? undefined}>{d.displayName}</span>}
                     <span className="type">{d.valueType}{d.isSecret ? ` · ${t("prefs.secret")}` : ""}</span>
                   </td>
                   {INSTANCES.map((i) => {

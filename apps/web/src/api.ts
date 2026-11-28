@@ -7,6 +7,8 @@ export interface Site { id: string; sfccSiteId: string; name: string }
 export interface Definition {
   id: string; attributeId: string; groupId: string; valueType: string;
   localizable: boolean; enumValues: string[] | null; isSecret: boolean;
+  /** From the metadata, when it has them. */
+  displayName?: string | null; description?: string | null;
 }
 export interface CurrentValue {
   definitionId: string; attributeId: string; groupId: string; instanceType: InstanceType;
