@@ -2,19 +2,26 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, type AssistantSettings, type AssistantTurn } from "./api";
 import { useI18n } from "./i18n";
 import { Chip } from "./ui";
+import { useChanged } from "./live";
 
 interface Line { who: "me" | "assistant"; text: string; tools?: AssistantTurn["tools"]; changesetIds?: string[] }
 
-/** Ask the built-in assistant; it reads and proposes as you, never approves or publishes. */
-export function AssistantChat({ navigate }: { navigate: (h: string) => void }) {
+/** The built-in assistant as a chat that floats over every page and keeps the conversation while you move around. */
+export function AssistantDock({ navigate, site }: { navigate: (h: string) => void; site?: string }) {
   const { t } = useI18n();
+  const [enabled, setEnabled] = useState(false);
+  const [open, setOpen] = useState(false);
   const [lines, setLines] = useState<Line[]>([]);
   const [conversationId, setConversationId] = useState<string | undefined>();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [lines, busy]);
+  const loadStatus = () => { api.assistantStatus().then((s) => setEnabled(s.enabled)).catch(() => setEnabled(false)); };
+  useEffect(loadStatus, []);
+  // Admin changes (the assistant settings among them) arrive as "access".
+  useChanged(["access"], loadStatus);
+  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [lines, busy, open]);
 
   async function send(e: FormEvent) {
     e.preventDefault();
@@ -23,21 +30,32 @@ export function AssistantChat({ navigate }: { navigate: (h: string) => void }) {
     setText(""); setError(null); setBusy(true);
     setLines((l) => [...l, { who: "me", text: message }]);
     try {
-      const r = await api.askAssistant({ conversationId, message });
+      const r = await api.askAssistant({ conversationId, message, site });
       setConversationId(r.conversationId);
       setLines((l) => [...l, { who: "assistant", text: r.reply, tools: r.tools, changesetIds: r.changesetIds }]);
     } catch (err) { setError((err as Error).message); }
     finally { setBusy(false); }
   }
 
+  if (!enabled) return null;
+  if (!open) return (
+    <button className="dock-launcher" onClick={() => setOpen(true)} aria-label={t("as.title")} title={t("as.title")}>
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5a1.5 1.5 0 0 1-1.5 1.5H7l-3 2.5V11h0A1 1 0 0 1 3 10z" /></svg>
+      {busy && <span className="dock-dot" />}
+    </button>
+  );
+
   return (
-    <div className="page assistant-page">
-      <div className="page-head">
-        <div><h1>{t("as.title")}</h1><p style={{ maxWidth: "70ch" }}>{t("as.intro")}</p></div>
-        {lines.length > 0 && <button className="btn" onClick={() => { setLines([]); setConversationId(undefined); setError(null); }}>{t("as.new")}</button>}
-      </div>
+    <section className="dock" role="dialog" aria-label={t("as.title")}>
+      <header className="dock-head">
+        <b>{t("as.title")}</b>
+        {site && <span className="mono muted">{site}</span>}
+        <span className="spacer" />
+        {lines.length > 0 && <button className="btn ghost small" onClick={() => { setLines([]); setConversationId(undefined); setError(null); }}>{t("as.new")}</button>}
+        <button className="btn ghost small" onClick={() => setOpen(false)} aria-label={t("as.close")}>✕</button>
+      </header>
       <div className="assistant-log" aria-live="polite">
-        {lines.length === 0 && <p className="muted">{t("as.examples")}</p>}
+        {lines.length === 0 && <p className="muted">{t("as.intro")}<br /><br />{t("as.examples")}</p>}
         {lines.map((l, i) => (
           <div key={i} className={`assistant-line is-${l.who}`}>
             <div className="assistant-bubble">{l.text}</div>
@@ -52,12 +70,12 @@ export function AssistantChat({ navigate }: { navigate: (h: string) => void }) {
       </div>
       {error && <p className="error">{error}</p>}
       <form className="assistant-input" onSubmit={send}>
-        <textarea className="input" rows={2} maxLength={4000} value={text} placeholder={t("as.placeholder")} onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(e); } }} />
+        <textarea className="input" rows={2} maxLength={4000} value={text} placeholder={t("as.placeholder")} onChange={(e) => setText(e.target.value)} autoFocus
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(e); } if (e.key === "Escape") setOpen(false); }} />
         <button className="btn primary" disabled={busy || !text.trim()}>{t("as.send")}</button>
       </form>
       <p className="hint">{t("as.privacy")}</p>
-    </div>
+    </section>
   );
 }
 

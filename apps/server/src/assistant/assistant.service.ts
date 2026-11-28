@@ -65,7 +65,7 @@ export class AssistantService {
     return runtime ? { enabled: true, maxLevel: runtime.maxLevel } : { enabled: false, maxLevel: null };
   }
 
-  async chat(user: SessionUser, input: { conversationId?: string; message: string }) {
+  async chat(user: SessionUser, input: { conversationId?: string; message: string; site?: string }) {
     const runtime = await this.settings.runtime();
     if (!runtime) throw new ServiceUnavailableException("The assistant is off: an admin can turn it on in Administration → Assistant");
     if (!(await this.perms.can(user.id, "read"))) throw new ForbiddenException("The assistant needs a role that can read preferences");
@@ -92,7 +92,7 @@ export class AssistantService {
       let response = await client.beta.messages.create({
         model: ASSISTANT_MODEL,
         max_tokens: 16000,
-        system: SYSTEM_PROMPT,
+        system: input.site ? `${SYSTEM_PROMPT}\n\nThe person is looking at site ${input.site} right now: assume it when they don't name a site.` : SYSTEM_PROMPT,
         tools: toolDefs,
         messages,
         output_config: { effort: runtime.effort },

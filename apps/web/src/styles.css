@@ -419,7 +419,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .drift-filters .input { width: auto; }
 .drift-table td { vertical-align: top; }
 .drift-table td:first-child { width: 28px; }
-.assistant-page { display: flex; flex-direction: column; min-height: calc(100vh - 80px); }
+.dock-launcher { position: fixed; right: 24px; bottom: 24px; z-index: 40; width: 52px; height: 52px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--action); color: #fff; box-shadow: 0 6px 20px rgb(0 0 0 / .18); cursor: pointer; }
+.dock-launcher svg { width: 24px; height: 24px; }
+.dock-dot { position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border-radius: 50%; background: #e0a100; }
+.dock { position: fixed; right: 24px; bottom: 24px; z-index: 40; width: min(440px, calc(100vw - 48px)); height: min(640px, calc(100vh - 48px)); display: flex; flex-direction: column; padding: 0 16px 10px; border-radius: 14px; background: var(--ground); box-shadow: 0 12px 40px rgb(0 0 0 / .22), inset 0 0 0 1px var(--w-line-2); }
+.dock-head { display: flex; align-items: center; gap: 8px; padding: 12px 0 8px; border-bottom: 1px solid var(--w-line-2); }
+.dock .assistant-log { overflow-y: auto; min-height: 0; }
+.dock .assistant-bubble { max-width: 100%; }
+.dock .hint { font-size: 11px; margin: 0; }
 .assistant-log { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 8px 0 16px; max-width: 860px; }
 .assistant-line { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .assistant-line.is-me { align-items: flex-end; }

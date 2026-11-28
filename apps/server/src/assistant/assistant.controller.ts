@@ -14,6 +14,6 @@ export class AssistantController {
 
   @Post("chat")
   chat(@CurrentUser() u: SessionUser, @Body() body: unknown) {
-    return this.assistant.chat(u, parse(z.object({ conversationId: z.string().uuid().optional(), message: z.string().max(4000) }), body));
+    return this.assistant.chat(u, parse(z.object({ conversationId: z.string().uuid().optional(), message: z.string().max(4000), site: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional() }), body));
   }
 }
