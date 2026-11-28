@@ -1,0 +1,117 @@
+import { ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { asc, eq, or } from "drizzle-orm";
+import { z } from "zod";
+import { DB } from "../db/tokens";
+import type { Database } from "../db/types";
+import { preferenceDefinitions, sites } from "../db/schema";
+import { PermissionsService } from "../permissions/permissions.service";
+import { ValuesService } from "../values/values.service";
+import { ChangesetsService } from "../changesets/changesets.service";
+import { DriftService } from "../drift/drift.service";
+import type { SessionUser } from "../auth/auth.service";
+import type { TokenLevel } from "../tokens/api-tokens.service";
+
+/** Who is calling and how far they may go. Approving, publishing, sending to SFCC and revealing secrets are not tools at all. */
+export interface ToolCaller { user: SessionUser; level: TokenLevel; via: string }
+
+const Instance = z.enum(["development", "staging", "production"]);
+
+/**
+ * The tools an assistant can use, the same for MCP clients and the built-in assistant.
+ * Each one runs as the caller, through the same permission checks as the web app.
+ */
+@Injectable()
+export class ArcanaTools {
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    private readonly perms: PermissionsService,
+    private readonly values: ValuesService,
+    private readonly changesets: ChangesetsService,
+    private readonly drift: DriftService,
+  ) {}
+
+  /** A site by SFCC id or internal id, only if the caller may see it. */
+  private async site(caller: ToolCaller, siteRef: string) {
+    const [site] = await this.db.select().from(sites).where(z.string().uuid().safeParse(siteRef).success ? or(eq(sites.id, siteRef), eq(sites.sfccSiteId, siteRef)) : eq(sites.sfccSiteId, siteRef));
+    if (!site || !(await this.perms.canSeeSite(caller.user.id, site.id))) throw new NotFoundException(`No site ${siteRef} you can see`);
+    return site;
+  }
+
+  private async definition(attributeId: string) {
+    const [def] = await this.db.select().from(preferenceDefinitions).where(eq(preferenceDefinitions.attributeId, attributeId));
+    if (!def) throw new NotFoundException(`No preference ${attributeId}`);
+    return def;
+  }
+
+  readonly read = {
+    list_sites: {
+      description: "The SFCC sites you can see, with their SFCC id and display name.",
+      input: {},
+      run: async (caller: ToolCaller) => {
+        const all = await this.db.select().from(sites).orderBy(asc(sites.sfccSiteId));
+        const visible = [];
+        for (const s of all) if (await this.perms.canSeeSite(caller.user.id, s.id)) visible.push({ siteId: s.sfccSiteId, name: s.name });
+        return visible;
+      },
+    },
+    search_preferences: {
+      description: "Find site preference definitions by attribute id or group. Returns type, group, allowed values and whether it is a secret.",
+      input: { query: z.string().max(100).optional().describe("Part of the attribute id or group id, case-insensitive"), limit: z.number().int().min(1).max(200).optional() },
+      run: async (_caller: ToolCaller, a: { query?: string; limit?: number }) => {
+        const q = (a.query ?? "").toLowerCase();
+        const defs = await this.db.select().from(preferenceDefinitions).orderBy(asc(preferenceDefinitions.groupId), asc(preferenceDefinitions.attributeId));
+        return defs.filter((d) => !q || d.attributeId.toLowerCase().includes(q) || d.groupId.toLowerCase().includes(q)).slice(0, a.limit ?? 50)
+          .map((d) => ({ attributeId: d.attributeId, groupId: d.groupId, type: d.valueType, localizable: d.localizable, enumValues: d.enumValues, secret: d.isSecret }));
+      },
+    },
+    get_values: {
+      description: "Current values of a site, optionally for some preferences and one instance type. Secret values are never returned, only that one is set.",
+      input: { site: z.string().describe("SFCC site id, e.g. RefArch"), attributeIds: z.array(z.string()).max(200).optional(), instanceType: Instance.optional() },
+      run: async (caller: ToolCaller, a: { site: string; attributeIds?: string[]; instanceType?: z.infer<typeof Instance> }) => {
+        const site = await this.site(caller, a.site);
+        const rows = await this.values.current(site.id, a.instanceType);
+        return rows.filter((r) => !a.attributeIds?.length || a.attributeIds.includes(r.attributeId))
+          .map((r) => ({ attributeId: r.attributeId, groupId: r.groupId, instanceType: r.instanceType, locale: r.locale || undefined, value: r.secret ? "(secret)" : r.value, version: r.version }));
+      },
+    },
+    value_history: {
+      description: "Every version of one value, newest first, with author, reason and changeset.",
+      input: { site: z.string(), attributeId: z.string(), instanceType: Instance, locale: z.string().optional() },
+      run: async (caller: ToolCaller, a: { site: string; attributeId: string; instanceType: z.infer<typeof Instance>; locale?: string }) => {
+        const site = await this.site(caller, a.site);
+        const def = await this.definition(a.attributeId);
+        return (await this.values.history(site.id, def.id, a.instanceType, a.locale ?? ""))
+          .map((h) => ({ version: h.version, value: h.secret ? "(secret)" : h.value, author: h.author, reason: h.reason, changesetId: h.changesetId, at: h.createdAt }));
+      },
+    },
+    list_changesets: {
+      description: "Recent changesets with their status (draft, in_review, approved, published, rejected).",
+      input: { status: z.enum(["draft", "in_review", "approved", "published", "rejected"]).optional() },
+      run: async (_caller: ToolCaller, a: { status?: string }) =>
+        (await this.changesets.list()).filter((c) => !a.status || c.status === a.status)
+          .map((c) => ({ id: c.id, title: c.title, status: c.status, author: (c as { author?: string }).author, createdAt: c.createdAt })),
+    },
+    get_changeset: {
+      description: "One changeset with its values. Secret values are never returned.",
+      input: { id: z.string().uuid() },
+      run: async (caller: ToolCaller, a: { id: string }) => {
+        const cs = await this.changesets.get(a.id);
+        const items = await this.changesets.items(a.id);
+        for (const siteId of new Set(items.map((i) => i.siteId))) {
+          if (!(await this.perms.canSeeSite(caller.user.id, siteId))) throw new ForbiddenException("This changeset touches a site you can't see");
+        }
+        const defs = new Map((await this.db.select().from(preferenceDefinitions)).map((d) => [d.id, d]));
+        const siteIds = new Map((await this.db.select().from(sites)).map((s) => [s.id, s.sfccSiteId]));
+        return {
+          id: cs.id, title: cs.title, status: cs.status,
+          values: items.map((i) => ({ site: siteIds.get(i.siteId), attributeId: defs.get(i.definitionId)?.attributeId, instanceType: i.instanceType, locale: i.locale || undefined, value: i.valueSecretId ? "(secret)" : i.valuePlain })),
+        };
+      },
+    },
+    get_drift: {
+      description: "SFCC connections with their last drift check, or the differences found on one connection.",
+      input: { connectionId: z.string().uuid().optional() },
+      run: async (caller: ToolCaller, a: { connectionId?: string }) => a.connectionId ? this.drift.latest(caller.user.id, a.connectionId) : this.drift.overview(),
+    },
+  };
+}
