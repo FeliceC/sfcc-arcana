@@ -58,7 +58,7 @@ Put overrides in a `.env` file next to `docker-compose.yml` (see `.env.example`)
 | `ARCANA_BACKUP_KEEP` | `30` | Starting number of automatic backups kept |
 | `ARCANA_IMPORT_MAX_MB` | `50` | Largest import file |
 | `ARCANA_IMPORT_MAX_UNZIPPED_MB` | `500` | Largest import zip once unpacked |
-| `ARCANA_BODY_MAX_MB` | `10` | Largest JSON request, so the largest value you can save by hand |
+| `ARCANA_BODY_MAX_MB` | `10` | Largest value you can save by hand (changeset items only; every other request stops at 1 MB) |
 | `ARCANA_SESSION_HOURS` | `12` | Sign-in session length |
 | `ARCANA_SECURE_COOKIES` | `false` | `true` when users reach the app over HTTPS |
 | `ARCANA_ALLOWED_ORIGINS` | | Extra origins allowed to open the live connection |

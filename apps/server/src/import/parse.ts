@@ -1,4 +1,5 @@
 import { SaxesParser } from "saxes";
+import { megabytesFromEnv } from "../common/env";
 import { unzipSync, strFromU8 } from "fflate";
 
 /**
@@ -67,7 +68,7 @@ function skippedGroup(path: string) {
 }
 
 const MAX_FILES = 20_000;
-const MAX_UNZIPPED = Number(process.env.ARCANA_IMPORT_MAX_UNZIPPED_MB ?? "500") * 1024 * 1024;
+const MAX_UNZIPPED = megabytesFromEnv("ARCANA_IMPORT_MAX_UNZIPPED_MB", 500);
 
 const ARRAYS = new Set(["preference", "attribute-definition", "attribute-group", "attribute", "value-definition", "value", "type-extension", "display-name", "description", "name"]);
 export class ImportFormatError extends Error {}
@@ -86,11 +87,12 @@ const localName = (name: string) => name.slice(name.indexOf(":") + 1);
  */
 function parseXml(xml: string, file: string): Record<string, unknown> {
   if (/<!DOCTYPE/i.test(xml)) throw new ImportFormatError(`${file}: DOCTYPE declarations are not accepted`);
-  const root: Node = {};
+  // Null-prototype nodes: an element called "constructor" or "__proto__" stays plain data.
+  const root: Node = Object.create(null);
   const open: { node: Node; name: string; text: string[] }[] = [{ node: root, name: "", text: [] }];
   const parser = new SaxesParser();
   parser.on("opentag", (tag) => {
-    const node: Node = {};
+    const node: Node = Object.create(null);
     for (const [name, value] of Object.entries(tag.attributes)) if (name !== "xmlns" && !name.startsWith("xmlns:")) node[`@_${localName(name)}`] = value;
     open.push({ node, name: localName(tag.name), text: [] });
   });

@@ -7,18 +7,23 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { AppModule } from "./app.module";
 import { LiveService } from "./live/live.service";
+import { megabytesFromEnv } from "./common/env";
 
 async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    // JSON requests (a value edited by hand among them) up to ARCANA_BODY_MAX_MB.
-    new FastifyAdapter({ logger: false, trustProxy: true, bodyLimit: Number(process.env.ARCANA_BODY_MAX_MB ?? "10") * 1024 * 1024 }),
+    new FastifyAdapter({ logger: false, trustProxy: true, bodyLimit: 1_048_576 }),
   );
+  // Values edited by hand may be large: only the changeset item routes accept up to ARCANA_BODY_MAX_MB.
+  const valueBodyMax = megabytesFromEnv("ARCANA_BODY_MAX_MB", 10);
+  app.getHttpAdapter().getInstance().addHook("onRoute", (route: { url: string; method: string | string[]; bodyLimit?: number }) => {
+    if (/^\/api\/changesets\/:id\/items$/.test(route.url)) route.bodyLimit = valueBodyMax;
+  });
   app.enableShutdownHooks();
   app.setGlobalPrefix("api");
   await app.register(fastifyCookie);
   // Imports arrive as the raw file (a site export zip or one XML), up to ARCANA_IMPORT_MAX_MB.
-  const importMax = Number(process.env.ARCANA_IMPORT_MAX_MB ?? "50") * 1024 * 1024;
+  const importMax = megabytesFromEnv("ARCANA_IMPORT_MAX_MB", 50);
   app.getHttpAdapter().getInstance().addContentTypeParser(
     ["application/zip", "application/x-zip-compressed", "application/xml", "text/xml", "application/octet-stream"],
     { parseAs: "buffer", bodyLimit: importMax },

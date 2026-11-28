@@ -73,9 +73,9 @@ What decides what:
 Secret values in the report are masked, including the ones only proposed as secrets. Large files are refused above
 `ARCANA_IMPORT_MAX_MB` (default 50), zips above `ARCANA_IMPORT_MAX_UNZIPPED_MB` once unpacked (default 500).
 
-Large exports are fine: the XML is read as a stream and values are written in batches, so 300,000 values with a 50 MB
-one among them import in about 15 seconds using under 300 MB of memory. The report shows the first 2,000 characters
-of a long value; the changeset holds it whole.
+Large exports are fine: the XML is read as a stream and values are written in batches of 500. In the test suite
+(embedded Postgres) 300,000 values with a 50 MB one among them import in about 15 seconds, and reading the files takes
+about 100 MB of memory. The report shows the first 2,000 characters of a long value; the changeset holds it whole.
 
 ### What the report shows
 
