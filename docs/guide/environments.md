@@ -35,7 +35,7 @@ flowchart TD
   P[Published changeset] --> C{Channel}
   C -->|xml_ci| X[XML site import<br/>built by sfcc-arcana]
   X --> CI[Your CI imports it<br/>into the instance]
-  C -->|direct| D[OCAPI Data API<br/>PATCH preference groups]
+  C -->|direct| D[B2C Commerce API Preferences<br/>PATCH preference groups]
   D --> STG[Development / Staging]
   X -.-> V[Then a drift check reads SFCC back]
   D -.-> V
@@ -43,16 +43,31 @@ flowchart TD
 
 ## Connections
 
-**Administration → SFCC connections** stores, per instance: name, kind, host name, API client id and client secret.
+**Administration → SFCC connections** stores, per instance: a name, the **organization ID** (`f_ecom_{realm}_{instance}`,
+shown in Business Manager), the realm's **short code** (Business Manager → Administration → Site Development → Salesforce
+Commerce API Settings), and an Account Manager API client ID and secret. sfcc-arcana talks to the **B2C Commerce API (SCAPI)
+Preferences**, an Admin API.
 
-- The host must be a plain host name (no scheme, path, port or credentials), so the server can't be pointed at arbitrary
-  URLs.
+- The instance type comes from the organization ID (`prd`, `stg`, `dev`, or a sandbox). Production connections are
+  read-only.
+- Both fields are checked against fixed patterns, so the server only ever calls `account.demandware.com` and
+  `{short code}.api.commercecloud.salesforce.com`.
 - The client secret is encrypted with the master key and never returned by the API.
-- **Test** asks SFCC for a token and makes a cheap authenticated call; the result is kept on the connection.
+- **Test** asks Account Manager for a token and reads the custom preferences of the first site; the result is kept on the
+  connection.
 
-The OCAPI client (`apps/server/src/sfcc/client.ts`) is written against the documented shape of the Data API but **has not
-yet been verified on a real sandbox** (token flow, preference group paths, how passwords come back). All of that is isolated
-in that one file.
+The API client in Account Manager needs the **Salesforce Commerce API** role on that instance and, in Allowed Scopes,
+`sfcc.preferences` (read) or `sfcc.preferences.rw` (read and write, needed to publish). A client made for OCAPI does not
+work with SCAPI, and the other way round.
+
+| Call | Request | Scope |
+|---|---|---|
+| Token | `POST https://account.demandware.com/dwsso/oauth2/access_token`, Basic client ID:secret, `grant_type=client_credentials`, `scope=SALESFORCE_COMMERCE_API:{realm}_{instance} sfcc.preferences` | one instance per token |
+| Read | `GET …/configuration/preferences/v1/organizations/{organizationId}/site-preference-groups/{group}/{instance type}?siteId=…&maskPasswords=true` | `sfcc.preferences` |
+| Write | `PATCH` on the same path, `c_`-prefixed attributes | `sfcc.preferences.rw` |
+
+These come from the official reference and the `commerce-sdk` sources; they **have not yet been run against a real
+instance**. The client is isolated in `apps/server/src/sfcc/client.ts`.
 
 ## Drift (comparison logic only)
 

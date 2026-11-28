@@ -18,7 +18,7 @@ flowchart TB
     V1[(app-data<br/>master key · backups)]
     PG[(Postgres<br/>db-data)]
   end
-  SF[SFCC instances<br/>OCAPI Data API]
+  SF[SFCC instances<br/>B2C Commerce API Preferences]
 
   UI -- HTTPS /api --> F
   UI -- WebSocket --> L
@@ -40,7 +40,7 @@ flowchart TB
 | Admin | `admin/` | Users, roles and grants, approval rules, audit log |
 | Sites | `sites/` | Create and delete sites (delete removes their values, after a backup) |
 | Import / Export | `import/`, `export/` | Site export zip or XML in; site-import zip out |
-| Environments / SFCC | `environments/`, `sfcc/` | SFCC connections with encrypted client secret; OCAPI client |
+| Environments / SFCC | `environments/`, `sfcc/` | SFCC connections with encrypted client secret; B2C Commerce API (SCAPI) Preferences client |
 | Drift | `drift/` | Comparison of app values with SFCC values (not wired yet) |
 | Backups | `backup/` | Logical backups of every table, gzipped JSON |
 | Crypto | `crypto/`, `config/` | AES-256-GCM for secrets; master key resolution |
