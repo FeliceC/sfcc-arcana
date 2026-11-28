@@ -244,3 +244,50 @@ export const changesetItems = pgTable("changeset_items", {
 }, (t) => [
   uniqueIndex("cs_items_key_uq").on(t.changesetId, t.siteId, t.definitionId, t.instanceType, t.locale),
 ]);
+
+// ---------- webhooks ----------
+
+/** Outgoing: activity in sfcc-arcana is POSTed, signed, to a URL of the team's choice (n8n, Slack, CI…). */
+export const webhookEndpoints = pgTable("webhook_endpoints", {
+  id: id(),
+  name: text("name").notNull(),
+  url: text("url").notNull(),
+  events: text("events").array().notNull(),
+  enabled: boolean("enabled").notNull().default(true),
+  signingSecretId: uuid("signing_secret_id").notNull().references(() => secretBlobs.id),
+  headersSecretId: uuid("headers_secret_id").references(() => secretBlobs.id),
+  consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+  disabledReason: text("disabled_reason"),
+  createdBy: uuid("created_by").references(() => users.id),
+  createdAt: createdAt(),
+});
+
+/** One event for one endpoint: written with the activity itself, sent afterwards, retried with growing pauses. */
+export const webhookDeliveries = pgTable("webhook_deliveries", {
+  id: id(),
+  endpointId: uuid("endpoint_id").notNull().references(() => webhookEndpoints.id, { onDelete: "cascade" }),
+  eventId: uuid("event_id").notNull(),
+  event: text("event").notNull(),
+  payload: jsonb("payload").notNull(),
+  status: text("status").notNull().default("pending"),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+  lastStatusCode: integer("last_status_code"),
+  lastError: text("last_error"),
+  responseSnippet: text("response_snippet"),
+  durationMs: integer("duration_ms"),
+  createdAt: createdAt(),
+  deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+}, (t) => [index("webhook_deliveries_due_idx").on(t.status, t.nextAttemptAt), index("webhook_deliveries_endpoint_idx").on(t.endpointId, t.createdAt)]);
+
+/** Incoming: a secret URL that runs one action as the person who created it, never beyond proposing. */
+export const inboundWebhooks = pgTable("inbound_webhooks", {
+  id: id(),
+  name: text("name").notNull(),
+  action: text("action").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  enabled: boolean("enabled").notNull().default(true),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});

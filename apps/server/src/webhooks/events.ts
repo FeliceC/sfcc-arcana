@@ -1,0 +1,65 @@
+/**
+ * What outgoing webhooks can subscribe to: activity recorded in the audit log, by its action, with the detail fields
+ * that are safe to send. Anything not listed here (logins, tokens, settings) never leaves sfcc-arcana.
+ */
+export const WEBHOOK_EVENTS = {
+  "changeset.created": { group: "changesets", fields: ["title", "via"] },
+  "changeset.item_set": { group: "changesets", fields: ["siteId", "definitionId", "instanceType", "locale"] },
+  "changeset.items_set": { group: "changesets", fields: ["items", "via", "values"] },
+  "changeset.items_imported": { group: "changesets", fields: ["items"] },
+  "changeset.items_removed": { group: "changesets", fields: ["items"] },
+  "changeset.submitted": { group: "changesets", fields: ["via"] },
+  "changeset.approved": { group: "changesets", fields: ["comment"] },
+  "changeset.rejected": { group: "changesets", fields: ["comment"] },
+  "changeset.discarded": { group: "changesets", fields: [] },
+  "changeset.scheduled": { group: "changesets", fields: ["at"] },
+  "changeset.unscheduled": { group: "changesets", fields: [] },
+  "changeset.published": { group: "changesets", fields: [] },
+  "changeset.scheduled_published": { group: "changesets", fields: [] },
+  "changeset.scheduled_failed": { group: "changesets", fields: ["error"] },
+  "changeset.pushed": { group: "sfcc", fields: ["environmentId", "publicationId", "groups", "failed", "skippedLocalized"] },
+  "changeset.push_failed": { group: "sfcc", fields: ["environmentId", "error"] },
+  "drift.checked": { group: "sfcc", fields: ["reportId", "instanceType", "reads", "failedReads", "differences"] },
+  "import.analyzed": { group: "import", fields: ["file", "sites", "values", "changes", "unchanged", "unknown", "invalid", "via"] },
+  "import.xml": { group: "import", fields: ["file", "sitesNew", "definitionsNew", "changes", "baselined", "unchanged", "unknown", "invalid", "via"] },
+  "import.baseline": { group: "import", fields: ["values", "sites", "file"] },
+  "restore.changeset_created": { group: "backups", fields: ["backupId", "changes", "cleared"] },
+  "backup.created": { group: "backups", fields: ["trigger", "bytes"] },
+  "backup.restored": { group: "backups", fields: ["counts"] },
+  "backup.deleted": { group: "backups", fields: ["trigger"] },
+  "site.created": { group: "admin", fields: ["sfccSiteId", "via"] },
+  "site.deleted": { group: "admin", fields: ["sfccSiteId", "name", "backupId"] },
+  "policies.replaced": { group: "admin", fields: [] },
+  "role.created": { group: "admin", fields: ["name"] },
+  "role.updated": { group: "admin", fields: ["name"] },
+  "role.deleted": { group: "admin", fields: ["name"] },
+  "environment.created": { group: "admin", fields: ["name"] },
+  "environment.updated": { group: "admin", fields: ["name"] },
+  "environment.deleted": { group: "admin", fields: ["name"] },
+  "secret.revealed": { group: "admin", fields: ["siteId", "definitionId", "instanceType"] },
+  "data.reset": { group: "admin", fields: [] },
+  "webhook.test": { group: "admin", fields: [] },
+} as const satisfies Record<string, { group: string; fields: readonly string[] }>;
+
+export type WebhookEvent = keyof typeof WEBHOOK_EVENTS;
+export const isWebhookEvent = (action: string): action is WebhookEvent => Object.hasOwn(WEBHOOK_EVENTS, action);
+
+export interface WebhookPayload {
+  id: string;
+  event: WebhookEvent;
+  occurredAt: string;
+  actor: { id: string; name: string } | null;
+  target: string | null;
+  data: Record<string, unknown>;
+}
+
+/** Only the listed fields, and long text cut short: a payload is a notification, not a copy of the data. */
+export function payloadData(event: WebhookEvent, details: Record<string, unknown> | undefined): Record<string, unknown> {
+  const data: Record<string, unknown> = {};
+  for (const field of WEBHOOK_EVENTS[event].fields) {
+    let value = details?.[field];
+    if (value === undefined) continue;
+    data[field] = typeof value === "string" && value.length > 500 ? `${value.slice(0, 500)}…` : value;
+  }
+  return data;
+}
