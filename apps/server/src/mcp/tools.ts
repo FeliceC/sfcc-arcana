@@ -115,7 +115,7 @@ export class ArcanaTools {
     get_drift: {
       description: "SFCC connections with their last drift check, or the differences found on one connection.",
       input: { connectionId: z.string().uuid().optional() },
-      run: async (caller: ToolCaller, a: { connectionId?: string }) => a.connectionId ? this.drift.latest(caller.user.id, a.connectionId) : this.drift.overview(),
+      run: async (caller: ToolCaller, a: { connectionId?: string }) => a.connectionId ? this.drift.latest(caller.user.id, a.connectionId) : this.drift.overview(caller.user.id),
     },
   };
 

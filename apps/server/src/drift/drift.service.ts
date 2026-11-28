@@ -84,8 +84,9 @@ export class DriftService {
     return this.view(actorId, report!);
   }
 
-  /** The last report of each connection, with counts only. */
-  async overview() {
+  /** The last report of each connection, with counts only; for people who can read preferences. */
+  async overview(actorId: string) {
+    if (!(await this.perms.can(actorId, "read"))) throw new ForbiddenException("Drift needs a role that can read preferences");
     const envs = await this.db.select().from(environments);
     return Promise.all(envs.map(async (env) => {
       const [last] = await this.db.select().from(driftReports).where(eq(driftReports.environmentId, env.id)).orderBy(desc(driftReports.runAt)).limit(1);
@@ -100,6 +101,7 @@ export class DriftService {
   }
 
   async latest(actorId: string, environmentId: string) {
+    if (!(await this.perms.can(actorId, "read"))) throw new ForbiddenException("Drift needs a role that can read preferences");
     const [last] = await this.db.select().from(driftReports).where(eq(driftReports.environmentId, environmentId)).orderBy(desc(driftReports.runAt)).limit(1);
     return last ? this.view(actorId, last) : null;
   }

@@ -10,7 +10,7 @@ export class DriftController {
   constructor(private readonly drift: DriftService) {}
 
   @Get()
-  overview() { return this.drift.overview(); }
+  overview(@CurrentUser() u: SessionUser) { return this.drift.overview(u.id); }
 
   @Get(":environmentId")
   latest(@CurrentUser() u: SessionUser, @Param("environmentId") id: string) { return this.drift.latest(u.id, parse(z.string().uuid(), id)); }

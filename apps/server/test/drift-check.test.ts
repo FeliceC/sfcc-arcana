@@ -36,7 +36,7 @@ describe("drift check", () => {
     expect(JSON.stringify(r)).not.toContain("k-999");
     expect(kinds["Other:read_failed"]).toMatchObject({ error: "404" });
     expect(kinds.shopMode).toBeUndefined();
-    expect((await drift.overview())[0]).toMatchObject({ differences: 4, failedReads: 1 });
+    expect((await drift.overview(admin.id))[0]).toMatchObject({ differences: 4, failedReads: 1 });
 
     const adopted = await drift.adoptSfccValues(admin.id, r.id, [{ siteId: kinds.maxItems!.siteId, definitionId: kinds.maxItems!.definitionId! }]);
     expect(adopted.items).toBe(1);
@@ -44,7 +44,9 @@ describe("drift check", () => {
 
     const reader = await app.auth.createUser(admin.id, "r@example.com", "R", "reader password long");
     await expect(drift.run(reader.id, envId)).rejects.toThrow(/publish/);
-    expect((await drift.latest(reader.id, envId))!.items).toEqual([]);
+    // Without any role: not even the overview.
+    await expect(drift.overview(reader.id)).rejects.toThrow(/read/);
+    await expect(drift.latest(reader.id, envId)).rejects.toThrow(/read/);
     await app.close();
   });
 });
