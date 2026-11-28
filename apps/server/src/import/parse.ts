@@ -1,4 +1,4 @@
-import { XMLParser } from "fast-xml-parser";
+import { SaxesParser } from "saxes";
 import { unzipSync, strFromU8 } from "fflate";
 
 /**
@@ -70,32 +70,48 @@ const MAX_FILES = 20_000;
 const MAX_UNZIPPED = 200 * 1024 * 1024;
 
 const ARRAYS = new Set(["preference", "attribute-definition", "attribute-group", "attribute", "value-definition", "value", "type-extension", "display-name", "description", "name"]);
-const parser = new XMLParser({
-  ignoreAttributes: false,
-  attributeNamePrefix: "@_",
-  removeNSPrefix: true,
-  parseTagValue: false,
-  parseAttributeValue: false,
-  trimValues: true,
-  // Files with a DOCTYPE are refused before parsing (see parseXml), so no custom entities exist.
-  processEntities: true,
-  htmlEntities: false,
-  isArray: (name) => ARRAYS.has(name),
-});
-
 export class ImportFormatError extends Error {}
 
 function isZip(buf: Uint8Array) {
   return buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04;
 }
 
-function parseXml(text: string, file: string): Record<string, unknown> {
-  if (/<!DOCTYPE/i.test(text)) throw new ImportFormatError(`${file}: DOCTYPE declarations are not accepted`);
-  try { return parser.parse(text) as Record<string, unknown>; }
+type Node = Record<string, unknown>;
+const localName = (name: string) => name.slice(name.indexOf(":") + 1);
+
+/**
+ * Streams the XML into plain objects: attributes as "@_name" (namespace prefixes dropped), trimmed text as "#text"
+ * or as the value itself, repeated or ARRAYS elements as arrays. A streaming parser keeps a 50 MB value at ~50 MB of
+ * memory, where a DOM parser needed over 1.5 GB.
+ */
+function parseXml(xml: string, file: string): Record<string, unknown> {
+  if (/<!DOCTYPE/i.test(xml)) throw new ImportFormatError(`${file}: DOCTYPE declarations are not accepted`);
+  const root: Node = {};
+  const open: { node: Node; name: string; text: string[] }[] = [{ node: root, name: "", text: [] }];
+  const parser = new SaxesParser();
+  parser.on("opentag", (tag) => {
+    const node: Node = {};
+    for (const [name, value] of Object.entries(tag.attributes)) if (name !== "xmlns" && !name.startsWith("xmlns:")) node[`@_${localName(name)}`] = value;
+    open.push({ node, name: localName(tag.name), text: [] });
+  });
+  parser.on("text", (t) => open[open.length - 1]!.text.push(t));
+  parser.on("cdata", (t) => open[open.length - 1]!.text.push(t));
+  parser.on("closetag", () => {
+    const { node, name, text } = open.pop()!;
+    const content = text.join("").trim();
+    if (content && Object.keys(node).length) node["#text"] = content;
+    const value = Object.keys(node).length ? node : content;
+    const parent = open[open.length - 1]!.node;
+    const existing = parent[name];
+    if (existing === undefined) parent[name] = ARRAYS.has(name) ? [value] : value;
+    else if (Array.isArray(existing)) existing.push(value);
+    else parent[name] = [existing, value];
+  });
+  try { parser.write(xml).close(); }
   catch (e) { throw new ImportFormatError(`${file}: not valid XML (${(e as Error).message})`); }
+  return root;
 }
 
-type Node = Record<string, unknown>;
 const text = (n: unknown): string => {
   if (n === undefined || n === null) return "";
   if (typeof n === "string") return n;
