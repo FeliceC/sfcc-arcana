@@ -31,10 +31,10 @@ The project is in early development. This table is the honest state of each part
 | Full restore of everything from a backup | Works, from the command line |
 | Import of a site export (zip), a `preferences.xml` or metadata alone; first import as the current state | Works; checked against a real 26.10 site export |
 | XML export (zip laid out as a site import) | Works; **format not yet verified against a real SFCC import** |
-| SFCC connections (host, API client, test) | Works; **client paths not yet verified on a real sandbox** |
+| SFCC connections through the B2C Commerce API (SCAPI) Preferences: short code, organization ID, API client, test | Works against a simulated SFCC; calls checked against the official reference, **not yet run on a real instance** |
 | Live presence and live updates | Works, single app container |
-| Publishing to SFCC (direct connector or CI) | **Not built yet**: "publish" makes the values current in the app |
-| Drift detection against SFCC | **Comparison logic only**: not yet run against SFCC or shown in the UI |
+| Sending a published changeset to SFCC (read before, write, read back) | Works against a simulated SFCC, **not yet on a real instance**; XML export for CI too |
+| Drift check against SFCC, take SFCC values into a changeset | Works against a simulated SFCC, **not yet on a real instance**; run on demand, not scheduled |
 | Single sign-on with OpenID Connect | Set from the admin page (or environment variables); roles from the provider's groups; checked with a local test provider, **not yet with a company one** |
 | Password change by the user | **Not built yet** |
 | MCP server and skills, built-in AI agent | **Planned** |

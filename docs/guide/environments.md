@@ -25,10 +25,10 @@ flowchart LR
   VP -. never written directly .-x PRD
 ```
 
-> **State:** the routing above is the design. Publishing to SFCC is **not built yet**: today publish makes the values
-> current in sfcc-arcana, and you can carry them to SFCC with the [XML export](import-export.md#export).
+> **State:** built and tested against a simulated SFCC, **not yet tried on a real instance**. Publishing a changeset makes
+> its values current in sfcc-arcana; sending it to SFCC is a separate step on the published changeset.
 
-## Two ways to publish (planned)
+## Two ways to publish
 
 ```mermaid
 flowchart TD
@@ -69,7 +69,25 @@ work with SCAPI, and the other way round.
 These come from the official reference and the `commerce-sdk` sources; they **have not yet been run against a real
 instance**. The client is isolated in `apps/server/src/sfcc/client.ts`.
 
-## Drift (comparison logic only)
+## Sending a changeset to SFCC
+
+On a published changeset, **On SFCC → Send to <connection>** (needs `publish` on every value sent). Each kind of connection
+receives what the routing above says:
+
+| Connection | Receives |
+|---|---|
+| development, sandbox | development values |
+| staging | development, staging and production values (production by replication) |
+| production | nothing: read-only |
+
+For each preference group sfcc-arcana takes a backup of its own data, **reads what SFCC holds** (kept in the send's log;
+secrets only as "set" or "empty"), **writes** the values with one `PATCH`, then **reads back** and marks the group
+"written and read back the same" or lists the values that differ. Every send is in the audit log. Localized values are not
+sent yet: their shape in the API is still to be checked on a real instance.
+
+The XML export stays available for teams that import through their CI.
+
+## Drift
 
 Drift is when SFCC holds a value different from the one in sfcc-arcana, for example after someone changed it in Business
 Manager. The rule is to **report, never overwrite**.
@@ -85,5 +103,10 @@ flowchart LR
   K1 & K2 & K3 & K4 --> R[Report: nothing is changed]
 ```
 
-Secret values never appear in a drift report. The comparison exists and is tested; reading SFCC on a schedule and showing
-the report in the UI are still to do.
+**Drift → Check now** on a connection (needs `publish`) reads every preference group of every site for that connection's
+instance type and compares it with the current values. The report lists each difference with both values, filterable and
+searchable; each person sees only the sites and groups they may read. Differences are never fixed by themselves: pick some
+and **take SFCC's values into a changeset**, which then goes through the usual approvals, or publish sfcc-arcana's value.
+
+Secret values never appear in a drift report. Values SFCC masks (password type) can't be compared and are listed as such.
+Localized values are not compared yet. A scheduled check is not built: checks run when someone asks.
