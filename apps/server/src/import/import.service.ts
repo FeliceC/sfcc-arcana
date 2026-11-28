@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { ForbiddenException, Inject, Injectable } from "@nestjs/common";
+import { batches } from "../db/batch";
 import { eq, inArray } from "drizzle-orm";
 import { DB } from "../db/tokens";
 import type { Database, InstanceType } from "../db/types";
@@ -234,18 +236,17 @@ export class ImportService {
   private async writeBaseline(actorId: string, rows: { siteId: string; definitionId: string; instanceType: InstanceType; locale: string; value: unknown; secret: boolean }[], fileName?: string) {
     const reason = `Baseline from SFCC export${fileName ? ` (${fileName})` : ""}`;
     await this.db.transaction(async (tx) => {
-      for (const r of rows) {
-        let valuePlain: unknown = r.value;
-        let valueSecretId: string | null = null;
-        if (r.secret) {
-          const blob = encryptSecret(String(r.value ?? ""), this.keyring, secretAad(r.siteId, r.definitionId, r.instanceType, r.locale));
-          const [b] = await tx.insert(secretBlobs).values(blob).returning({ id: secretBlobs.id });
-          valueSecretId = b!.id; valuePlain = null;
-        }
-        await tx.insert(preferenceValueVersions).values({
-          siteId: r.siteId, definitionId: r.definitionId, instanceType: r.instanceType, locale: r.locale,
-          version: 1, valuePlain, valueSecretId, changesetId: null, createdBy: actorId, reason,
+      for (const batch of batches(rows)) {
+        let blobs: (typeof secretBlobs.$inferInsert)[] = [];
+        let versions = batch.map((r) => {
+          const base = { siteId: r.siteId, definitionId: r.definitionId, instanceType: r.instanceType, locale: r.locale, version: 1, changesetId: null, createdBy: actorId, reason };
+          if (!r.secret) return { ...base, valuePlain: r.value, valueSecretId: null };
+          const blob = { id: randomUUID(), ...encryptSecret(String(r.value ?? ""), this.keyring, secretAad(r.siteId, r.definitionId, r.instanceType, r.locale)) };
+          blobs.push(blob);
+          return { ...base, valuePlain: null, valueSecretId: blob.id };
         });
+        if (blobs.length) await tx.insert(secretBlobs).values(blobs);
+        await tx.insert(preferenceValueVersions).values(versions);
       }
     });
     await this.audit.record({ actorId, action: "import.baseline", details: { values: rows.length, sites: [...new Set(rows.map((r) => r.siteId))].length, file: fileName ?? null } });

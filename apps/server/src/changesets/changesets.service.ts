@@ -1,8 +1,9 @@
 import {
   BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException,
 } from "@nestjs/common";
-import { createHash } from "node:crypto";
-import { and, count, desc, eq, inArray, isNotNull, lte, max } from "drizzle-orm";
+import { createHash, randomUUID } from "node:crypto";
+import { and, count, desc, eq, inArray, isNotNull, lte, max, sql } from "drizzle-orm";
+import { batches } from "../db/batch";
 import { DB } from "../db/tokens";
 import type { Database, InstanceType } from "../db/types";
 import {
@@ -148,21 +149,23 @@ export class ChangesetsService {
       if (def.isSecret && i.value !== null && typeof i.value !== "string") throw new BadRequestException("Secret values must be strings");
     }
     await this.db.transaction(async (tx) => {
-      for (const i of inputs) {
-        const def = defById.get(i.definitionId)!;
-        const locale = i.locale ?? "";
-        let valuePlain: unknown = i.value;
-        let valueSecretId: string | null = null;
-        if (def.isSecret && i.value !== null) {
-          const blob = encryptSecret(i.value as string, this.keyring, secretAad(i.siteId, def.id, i.instanceType, locale));
-          const [row] = await tx.insert(secretBlobs).values(blob).returning({ id: secretBlobs.id });
-          valueSecretId = row!.id; valuePlain = null;
-        }
-        await tx.delete(changesetItems).where(and(
-          eq(changesetItems.changesetId, changesetId), eq(changesetItems.siteId, i.siteId),
-          eq(changesetItems.definitionId, def.id), eq(changesetItems.instanceType, i.instanceType), eq(changesetItems.locale, locale),
-        ));
-        await tx.insert(changesetItems).values({ changesetId, siteId: i.siteId, definitionId: def.id, instanceType: i.instanceType, locale, valuePlain, valueSecretId });
+      for (const batch of batches(inputs)) {
+        let blobs: (typeof secretBlobs.$inferInsert)[] = [];
+        let items = batch.map((i) => {
+          const def = defById.get(i.definitionId)!;
+          const locale = i.locale ?? "";
+          if (!def.isSecret || i.value === null) return { changesetId, siteId: i.siteId, definitionId: def.id, instanceType: i.instanceType, locale, valuePlain: i.value, valueSecretId: null };
+          const blob = { id: randomUUID(), ...encryptSecret(i.value as string, this.keyring, secretAad(i.siteId, def.id, i.instanceType, locale)) };
+          blobs.push(blob);
+          return { changesetId, siteId: i.siteId, definitionId: def.id, instanceType: i.instanceType, locale, valuePlain: null, valueSecretId: blob.id };
+        });
+        if (blobs.length) await tx.insert(secretBlobs).values(blobs);
+        // The same key twice in one call keeps the last value, as the old delete-then-insert did.
+        items = [...new Map(items.map((x) => [`${x.siteId}|${x.definitionId}|${x.instanceType}|${x.locale}`, x])).values()];
+        await tx.insert(changesetItems).values(items).onConflictDoUpdate({
+          target: [changesetItems.changesetId, changesetItems.siteId, changesetItems.definitionId, changesetItems.instanceType, changesetItems.locale],
+          set: { valuePlain: sql`excluded.value_plain`, valueSecretId: sql`excluded.value_secret_id` },
+        });
       }
       await tx.update(changesets).set({ status: "draft", contentHash: null, scheduledAt: null, scheduledBy: null }).where(eq(changesets.id, changesetId));
     });

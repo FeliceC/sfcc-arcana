@@ -5,7 +5,7 @@ import { ImportService } from "../src/import/import.service";
 import { parseUpload } from "../src/import/parse";
 
 // Only on demand: ARCANA_SCALE=sites,prefs[,hugeMb] npx vitest run test/import-scale
-const [SITES, PREFS, HUGE_MB] = (process.env.ARCANA_SCALE ?? "").split(",").map(Number);
+const [SITES = 0, PREFS = 0, HUGE_MB = 0] = (process.env.ARCANA_SCALE ?? "").split(",").map(Number);
 
 function bigExport(sites: number, prefs: number, hugeMb: number, edition = "") {
   const defs = Array.from({ length: prefs }, (_, i) => `<attribute-definition attribute-id="pref${i}"><display-name xml:lang="x-default">Preference ${i}</display-name><type>${i === 0 ? "text" : "string"}</type></attribute-definition>`).join("");
