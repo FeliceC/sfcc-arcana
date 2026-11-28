@@ -73,6 +73,13 @@ export interface SsoSettings extends Omit<SsoSettingsInput, "clientSecret"> { ma
 /** Which provider group gives which role, read from the claim named `claim` at every sign-in. */
 export interface SsoRoleMapping { claim: string; mappings: { group: string; roleId: string }[] }
 
+export interface DriftOverview { environmentId: string; name: string; kind: InstanceType; hasSecret: boolean; lastRunAt: string | null; differences: number | null; failedReads: number | null }
+export interface DriftReport {
+  id: string; environmentId: string; runAt: string; instanceType: InstanceType; reads: number; failedReads: number; skippedLocalized: number;
+  items: { siteId: string; site: string; groupId: string; attributeId: string | null; definitionId: string | null;
+    kind: "changed" | "missing_in_sfcc" | "only_in_sfcc" | "secret_unverifiable" | "read_failed"; app?: unknown; sfcc?: unknown; error?: string }[];
+}
+
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
@@ -132,6 +139,10 @@ export const api = {
   testEnvironment: (id: string) => call<{ ok: boolean; message: string }>("POST", `/admin/environments/${id}/test`),
   audit: () => call<AuditEntry[]>("GET", "/admin/audit"),
   createSite: (b: { sfccSiteId: string; name?: string }) => call<Site>("POST", "/sites", b),
+  driftOverview: () => call<DriftOverview[]>("GET", "/drift"),
+  driftReport: (environmentId: string) => call<DriftReport | null>("GET", `/drift/${environmentId}`),
+  runDrift: (environmentId: string) => call<DriftReport>("POST", `/drift/${environmentId}/run`),
+  adoptDrift: (reportId: string, picks: { siteId: string; definitionId: string }[]) => call<{ changesetId: string; items: number }>("POST", `/drift/reports/${reportId}/adopt`, { picks }),
   ssoSettings: () => call<SsoSettings>("GET", "/admin/sso"),
   saveSsoSettings: (b: SsoSettingsInput) => call<SsoSettings>("PUT", "/admin/sso", b),
   ssoRoleMapping: () => call<SsoRoleMapping>("GET", "/admin/sso/roles"),

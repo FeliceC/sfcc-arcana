@@ -9,6 +9,7 @@ import { Rules } from "./Rules";
 import { Audit } from "./Audit";
 import { Connections } from "./Connections";
 import { Sso } from "./Sso";
+import { Drift } from "./Drift";
 import { Import } from "./Import";
 import { SitesAdmin } from "./SitesAdmin";
 import { I18nProvider, useI18n } from "./i18n";
@@ -125,6 +126,8 @@ function Shell() {
     view = <Import sites={sites} defs={defs} isAdmin={isAdmin} navigate={navigate} onDone={reloadCatalog} />;
   } else if (section === "manage-sites" && can(grants, "manage_sites")) {
     view = <SitesAdmin sites={sites} isAdmin={isAdmin} onChanged={reloadCatalog} toast={toast} navigate={navigate} />;
+  } else if (section === "drift" && can(grants, "read")) {
+    view = <Drift grants={grants} navigate={navigate} toast={toast} />;
   } else if (section === "backups") {
     view = <Backups toast={toast} sites={sites} grants={grants} navigate={navigate} />;
   } else if (section === "access" && isAdmin) {
