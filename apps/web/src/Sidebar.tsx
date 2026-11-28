@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, can, type Grant, type Site, type User } from "./api";
+import { useChanged } from "./live";
 import { useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/en";
 import { Seal } from "./Seal";
@@ -34,7 +35,10 @@ export function Sidebar({ hash, navigate, me, grants, sites, currentSite, inRevi
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const [assistantOn, setAssistantOn] = useState(false);
-  useEffect(() => { api.assistantStatus().then((s) => setAssistantOn(s.enabled)).catch(() => setAssistantOn(false)); }, [hash]);
+  const loadAssistant = () => { api.assistantStatus().then((s) => setAssistantOn(s.enabled)).catch(() => setAssistantOn(false)); };
+  useEffect(loadAssistant, [hash]);
+  // Admin changes (the assistant settings among them) arrive as "access": the menu follows without a reload.
+  useChanged(["access"], loadAssistant);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
