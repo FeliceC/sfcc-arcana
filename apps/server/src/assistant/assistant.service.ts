@@ -1,0 +1,120 @@
+import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
+import Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+import { ArcanaTools, type ToolCaller } from "../mcp/tools";
+import { AuditService } from "../audit/audit.service";
+import type { SessionUser } from "../auth/auth.service";
+import { ASSISTANT_MODEL, AssistantSettingsService } from "./assistant-settings.service";
+
+type Message = Anthropic.Beta.Messages.BetaMessageParam;
+type ToolDef = { description: string; input: z.ZodRawShape; run: (caller: ToolCaller, args: never) => Promise<unknown> };
+
+/** A bound on cost: tool calls answered per question before the assistant must reply. */
+const MAX_STEPS = 10;
+/** Tool results longer than this are cut, and the model is told so it can ask for less. */
+const MAX_TOOL_RESULT_CHARS = 60_000;
+const CONVERSATION_TTL_MS = 60 * 60_000;
+
+const SYSTEM_PROMPT = `You are the assistant built into sfcc-arcana, the tool where a team keeps the Salesforce B2C Commerce site preferences of their sites, reviews every change in a changeset and publishes it.
+
+You act as the signed-in person, with their permissions: you see only what they may see. Use the tools to look things up instead of guessing; quote attribute ids, sites and instance types exactly as the tools return them.
+
+When you are allowed to propose changes, you can draft a changeset, put values in it and send it for review. Before you write values, check the preference's type and the current values, and tell the person what you are about to set (site, instance type, old and new value). Send a changeset for review only when they agree. People approve and publish; you never can, so never say a change is live.
+
+Secret values are never available to you and can't be set through you: tell the person to handle them in the app.
+
+Answer in the person's language, briefly.`;
+
+interface Conversation { userId: string; messages: Message[]; touchedAt: number }
+
+/**
+ * The assistant inside the app: a tool loop on the Messages API, run on the server with the admin's Anthropic key, over
+ * the same tools as the MCP server and with the person's own permissions. Conversations live in memory for an hour.
+ */
+@Injectable()
+export class AssistantService {
+  /** Replaced in tests with a client that answers from a script. */
+  createClient = (apiKey: string) => new Anthropic({ apiKey });
+  // ponytail: conversations in process memory, like live presence: one app container; a table if replicas are needed.
+  private readonly conversations = new Map<string, Conversation>();
+
+  constructor(private readonly settings: AssistantSettingsService, private readonly tools: ArcanaTools, private readonly audit: AuditService) {}
+
+  async status() {
+    const runtime = await this.settings.runtime();
+    return runtime ? { enabled: true, maxLevel: runtime.maxLevel } : { enabled: false, maxLevel: null };
+  }
+
+  async chat(user: SessionUser, input: { conversationId?: string; message: string }) {
+    const runtime = await this.settings.runtime();
+    if (!runtime) throw new ServiceUnavailableException("The assistant is off: an admin can turn it on in Administration → Assistant");
+    this.forgetOld();
+    const conversationId = input.conversationId ?? randomUUID();
+    const conversation = this.conversations.get(conversationId) ?? { userId: user.id, messages: [], touchedAt: Date.now() };
+    if (conversation.userId !== user.id) throw new NotFoundException("Conversation not found");
+    if (!input.message.trim()) throw new BadRequestException("Write a question");
+
+    const caller: ToolCaller = { user, level: runtime.maxLevel, via: "assistant" };
+    const available: Record<string, ToolDef> = runtime.maxLevel === "propose" ? { ...this.tools.read, ...this.tools.propose } : { ...this.tools.read };
+    const toolDefs: Anthropic.Beta.Messages.BetaTool[] = Object.entries(available).map(([name, t]) => {
+      const { $schema: _schema, ...schema } = z.toJSONSchema(z.object(t.input)) as Record<string, unknown>;
+      return { name, description: t.description, input_schema: schema as Anthropic.Beta.Messages.BetaTool.InputSchema };
+    });
+    const client = this.createClient(runtime.apiKey);
+    const messages = [...conversation.messages, { role: "user", content: input.message } as Message];
+    const used: { name: string; ok: boolean }[] = [];
+    const changesetIds = new Set<string>();
+    let reply = "";
+
+    for (let step = 0; step <= MAX_STEPS; step++) {
+      let response = await client.beta.messages.create({
+        model: ASSISTANT_MODEL,
+        max_tokens: 16000,
+        system: SYSTEM_PROMPT,
+        tools: toolDefs,
+        messages,
+        output_config: { effort: runtime.effort },
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+      });
+      messages.push({ role: "assistant", content: response.content });
+      let text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
+      if (response.stop_reason === "refusal") { reply = text || "The model declined to answer this."; break; }
+      if (response.stop_reason !== "tool_use") { reply = text; break; }
+      if (step === MAX_STEPS) { reply = text || "I stopped here to keep the cost down: ask me to go on, or narrow the question."; break; }
+
+      let results: Anthropic.Beta.Messages.BetaToolResultBlockParam[] = [];
+      for (const block of response.content) {
+        if (block.type !== "tool_use") continue;
+        let tool = available[block.name];
+        let parsed = tool ? z.object(tool.input).safeParse(block.input) : null;
+        if (!tool || !parsed?.success) {
+          used.push({ name: block.name, ok: false });
+          results.push({ type: "tool_result", tool_use_id: block.id, is_error: true, content: tool ? `Invalid input: ${parsed?.error?.message}` : "Unknown tool" });
+          continue;
+        }
+        try {
+          let output = JSON.stringify(await tool.run(caller, parsed.data as never));
+          if (block.name === "create_changeset") changesetIds.add((JSON.parse(output) as { id: string }).id);
+          if (output.length > MAX_TOOL_RESULT_CHARS) output = `${output.slice(0, MAX_TOOL_RESULT_CHARS)}… (cut: ask for fewer items)`;
+          used.push({ name: block.name, ok: true });
+          results.push({ type: "tool_result", tool_use_id: block.id, content: output });
+        } catch (e) {
+          used.push({ name: block.name, ok: false });
+          results.push({ type: "tool_result", tool_use_id: block.id, is_error: true, content: (e as Error).message });
+        }
+      }
+      messages.push({ role: "user", content: results });
+    }
+
+    this.conversations.set(conversationId, { userId: user.id, messages, touchedAt: Date.now() });
+    await this.audit.record({ actorId: user.id, action: "assistant.asked", details: { conversationId, tools: used.map((u) => u.name), changesets: [...changesetIds] } });
+    return { conversationId, reply, tools: used, changesetIds: [...changesetIds] };
+  }
+
+  private forgetOld() {
+    const limit = Date.now() - CONVERSATION_TTL_MS;
+    for (const [id, c] of this.conversations) if (c.touchedAt < limit) this.conversations.delete(id);
+  }
+}
