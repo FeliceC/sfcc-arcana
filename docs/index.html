@@ -125,9 +125,9 @@
         <div class="btn-row"><a class="btn btn--primary" href="https://github.com/FeliceC/sfcc-arcana">Watch releases on GitHub</a><a class="btn btn--secondary" href="#statement">See where values go</a></div>
         <p class="hero__proof">Open source under AGPL-3.0. In development, no release yet.</p>
       </div>
-      <div class="hero__art span-6 start-7" data-fx="grain-gradient" data-fx-seed="14" role="img" aria-label="The checkout preferences of a site, with an illustration of a value flagged by the planned drift check on staging, and a changeset that was approved and exported to staging">
+      <div class="hero__art span-6 start-7" data-fx="grain-gradient" data-fx-seed="14" role="img" aria-label="The checkout preferences of a site, with one value waiting in a changeset under review, and a changeset that was approved and exported to staging">
         <div class="ly-piece ly-piece--main" aria-hidden="true">
-          <div class="ui ui-panel ui-win" data-ui="window" data-ui-still data-open="Changed" data-work="Checking" data-done="In sync">
+          <div class="ui ui-panel ui-win" data-ui="window" data-ui-still data-open="Draft" data-work="In review" data-done="Current">
             <div class="ui-win__bar">
               <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
               <span class="ui-win__crumb">RefArch <i>/</i> <b>Checkout</b></span>
@@ -138,7 +138,7 @@
               <nav class="ui-win__side" aria-hidden="true">
                 <span class="ui-win__nav is-on"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M3 4.5h10M3 8h10M3 11.5h6"/></svg>Preferences<em>38</em></span>
                 <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg>Changesets<em>2</em></span>
-                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>Drift<em>1</em></span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>History</span>
                 <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M3 4h10v3H3zM3 9h10v3H3z"/></svg>Backups</span>
                 <span class="ui-win__label">Groups</span>
                 <span class="ui-win__nav"><span class="ui-win__hash">#</span>Checkout</span>
@@ -147,12 +147,12 @@
               <div class="ui-win__main">
                 <div class="ui-win__cols" aria-hidden="true"><span>Preference</span><span>Value</span><span>Status</span><span class="ly-cut-hide">Type</span></div>
                 <ul class="ui-win__rows">
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">FS</span><span class="ui-win__who">freeShippingThreshold</span><span class="ui-win__sub">49.00 on staging</span><span class="ui-win__st is-done" data-st>In sync</span><span class="ui-win__age ly-cut-hide">prod</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">MB</span><span class="ui-win__who">maxBasketItems</span><span class="ui-win__sub">50, SFCC reads 60</span><span class="ui-win__st is-you" data-st>Drift</span><span class="ui-win__age ly-cut-hide">stg</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">GC</span><span class="ui-win__who">enableGuestCheckout</span><span class="ui-win__sub">true</span><span class="ui-win__st is-done" data-st>In sync</span><span class="ui-win__age ly-cut-hide">all</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">PK</span><span class="ui-win__who">paymentGatewayKey</span><span class="ui-win__sub">Secret, hidden</span><span class="ui-win__st is-done" data-st>In sync</span><span class="ui-win__age ly-cut-hide">prod</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">AV</span><span class="ui-win__who">addressVerification</span><span class="ui-win__sub">strict</span><span class="ui-win__st" data-st>Changed</span><span class="ui-win__age ly-cut-hide">dev</span></li>
-                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">OT</span><span class="ui-win__who">orderTimeoutMinutes</span><span class="ui-win__sub">30</span><span class="ui-win__st is-done" data-st>In sync</span><span class="ui-win__age ly-cut-hide">all</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">FS</span><span class="ui-win__who">freeShippingThreshold</span><span class="ui-win__sub">49.00 on staging</span><span class="ui-win__st is-done" data-st>Current</span><span class="ui-win__age ly-cut-hide">prod</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">MB</span><span class="ui-win__who">maxBasketItems</span><span class="ui-win__sub">50 → 60 in changeset 14</span><span class="ui-win__st is-you" data-st>In review</span><span class="ui-win__age ly-cut-hide">stg</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">GC</span><span class="ui-win__who">enableGuestCheckout</span><span class="ui-win__sub">true</span><span class="ui-win__st is-done" data-st>Current</span><span class="ui-win__age ly-cut-hide">all</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">PK</span><span class="ui-win__who">paymentGatewayKey</span><span class="ui-win__sub">Secret, hidden</span><span class="ui-win__st is-done" data-st>Current</span><span class="ui-win__age ly-cut-hide">prod</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">AV</span><span class="ui-win__who">addressVerification</span><span class="ui-win__sub">strict</span><span class="ui-win__st" data-st>Draft</span><span class="ui-win__age ly-cut-hide">dev</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">OT</span><span class="ui-win__who">orderTimeoutMinutes</span><span class="ui-win__sub">30</span><span class="ui-win__st is-done" data-st>Current</span><span class="ui-win__age ly-cut-hide">all</span></li>
                 </ul>
               </div>
             </div>
