@@ -11,7 +11,8 @@ import { LiveService } from "./live/live.service";
 async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter({ logger: false, trustProxy: true, bodyLimit: 1_048_576 }),
+    // JSON requests (a value edited by hand among them) up to ARCANA_BODY_MAX_MB.
+    new FastifyAdapter({ logger: false, trustProxy: true, bodyLimit: Number(process.env.ARCANA_BODY_MAX_MB ?? "10") * 1024 * 1024 }),
   );
   app.enableShutdownHooks();
   app.setGlobalPrefix("api");

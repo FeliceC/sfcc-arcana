@@ -71,6 +71,13 @@ export interface ImportOptions {
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const PREVIEW_CHARS = 2000;
+/** The preview shows the start of a long value: a 50 MB value would otherwise travel to the browser twice. */
+function clip(value: unknown): unknown {
+  const text = typeof value === "string" ? value : JSON.stringify(value);
+  if (text === undefined || text.length <= PREVIEW_CHARS) return value;
+  return `${text.slice(0, PREVIEW_CHARS)}… [+${Math.round((text.length - PREVIEW_CHARS) / 1024)} KB]`;
+}
 
 /**
  * Imports an SFCC site export. Sites and definitions missing here are created (admin only); values
@@ -199,8 +206,8 @@ export class ImportService {
         else summary.toChangeset++;
         report.changes.push({
           site: ps.sfccSiteId, attributeId: def.attributeId, groupId: def.groupId, instanceType: v.instanceType, locale,
-          from: masked ? (from === undefined ? null : "••••••••") : from ?? null,
-          to: masked ? "••••••••" : c.value, secret: def.isSecret, allowed, baseline,
+          from: masked ? (from === undefined ? null : "••••••••") : clip(from ?? null),
+          to: masked ? "••••••••" : clip(c.value), secret: def.isSecret, allowed, baseline,
         });
         if (allowed && site && def.id) (baseline ? toBaseline : toWrite).push({ siteId: site.id, definitionId: def.id, instanceType: v.instanceType, locale, value: c.value, secret: def.isSecret });
         if (baseline) report.baselined++;

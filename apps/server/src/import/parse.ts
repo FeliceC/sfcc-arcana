@@ -67,7 +67,7 @@ function skippedGroup(path: string) {
 }
 
 const MAX_FILES = 20_000;
-const MAX_UNZIPPED = 200 * 1024 * 1024;
+const MAX_UNZIPPED = Number(process.env.ARCANA_IMPORT_MAX_UNZIPPED_MB ?? "500") * 1024 * 1024;
 
 const ARRAYS = new Set(["preference", "attribute-definition", "attribute-group", "attribute", "value-definition", "value", "type-extension", "display-name", "description", "name"]);
 export class ImportFormatError extends Error {}
