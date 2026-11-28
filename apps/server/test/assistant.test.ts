@@ -6,8 +6,9 @@ import { EnvironmentsService } from "../src/environments/environments.service";
 import { LiveService } from "../src/live/live.service";
 import { ArcanaTools } from "../src/mcp/tools";
 import { AssistantSettingsService } from "../src/assistant/assistant-settings.service";
-import { AssistantService } from "../src/assistant/assistant.service";
+import { AssistantService, QUESTIONS_PER_HOUR } from "../src/assistant/assistant.service";
 import { exportZip } from "./sfcc-fixtures";
+import { grants, roles, userRoles } from "../src/db/schema";
 
 type Params = { model: string; fallbacks: unknown; betas: string[]; tools: { name: string }[]; messages: { role: string; content: unknown }[]; output_config: unknown };
 const toolUse = (id: string, name: string, input: unknown) => ({ stop_reason: "tool_use", content: [{ type: "tool_use", id, name, input }] });
@@ -21,7 +22,7 @@ describe("built-in assistant", () => {
     const drift = new DriftService(app.db, app.keyring, new EnvironmentsService(app.db, app.keyring, app.audit), app.perms, app.audit, app.changesets);
     const tools = new ArcanaTools(app.db, app.perms, app.values, app.changesets, drift, new LiveService(app.auth, app.perms), app.audit);
     const settings = new AssistantSettingsService(app.db, app.keyring, app.audit);
-    const assistant = new AssistantService(settings, tools, app.audit);
+    const assistant = new AssistantService(settings, tools, app.audit, app.perms);
     const me = { id: admin.id, email: "root@example.com", displayName: "Root" };
 
     await expect(assistant.chat(me, { message: "hi" })).rejects.toThrow(/off/);
@@ -61,11 +62,22 @@ describe("built-in assistant", () => {
 
     // Someone else can't continue it; a read-only setting hides the proposing tools.
     const other = await app.auth.createUser(admin.id, "o@example.com", "O", "other password 1");
+    const [readers] = await app.db.insert(roles).values({ name: "readers" }).returning();
+    await app.db.insert(grants).values({ roleId: readers!.id, action: "read" });
+    await app.db.insert(userRoles).values({ userId: other.id, roleId: readers!.id });
     await expect(assistant.chat({ id: other.id, email: "o@example.com", displayName: "O" }, { conversationId: first.conversationId, message: "x" })).rejects.toThrow(/not found/);
     await settings.save(admin.id, { enabled: true, effort: "low", maxLevel: "read" });
     script = [say("Ok.")];
     await assistant.chat(me, { message: "What can you do?" });
     expect(calls.at(-1)!.tools.map((t) => t.name)).not.toContain("create_changeset");
+
+    // Someone without a role can't use the organization's key.
+    const noRole = await app.auth.createUser(admin.id, "n@example.com", "N", "norole password 1");
+    await expect(assistant.chat({ id: noRole.id, email: "n@example.com", displayName: "N" }, { message: "hi" })).rejects.toThrow(/role/);
+
+    // At most QUESTIONS_PER_HOUR questions per person per hour (3 asked above).
+    for (let i = 0; i < QUESTIONS_PER_HOUR - 3; i++) { script = [say("Ok.")]; await assistant.chat(me, { message: "again" }); }
+    await expect(assistant.chat(me, { message: "one more" })).rejects.toThrow(/last hour/);
     await app.close();
   });
 });

@@ -60,7 +60,8 @@ API key, stored encrypted with the master key and never shown again, and chooses
 - **What it may do**: *read only*, or *read and propose* (draft changesets within each person's edit permission).
 - **Thoroughness**: quick, balanced or thorough (the model's effort; more is slower and costs more).
 
-It runs on the server with the same tools as the MCP server, as the person asking. Model `claude-opus-5-5`, with
+It runs on the server with the same tools as the MCP server, as the person asking, and only for people with a role that
+can read preferences; each person may ask 30 questions an hour, so the key's bill and the server's memory stay bounded. Model `claude-opus-5-5`, with
 server-side fallback on a refusal. Each question may use at most 10 tool calls before it must answer; tool results longer
 than 60,000 characters are cut and the model is told so. Conversations are kept in memory for an hour (one app
 container), never in the database. The audit log records that a question was asked, which tools ran and which changesets

@@ -1,9 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { ArcanaTools, type ToolCaller } from "../mcp/tools";
 import { AuditService } from "../audit/audit.service";
+import { PermissionsService } from "../permissions/permissions.service";
 import type { SessionUser } from "../auth/auth.service";
 import { ASSISTANT_MODEL, AssistantSettingsService } from "./assistant-settings.service";
 
@@ -15,6 +16,8 @@ const MAX_STEPS = 10;
 /** Tool results longer than this are cut, and the model is told so it can ask for less. */
 const MAX_TOOL_RESULT_CHARS = 60_000;
 const CONVERSATION_TTL_MS = 60 * 60_000;
+/** Questions per person per hour: the key's bill and the server's memory stay bounded. */
+export const QUESTIONS_PER_HOUR = 30;
 
 const SYSTEM_PROMPT = `You are the assistant built into sfcc-arcana, the tool where a team keeps the Salesforce B2C Commerce site preferences of their sites, reviews every change in a changeset and publishes it.
 
@@ -38,8 +41,24 @@ export class AssistantService {
   createClient = (apiKey: string) => new Anthropic({ apiKey });
   // ponytail: conversations in process memory, like live presence: one app container; a table if replicas are needed.
   private readonly conversations = new Map<string, Conversation>();
+  private readonly askedAt = new Map<string, number[]>();
 
-  constructor(private readonly settings: AssistantSettingsService, private readonly tools: ArcanaTools, private readonly audit: AuditService) {}
+  constructor(
+    private readonly settings: AssistantSettingsService,
+    private readonly tools: ArcanaTools,
+    private readonly audit: AuditService,
+    private readonly perms: PermissionsService,
+  ) {}
+
+  /** Counts this question against the person's hourly allowance, refusing it once the allowance is used. */
+  private takeQuestion(userId: string) {
+    const since = Date.now() - 60 * 60_000;
+    const recent = (this.askedAt.get(userId) ?? []).filter((at) => at > since);
+    if (recent.length >= QUESTIONS_PER_HOUR) {
+      throw new HttpException(`You have asked ${QUESTIONS_PER_HOUR} questions in the last hour: try again later`, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    this.askedAt.set(userId, [...recent, Date.now()]);
+  }
 
   async status() {
     const runtime = await this.settings.runtime();
@@ -49,11 +68,13 @@ export class AssistantService {
   async chat(user: SessionUser, input: { conversationId?: string; message: string }) {
     const runtime = await this.settings.runtime();
     if (!runtime) throw new ServiceUnavailableException("The assistant is off: an admin can turn it on in Administration → Assistant");
+    if (!(await this.perms.can(user.id, "read"))) throw new ForbiddenException("The assistant needs a role that can read preferences");
     this.forgetOld();
     const conversationId = input.conversationId ?? randomUUID();
     const conversation = this.conversations.get(conversationId) ?? { userId: user.id, messages: [], touchedAt: Date.now() };
     if (conversation.userId !== user.id) throw new NotFoundException("Conversation not found");
     if (!input.message.trim()) throw new BadRequestException("Write a question");
+    this.takeQuestion(user.id);
 
     const caller: ToolCaller = { user, level: runtime.maxLevel, via: "assistant" };
     const available: Record<string, ToolDef> = runtime.maxLevel === "propose" ? { ...this.tools.read, ...this.tools.propose } : { ...this.tools.read };
