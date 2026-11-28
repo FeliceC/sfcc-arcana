@@ -15,6 +15,7 @@ and stays in the history with its author.
 | [Security](security.md) | Secrets encryption, master key, sessions, audit log, live connection |
 | [Backups and restore](backups.md) | Schedule, retention, time machine, restore |
 | [Live presence](live.md) | Who is online, live updates, limits |
+| [Assistants](assistants.md) | MCP server, API tokens, the Claude Code skill |
 
 ## What works today, and what does not yet
 
@@ -37,6 +38,7 @@ The project is in early development. This table is the honest state of each part
 | Drift check against SFCC, take SFCC values into a changeset | Works against a simulated SFCC, **not yet on a real instance**; run on demand, not scheduled |
 | Single sign-on with OpenID Connect | Set from the admin page (or environment variables); roles from the provider's groups; checked with a local test provider, **not yet with a company one** |
 | Password change by the user | **Not built yet** |
-| MCP server and skills, built-in AI agent | **Planned** |
+| MCP server with API tokens (read, propose), Claude Code skill | Works; checked with a real MCP client against the local app |
+| Built-in AI assistant (your own API key) | **Planned** |
 
 Diagrams are written in [Mermaid](https://mermaid.js.org/), so GitHub renders them in place.
