@@ -3,40 +3,17 @@ import { api, INSTANCES, type Definition, type InstanceType, type Policy, type S
 import { useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/en";
 import { Chip } from "./ui";
+import { effective, ruleWhat, ruleWhere } from "./policy";
+import { ApprovalFlow } from "./ApprovalFlow";
 
-type T = (k: MessageKey, v?: Record<string, string | number>) => string;
 const DEFAULT: Policy = { siteId: null, groupId: null, instanceType: null, requiredApprovals: 1, allowSelfApproval: false };
-
-/** Same resolution as the server: every matching rule counts, the strictest wins; none matching = 1, not the author. */
-export function effective(rules: Policy[], scope: { siteId: string; groupId: string | null; instanceType: InstanceType }) {
-  const matching = rules.map((r, i) => ({ r, i })).filter(({ r }) =>
-    (!r.siteId || r.siteId === scope.siteId) && (!r.groupId || r.groupId === scope.groupId) && (!r.instanceType || r.instanceType === scope.instanceType));
-  if (!matching.length) return { required: 1, allowSelf: false, matching: [] as number[], fallback: true };
-  return {
-    required: Math.max(...matching.map(({ r }) => r.requiredApprovals)),
-    allowSelf: matching.every(({ r }) => r.allowSelfApproval),
-    matching: matching.map(({ i }) => i), fallback: false,
-  };
-}
-
-function ruleWhere(r: Policy, sites: Site[], t: T) {
-  const parts = [
-    r.instanceType ? t(`inst.${r.instanceType}` as MessageKey) : t("rules.allEnvs"),
-    r.siteId ? sites.find((s) => s.id === r.siteId)?.name ?? "?" : t("rules.allSites"),
-  ];
-  if (r.groupId) parts.push(r.groupId);
-  return parts.join(" · ");
-}
-function ruleWhat(r: Policy, t: T) {
-  const n = r.requiredApprovals === 0 ? t("rules.noApproval") : r.requiredApprovals === 1 ? t("rules.oneApproval") : t("rules.nApprovals", { n: r.requiredApprovals });
-  return r.requiredApprovals === 0 ? n : `${n} · ${r.allowSelfApproval ? t("rules.selfOk") : t("rules.selfNo")}`;
-}
 
 export function Rules({ sites, defs, toast }: { sites: Site[]; defs: Definition[]; toast: (m: string) => void }) {
   const { t } = useI18n();
   const [saved, setSaved] = useState<Policy[] | null>(null);
   const [rules, setRules] = useState<Policy[]>([]);
   const [sel, setSel] = useState(0);
+  const [view, setView] = useState<"editor" | "flow">("editor");
   const [error, setError] = useState<string | null>(null);
   const groups = useMemo(() => [...new Set(defs.map((d) => d.groupId))].sort(), [defs]);
   const strip = (ps: Policy[]) => ps.map(({ siteId, groupId, instanceType, requiredApprovals, allowSelfApproval }) => ({ siteId, groupId, instanceType, requiredApprovals, allowSelfApproval }));
@@ -58,6 +35,11 @@ export function Rules({ sites, defs, toast }: { sites: Site[]; defs: Definition[
     <div className="page">
       <div className="page-head"><div><h1>{t("rules.title")}</h1><p style={{ maxWidth: "72ch" }}>{t("rules.intro")}</p></div></div>
       {error && <p className="note bad">{error}</p>}
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={view === "editor"} onClick={() => setView("editor")}>{t("rules.list")}</button>
+        <button role="tab" aria-selected={view === "flow"} onClick={() => setView("flow")}>{t("flow.tab")}</button>
+      </div>
+      {view === "flow" ? <ApprovalFlow rules={rules} sites={sites} onPickRule={(i) => { setSel(i); setView("editor"); }} /> : (
       <div className="perm">
         <nav className="perm-roles" aria-label={t("rules.title")}>
           <div className="perm-label">{t("rules.list")}</div>
@@ -152,6 +134,7 @@ export function Rules({ sites, defs, toast }: { sites: Site[]; defs: Definition[
           <TryRule rules={rules} sites={sites} groups={groups} />
         </aside>
       </div>
+      )}
     </div>
   );
 }

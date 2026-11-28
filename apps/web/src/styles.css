@@ -440,6 +440,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .map-canvas .is-selected { box-shadow: 0 0 0 2px var(--action); }
 .map-canvas .react-flow__node.is-dim { opacity: .18; }
 .map-canvas .react-flow__edge.is-dim { opacity: .1; }
+.flow-canvas .flow-step { background: var(--w-tint); font-weight: 600; }
+.flow-canvas .flow-rule { cursor: pointer; border-style: dashed; }
+.flow-canvas .flow-rule:hover { border-color: var(--action); }
+.flow-canvas .flow-target { font-family: var(--mono); }
 .sso-form + .sso-form { margin-top: 18px; }
 .panel-title { margin: 0 0 4px; font-size: 17px; font-weight: 600; }
 .sso-mapping { display: grid; grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
