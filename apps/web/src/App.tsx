@@ -10,6 +10,7 @@ import { Audit } from "./Audit";
 import { Connections } from "./Connections";
 import { Sso } from "./Sso";
 import { Drift } from "./Drift";
+import { Tokens } from "./Tokens";
 import { Import } from "./Import";
 import { SitesAdmin } from "./SitesAdmin";
 import { I18nProvider, useI18n } from "./i18n";
@@ -128,6 +129,8 @@ function Shell() {
     view = <SitesAdmin sites={sites} isAdmin={isAdmin} onChanged={reloadCatalog} toast={toast} navigate={navigate} />;
   } else if (section === "drift" && can(grants, "read")) {
     view = <Drift grants={grants} navigate={navigate} toast={toast} />;
+  } else if (section === "tokens" && grants.length > 0) {
+    view = <Tokens toast={toast} />;
   } else if (section === "backups") {
     view = <Backups toast={toast} sites={sites} grants={grants} navigate={navigate} />;
   } else if (section === "access" && isAdmin) {

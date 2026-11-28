@@ -200,6 +200,20 @@ export const auditLog = pgTable("audit_log", {
 
 // ---------- added in step 2 ----------
 
+/** Personal tokens for MCP clients. Only a SHA-256 of the token is stored; it acts as its owner, never beyond "propose". */
+export const apiTokens = pgTable("api_tokens", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  name: text("name").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  /** read: look only. propose: also create, fill and submit changesets. Approving and publishing are never possible. */
+  level: text("level", { enum: ["read", "propose"] }).notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
 /** Login sessions. Only a SHA-256 of the token is stored. */
 export const sessions = pgTable("sessions", {
   id: id(),

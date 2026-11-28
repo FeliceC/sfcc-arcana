@@ -14,7 +14,7 @@ export interface SessionUser {
 }
 
 const SESSION_TTL_MS = Number(process.env.ARCANA_SESSION_HOURS ?? "12") * 3_600_000;
-const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
 @Injectable()
 export class AuthService {
