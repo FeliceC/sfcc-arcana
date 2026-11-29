@@ -66,7 +66,7 @@ export class ChangesetsService {
 
   async create(actorId: string, title: string, proposedVia?: string): Promise<Changeset> {
     const [cs] = await this.db.insert(changesets).values({ title, authorId: actorId, proposedVia: proposedVia ?? null }).returning();
-    await this.audit.record({ actorId, action: "changeset.created", target: cs!.id, details: proposedVia ? { via: proposedVia } : undefined });
+    await this.audit.record({ actorId, action: "changeset.created", target: cs!.id, details: { title, ...(proposedVia ? { via: proposedVia } : {}) } });
     return cs!;
   }
 

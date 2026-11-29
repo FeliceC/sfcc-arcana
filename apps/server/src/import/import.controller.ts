@@ -7,6 +7,14 @@ import { BackupService } from "../backup/backup.service";
 import { LiveService } from "../live/live.service";
 import { CurrentUser, parse, SessionGuard } from "../common/http";
 import type { SessionUser } from "../auth/auth.service";
+import { AuditService } from "../audit/audit.service";
+import type { ImportReport } from "./import.service";
+
+/** What an analysis found, in numbers: the webhook event carries no values. */
+export const analyzedDetails = (r: ImportReport, file?: string) => ({
+  file: file ?? null, sites: r.perSite.map((s) => s.site), values: r.perSite.reduce((n, s) => n + s.values, 0),
+  changes: r.changes.length, unchanged: r.unchanged, unknown: r.unknown.length, invalid: r.invalid.length,
+});
 
 /**
  * POST /api/import?dryRun=true&name=<file name>[&site=<sfcc site id>]
@@ -16,7 +24,7 @@ import type { SessionUser } from "../auth/auth.service";
 @Controller("import")
 @UseGuards(SessionGuard)
 export class ImportController {
-  constructor(private readonly svc: ImportService, private readonly backups: BackupService, private readonly live: LiveService) {}
+  constructor(private readonly svc: ImportService, private readonly backups: BackupService, private readonly live: LiveService, private readonly audit: AuditService) {}
 
   @Post()
   async run(@CurrentUser() u: SessionUser, @Query() q: unknown, @Req() req: FastifyRequest) {
@@ -41,6 +49,7 @@ export class ImportController {
         await this.backups.create("import", u.id);
       }
       const report = await this.svc.run(u.id, body, { site: o.site, dryRun, fileName: o.name, ip: req.ip, ...extra });
+      if (dryRun) await this.audit.record({ actorId: u.id, action: "import.analyzed", ip: req.ip, details: analyzedDetails(report, o.name) });
       ok = true;
       return report;
     } catch (e) {

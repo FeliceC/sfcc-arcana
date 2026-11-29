@@ -52,7 +52,7 @@ describe("outgoing webhooks", () => {
     expect(d!.status).toBe("delivered");
     const got = received[0]!;
     const payload = JSON.parse(got.body);
-    expect(payload).toMatchObject({ event: "changeset.created", target: cs.id, actor: { id: admin, name: "Admin" } });
+    expect(payload).toMatchObject({ event: "changeset.created", target: cs.id, actor: { id: admin, name: "Admin" }, data: { title: "Holiday prices" } });
     expect(got.headers.authorization).toBe("Bearer n8n-key");
     const expected = createHmac("sha256", secret).update(`${got.headers["x-arcana-timestamp"]}.${got.body}`).digest("hex");
     expect(got.headers["x-arcana-signature"]).toBe(`v1=${expected}`);
