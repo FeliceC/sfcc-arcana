@@ -99,7 +99,7 @@ export class LiveService implements OnModuleDestroy {
     if (req.headers.host) allowed.add(req.headers.host);
     const fwd = req.headers["x-forwarded-host"];
     for (const h of (Array.isArray(fwd) ? fwd : [fwd ?? ""]).flatMap((v) => v.split(","))) if (h.trim()) allowed.add(h.trim());
-    for (const o of (process.env.ARCANA_ALLOWED_ORIGINS ?? "").split(",")) {
+    for (const o of [process.env.ARCANA_PUBLIC_URL ?? "", ...(process.env.ARCANA_ALLOWED_ORIGINS ?? "").split(",")]) {
       try { if (o.trim()) allowed.add(new URL(o.trim()).host); } catch { /* ignore a bad entry */ }
     }
     return allowed.has(host);
@@ -112,7 +112,10 @@ export class LiveService implements OnModuleDestroy {
 
   private async upgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
     try {
-      if (!this.sameOrigin(req)) return this.reject(socket, 403, "Forbidden");
+      if (!this.sameOrigin(req)) {
+        this.log.warn(`Live connection refused: origin ${req.headers.origin} is not this host (${req.headers.host}); set ARCANA_PUBLIC_URL or ARCANA_ALLOWED_ORIGINS`);
+        return this.reject(socket, 403, "Forbidden");
+      }
       const auth = req.headers.authorization;
       const token = auth?.startsWith("Bearer ") ? auth.slice(7) : cookie(req.headers.cookie, SESSION_COOKIE);
       const user = token ? await this.auth.resolve(token) : null;
