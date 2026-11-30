@@ -43,7 +43,8 @@ export interface HistoryEntry {
 }
 export const ACTIONS = ["read", "edit", "approve", "publish", "reveal_secret", "backup", "restore", "manage_sites", "admin"] as const;
 export type Action = (typeof ACTIONS)[number];
-export interface AdminUser { id: string; email: string; displayName: string; disabled: boolean; createdAt: string; roleIds: string[]; sso: boolean; hasPassword: boolean }
+export interface AdminUser { id: string; email: string; displayName: string; disabled: boolean; createdAt: string; roleIds: string[]; sso: boolean; hasPassword: boolean; twoFactor: boolean }
+export interface AccountSecurity { hasPassword: boolean; sso: boolean; twoFactor: { enabled: boolean; recoveryCodesLeft: number } }
 export interface RoleGrant { action: Action; siteId: string | null; groupId: string | null; instanceType: InstanceType | null }
 export interface Role { id: string; name: string; description: string | null; grants: RoleGrant[]; memberCount: number }
 export interface AuditEntry { id: string; action: string; target: string | null; targetLabel?: string | null; actor: string | null; ip: string | null; details: unknown; createdAt: string }
@@ -134,7 +135,15 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const api = {
   status: () => call<{ needsSetup: boolean; demo: boolean; oidc: { label: string } | null }>("GET", "/auth/status"),
   setup: (b: { email: string; displayName: string; password: string }) => call<{ user: User }>("POST", "/auth/setup", b),
-  login: (email: string, password: string) => call<{ user: User }>("POST", "/auth/login", { email, password }),
+  /** With two-factor on, the answer is a challenge for loginTwoFactor instead of a user. */
+  login: (email: string, password: string) => call<{ user?: User; challenge?: string }>("POST", "/auth/login", { email, password }),
+  loginTwoFactor: (challenge: string, code: string) => call<{ user: User }>("POST", "/auth/login/two-factor", { challenge, code }),
+  account: () => call<AccountSecurity>("GET", "/account"),
+  changePassword: (currentPassword: string, newPassword: string) => call<{ ok: true }>("POST", "/account/password", { currentPassword, newPassword }),
+  beginTwoFactor: () => call<{ secret: string; uri: string }>("POST", "/account/two-factor/setup"),
+  confirmTwoFactor: (code: string) => call<{ recoveryCodes: string[] }>("POST", "/account/two-factor/confirm", { code }),
+  disableTwoFactor: (password: string, code: string) => call<{ ok: true }>("POST", "/account/two-factor/disable", { password, code }),
+  resetTwoFactor: (userId: string) => call<{ ok: true }>("DELETE", `/admin/users/${userId}/two-factor`),
   logout: () => call<void>("POST", "/auth/logout"),
   me: () => call<{ user: User; grants: Grant[] }>("GET", "/auth/me"),
   sites: () => call<Site[]>("GET", "/sites"),

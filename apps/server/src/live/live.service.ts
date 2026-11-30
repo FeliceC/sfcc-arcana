@@ -226,7 +226,16 @@ export class LiveService implements OnModuleDestroy {
 
   /** Closes the tabs of one session at logout. */
   endSession(token: string) {
-    for (const [ws, c] of this.clients) if (c.token === token) { ws.close(4001, "signed out"); this.clients.delete(ws); }
+    this.closeTabs((c) => c.token === token);
+  }
+
+  /** Closes the tabs of a user's other sessions, after a password change. */
+  endOtherSessions(userId: string, keepToken: string) {
+    this.closeTabs((c) => c.user.id === userId && c.token !== keepToken);
+  }
+
+  private closeTabs(matches: (client: Client) => boolean) {
+    for (const [ws, c] of this.clients) if (matches(c)) { ws.close(4001, "signed out"); this.clients.delete(ws); }
     this.schedulePresence();
   }
 

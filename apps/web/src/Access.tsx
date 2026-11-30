@@ -67,6 +67,7 @@ function Users({ me, users, roles, run }: { me: User; users: AdminUser[]; roles:
         {users.map((u) => editing === u.id ? (
           <div key={u.id} className="editing">
             <UserEdit user={u} roles={roles} isMe={u.id === me.id} onCancel={() => setEditing(null)}
+              onResetTwoFactor={() => { if (window.confirm(t("access.resetTwoFactorConfirm", { name: u.displayName }))) void run(() => api.resetTwoFactor(u.id), t("access.twoFactorReset")); }}
               onSave={async (b) => { if (await run(() => api.updateUser(u.id, b), t("access.userSaved"))) setEditing(null); }} />
           </div>
         ) : (
@@ -118,8 +119,8 @@ function UserForm({ roles, onSubmit, onCancel }: {
   );
 }
 
-function UserEdit({ user, roles, isMe, onSave, onCancel }: {
-  user: AdminUser; roles: Role[]; isMe: boolean; onCancel: () => void;
+function UserEdit({ user, roles, isMe, onSave, onCancel, onResetTwoFactor }: {
+  user: AdminUser; roles: Role[]; isMe: boolean; onCancel: () => void; onResetTwoFactor: () => void;
   onSave: (b: Partial<{ displayName: string; disabled: boolean; roleIds: string[]; password: string }>) => void;
 }) {
   const { t } = useI18n();
@@ -140,7 +141,10 @@ function UserEdit({ user, roles, isMe, onSave, onCancel }: {
           </div>
         </div>
       </div>
-      <div className="row"><button type="button" className="btn ghost" onClick={onCancel}>{t("common.cancel")}</button><button className="btn primary">{t("common.save")}</button></div>
+      <div className="row">
+        {user.twoFactor && <button type="button" className="btn ghost danger-text" onClick={onResetTwoFactor} title={t("access.resetTwoFactorHint")}>{t("access.resetTwoFactor")}</button>}
+        <button type="button" className="btn ghost" onClick={onCancel}>{t("common.cancel")}</button><button className="btn primary">{t("common.save")}</button>
+      </div>
     </form>
   );
 }

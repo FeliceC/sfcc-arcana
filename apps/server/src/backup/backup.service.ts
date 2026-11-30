@@ -14,8 +14,8 @@ import { AuditService } from "../audit/audit.service";
 import { KEYRING } from "../crypto/tokens";
 import { decryptBackup, encryptBackup, type Keyring } from "../crypto/secrets";
 
-/** Sessions are left out: they are short-lived and only useful to an attacker. */
-const EXCLUDED = new Set(["sessions"]);
+/** Sessions and sign-in challenges are left out: they are short-lived and only useful to an attacker. */
+const EXCLUDED = new Set(["sessions", "login_challenges"]);
 
 export function backupTables(): PgTable[] {
   return (Object.values(schema) as unknown[])

@@ -98,7 +98,7 @@ export function Sidebar({ hash, navigate, me, grants, sites, currentSite, inRevi
         {demo && <div className="demo" title={t("nav.demo")}><span className="dot" />{t("nav.demo")}</div>}
         <div className="me-card">
           <Avatar name={me.displayName} />
-          <div className="me-text"><b>{me.displayName}</b><small className="mono">{me.email}</small></div>
+          <a href="#/account" className="me-text" title={t("account.title")} style={{ color: "inherit", textDecoration: "none", flex: 1 }}><b>{me.displayName}</b><small className="mono">{me.email}</small></a>
           <button type="button" className="icon-btn" onClick={onLogout} aria-label={t("auth.signOut")} title={t("auth.signOut")}><Icon d={I.logout} /></button>
         </div>
         <LangSwitch />
