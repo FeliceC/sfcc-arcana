@@ -6,6 +6,8 @@ import { parseSuggestion, SuggestionsService, ValueKeyBody } from "./suggestions
 import { CurrentUser, parse, SessionGuard } from "../common/http";
 import type { SessionUser } from "../auth/auth.service";
 import { BackupService } from "../backup/backup.service";
+import { CopyInstanceService } from "./copy-instance.service";
+import { instanceType } from "../db/schema";
 
 const Item = ValueKeyBody.extend({ value: z.unknown() });
 
@@ -14,7 +16,7 @@ const Item = ValueKeyBody.extend({ value: z.unknown() });
 export class ChangesetsController {
   constructor(
     private readonly svc: ChangesetsService, private readonly backups: BackupService, private readonly perms: PermissionsService,
-    private readonly suggestions: SuggestionsService,
+    private readonly suggestions: SuggestionsService, private readonly copyInstances: CopyInstanceService,
   ) {}
 
   /** Values of a site you can't see stay hidden, as everywhere else. */
@@ -32,6 +34,17 @@ export class ChangesetsController {
   @Post()
   create(@CurrentUser() u: SessionUser, @Body() body: unknown) {
     return this.svc.create(u.id, parse(z.object({ title: z.string().min(1).max(200) }), body).title);
+  }
+
+  /** A draft changeset that brings the current values of one instance type onto another; dryRun only counts. */
+  @Post("copy-instance")
+  copyInstance(@CurrentUser() user: SessionUser, @Body() body: unknown) {
+    const instance = z.enum(instanceType.enumValues);
+    return this.copyInstances.copy(user.id, parse(z.object({
+      siteIds: z.array(z.string().uuid()).min(1).max(500), from: instance, to: instance,
+      groupIds: z.array(z.string().min(1).max(200)).max(1000).optional(), title: z.string().min(1).max(200).optional(),
+      clearMissing: z.boolean().default(false), dryRun: z.boolean().default(false),
+    }), body));
   }
 
   @Get(":id")

@@ -65,9 +65,11 @@ export class ChangesetsService {
     private readonly audit: AuditService,
   ) {}
 
-  async create(actorId: string, title: string, proposedVia?: string): Promise<Changeset> {
+  /** `auditVia` names the origin in the audit entry only, where `proposedVia` also marks the changeset as an assistant's. */
+  async create(actorId: string, title: string, proposedVia?: string, auditVia?: string): Promise<Changeset> {
     const [cs] = await this.db.insert(changesets).values({ title, authorId: actorId, proposedVia: proposedVia ?? null }).returning();
-    await this.audit.record({ actorId, action: "changeset.created", target: cs!.id, details: { title, ...(proposedVia ? { via: proposedVia } : {}) } });
+    const via = proposedVia ?? auditVia;
+    await this.audit.record({ actorId, action: "changeset.created", target: cs!.id, details: { title, ...(via ? { via } : {}) } });
     return cs!;
   }
 

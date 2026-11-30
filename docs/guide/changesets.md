@@ -103,6 +103,28 @@ and instance type), and the author of the changeset, who can comment on their ow
 Suggestions are recorded in the activity log (`changeset.suggested`, `changeset.suggestion_applied`,
 `changeset.suggestion_dismissed`) and can be sent to [webhooks](webhooks.md), with ids only, never the value.
 
+## Copying between environments
+
+To bring production the values tested on staging, or to realign development with staging, open a site in
+**Preferences** and choose **Copy between environments**. Pick the source and the target environment, the sites (the
+current one by default) and, if you want, some preference groups (none chosen means all of them).
+
+**See what changes** is a dry run: it counts the values that would be written, per site and per group, and creates nothing.
+**Create the changeset** then opens a draft changeset, authored by you, with one item per value that differs. It is
+reviewed, approved and published like any other.
+
+- A value set on the source is written on the target when the target's value is different or empty.
+- A value empty on the source but set on the target is left alone, unless you tick **Clear values missing in the
+  source**: then it is cleared on the target.
+- **Secrets are never copied.** They are listed as left out (count and preference), so a person sets them on the target
+  by hand if needed.
+- All locales are copied, not only the ones the matrix shows.
+- You need the `read` permission on the source and `edit` on the target for **every** chosen site and group, otherwise
+  the copy is refused: choose fewer groups. The button is hidden when you can't edit anything on the site.
+
+The changeset's `changeset.created` entry in the activity log carries `via: copy:<from>-><to>`. The same is available as
+`POST /api/changesets/copy-instance` with `{ siteIds, from, to, groupIds?, title?, clearMissing?, dryRun? }`.
+
 ## Approval rules
 
 A rule says: *a changeset touching **this site**, **this preference group**, **this instance type** needs **N approvals**,
