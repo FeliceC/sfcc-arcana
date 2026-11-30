@@ -14,6 +14,7 @@ import { grantAllows, PermissionsService, type Scope } from "../permissions/perm
 import { AuditService } from "../audit/audit.service";
 import { KEYRING } from "../crypto/tokens";
 import { encryptSecret, type Keyring } from "../crypto/secrets";
+import { invalidValuesMessage, valueProblem } from "../values/validate-value";
 
 export interface ItemInput {
   siteId: string;
@@ -107,6 +108,8 @@ export class ChangesetsService {
     if (!(await this.perms.can(actorId, "edit", { siteId: input.siteId, groupId: def.groupId, instanceType: input.instanceType }))) {
       throw new ForbiddenException("No edit permission for this preference");
     }
+    const problem = valueProblem(def, input.value);
+    if (problem) throw new BadRequestException(problem);
 
     await this.db.transaction(async (tx) => {
       let valuePlain: unknown = input.value;
@@ -137,7 +140,7 @@ export class ChangesetsService {
 
   /**
    * Many values at once (imports, time machine): one transaction, permissions read once, one audit entry.
-   * Same rules as setItem: author only, edit permission on each value, back to draft.
+   * Same rules as setItem: author only, edit permission on each value, values that fit their type, back to draft.
    */
   async setItems(actorId: string, changesetId: string, inputs: ItemInput[], auditAction = "changeset.items_set"): Promise<void> {
     const cs = await this.get(changesetId);
@@ -148,14 +151,17 @@ export class ChangesetsService {
       .where(inArray(preferenceDefinitions.id, [...new Set(inputs.map((i) => i.definitionId))]));
     const defById = new Map(defs.map((d) => [d.id, d]));
     const gs = await this.perms.grantsFor(actorId);
+    const problems: string[] = [];
     for (const i of inputs) {
       const def = defById.get(i.definitionId);
       if (!def) throw new BadRequestException("Unknown preference");
       if (!gs.some((g) => grantAllows(g, "edit", { siteId: i.siteId, groupId: def.groupId, instanceType: i.instanceType }))) {
         throw new ForbiddenException(`No edit permission for ${def.attributeId}`);
       }
-      if (def.isSecret && i.value !== null && typeof i.value !== "string") throw new BadRequestException("Secret values must be strings");
+      const problem = valueProblem(def, i.value);
+      if (problem) problems.push(problem);
     }
+    if (problems.length) throw new BadRequestException(invalidValuesMessage(problems));
     await this.db.transaction(async (tx) => {
       for (const batch of batches(inputs)) {
         let blobs: (typeof secretBlobs.$inferInsert)[] = [];
