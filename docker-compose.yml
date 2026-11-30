@@ -1,4 +1,4 @@
-# sfcc-arcana: `docker compose up -d` and open http://localhost:8080
+# sfcc-arcana: `docker compose up -d` and open http://localhost:7341
 # Every setting has a working default; override them in a .env file (see .env.example).
 name: sfcc-arcana
 
@@ -40,7 +40,7 @@ services:
     volumes:
       - app-data:/data
     ports:
-      - "${ARCANA_PORT:-8080}:8080"
+      - "${ARCANA_PORT:-7341}:7341"
 
   db:
     image: postgres:17-alpine

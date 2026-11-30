@@ -12,7 +12,7 @@ cd sfcc-arcana
 docker compose up -d
 ```
 
-Open http://localhost:8080 and create the first admin.
+Open http://localhost:7341 and create the first admin.
 
 ```mermaid
 flowchart LR
@@ -22,7 +22,7 @@ flowchart LR
   D --> E{Master key?}
   E -- ARCANA_MASTER_KEY / _FILE --> F[Key loaded]
   E -- none --> G[Key generated in<br/>app-data:/data/keys/master.key]
-  F --> H[UI + API + live on :8080]
+  F --> H[UI + API + live on :7341]
   G --> H
   H --> I[First visit: create the admin]
 ```
@@ -48,7 +48,7 @@ Put overrides in a `.env` file next to `docker-compose.yml` (see `.env.example`)
 
 | Variable | Default | What it does |
 |---|---|---|
-| `ARCANA_PORT` | `8080` | Port on the host |
+| `ARCANA_PORT` | `7341` | Port on the host |
 | `POSTGRES_PASSWORD` | `arcana` | Database password (the database is not published on the host) |
 | `ARCANA_MASTER_KEY_FILE` | | Path to the master key, e.g. a Docker secret. See [Security](security.md) |
 | `ARCANA_MASTER_KEY` | | The master key itself (base64, 32 bytes). Prefer the file |
@@ -130,7 +130,7 @@ original host.
 ```mermaid
 flowchart LR
   U[Browser] -- HTTPS / WSS --> P[Reverse proxy<br/>nginx, Caddy, Traefik]
-  P -- HTTP + Upgrade --> A[app :8080<br/>UI · /api · /api/live]
+  P -- HTTP + Upgrade --> A[app :7341<br/>UI · /api · /api/live]
   A --> D[(Postgres)]
 ```
 
@@ -142,7 +142,7 @@ map $http_upgrade $connection_upgrade { default upgrade; '' close; }
 server {
     # listen, server_name and TLS as usual
     location / {
-        proxy_pass http://127.0.0.1:8080;
+        proxy_pass http://127.0.0.1:7341;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -155,7 +155,7 @@ server {
 }
 ```
 
-Caddy needs nothing special: `reverse_proxy 127.0.0.1:8080`.
+Caddy needs nothing special: `reverse_proxy 127.0.0.1:7341`.
 
 With HTTPS in front, set `ARCANA_SECURE_COOKIES=true`. Run **one** app container: presence is kept in the app's memory.
 

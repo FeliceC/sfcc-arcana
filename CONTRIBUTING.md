@@ -70,8 +70,8 @@ npm run lint
 npm run typecheck
 npm test                         # server
 npm test -w @sfcc-arcana/web     # web
-npm run dev:server               # API on :8080, needs DATABASE_URL pointing to PostgreSQL
-npm run dev:web                  # UI on :5173, proxies /api to :8080
+npm run dev:server               # API on :7341, needs DATABASE_URL pointing to PostgreSQL
+npm run dev:web                  # UI on :7342, proxies /api to :7341
 ```
 
 ## Commit messages

@@ -48,7 +48,7 @@ cd sfcc-arcana
 docker compose up -d
 ```
 
-Open http://localhost:8080 and create the first admin. On first start the app:
+Open http://localhost:7341 and create the first admin. On first start the app:
 
 - applies database migrations automatically;
 - generates a master key in the `app-data` volume (`/data/keys/master.key`).

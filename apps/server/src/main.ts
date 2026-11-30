@@ -50,7 +50,7 @@ async function bootstrap() {
     done();
   });
 
-  await app.listen(Number(process.env.PORT ?? 8080), "0.0.0.0");
+  await app.listen(Number(process.env.PORT ?? 7341), "0.0.0.0");
 }
 
 void bootstrap();

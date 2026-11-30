@@ -22,7 +22,7 @@ COPY --chown=node:node --from=build /app/apps/web/dist apps/web/dist
 RUN mkdir -p /data/keys && chown -R node:node /data
 USER node
 VOLUME ["/data"]
-EXPOSE 8080
+EXPOSE 7341
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s \
-  CMD wget -qO- http://127.0.0.1:8080/api/health || exit 1
+  CMD wget -qO- http://127.0.0.1:7341/api/health || exit 1
 CMD ["node", "apps/server/dist/main.js"]
