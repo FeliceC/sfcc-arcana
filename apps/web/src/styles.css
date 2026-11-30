@@ -690,6 +690,12 @@ button.tree-node.env:not(.on):hover { border-color: color-mix(in oklab, var(--ac
 .imp-steps li.wait { opacity: .7; }
 .callout { display: block; margin: 14px 0; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--w-line-2); background: var(--w-bg); }
 .callout p { margin: 4px 0 0; color: var(--muted); }
+.row-actions { white-space: nowrap; text-align: right; }
+.wh-events { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 20px; border: 0; padding: 0; margin: 12px 0; }
+.wh-events legend { font-weight: 600; margin-bottom: 6px; }
+.wh-group { display: flex; flex-direction: column; gap: 3px; }
+.wh-group label { display: flex; gap: 6px; align-items: center; }
+.wh-group-head { margin-bottom: 2px; }
 .callout.bad { border-color: color-mix(in oklab, var(--danger) 35%, transparent); background: color-mix(in oklab, var(--danger) 6%, var(--w-bg)); }
 .callout.bad b { color: var(--danger); }
 .callout.choice { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; border-color: color-mix(in oklab, var(--action) 35%, transparent); }

@@ -42,6 +42,17 @@ export interface SfccEnv {
 }
 /** The instance type is derived from the organization ID on the server. */
 export interface SfccEnvInput { name: string; shortCode: string; organizationId: string; clientId?: string | null; clientSecret?: string | null }
+export interface WebhookEndpoint {
+  id: string; name: string; url: string; events: string[]; enabled: boolean; hasHeaders: boolean;
+  consecutiveFailures: number; disabledReason: string | null; createdAt: string; deliveries: Partial<Record<"pending" | "delivered" | "failed", number>>;
+}
+/** `headers` left out keeps the stored ones, null removes them. */
+export interface WebhookInput { name: string; url: string; events: string[]; enabled?: boolean; headers?: Record<string, string> | null }
+export interface WebhookDelivery {
+  id: string; event: string; status: "pending" | "delivered" | "failed"; attempts: number; lastStatusCode: number | null;
+  lastError: string | null; responseSnippet: string | null; durationMs: number | null; createdAt: string; nextAttemptAt: string;
+}
+export interface InboundWebhook { id: string; name: string; action: string; enabled: boolean; createdBy: string | null; lastUsedAt: string | null; createdAt: string }
 export interface Policy { siteId: string | null; groupId: string | null; instanceType: InstanceType | null; requiredApprovals: number; allowSelfApproval: boolean }
 export interface Snapshot { id: string; trigger: string; checksum: string; createdAt: string; storageUri: string; createdBy: string | null; bytes: number | null; missing: boolean }
 export interface BackupSchedule { everyHours: number; at: string | null; keep: number; updatedAt: string | null; next: string | null }
@@ -155,6 +166,19 @@ export const api = {
   askAssistant: (b: { conversationId?: string; message: string; site?: string }) => call<AssistantTurn>("POST", "/assistant/chat", b),
   assistantSettings: () => call<AssistantSettings>("GET", "/admin/assistant"),
   saveAssistantSettings: (b: { enabled: boolean; effort: AssistantSettings["effort"]; maxLevel: AssistantSettings["maxLevel"]; apiKey?: string }) => call<AssistantSettings>("PUT", "/admin/assistant", b),
+  webhooks: () => call<{ endpoints: WebhookEndpoint[]; allowedNetworks: string[]; events: { event: string; group: string }[] }>("GET", "/admin/webhooks"),
+  createWebhook: (b: WebhookInput) => call<{ id: string; secret: string }>("POST", "/admin/webhooks", b),
+  updateWebhook: (id: string, b: WebhookInput) => call<{ ok: true }>("PUT", `/admin/webhooks/${id}`, b),
+  deleteWebhook: (id: string) => call<{ ok: true }>("DELETE", `/admin/webhooks/${id}`),
+  rotateWebhookSecret: (id: string) => call<{ secret: string }>("POST", `/admin/webhooks/${id}/secret`),
+  testWebhook: (id: string) => call<WebhookDelivery>("POST", `/admin/webhooks/${id}/test`),
+  webhookDeliveries: (id: string) => call<WebhookDelivery[]>("GET", `/admin/webhooks/${id}/deliveries`),
+  retryWebhookDelivery: (id: string) => call<{ ok: true }>("POST", `/admin/webhooks/deliveries/${id}/retry`),
+  saveWebhookNetworks: (entries: string[]) => call<string[]>("PUT", "/admin/webhooks/networks", { entries }),
+  inboundWebhooks: () => call<{ hooks: InboundWebhook[]; actions: { action: string; description: string; kind: "read" | "propose" }[] }>("GET", "/admin/inbound-webhooks"),
+  createInboundWebhook: (b: { name: string; action: string }) => call<{ id: string; token: string }>("POST", "/admin/inbound-webhooks", b),
+  setInboundWebhookEnabled: (id: string, enabled: boolean) => call<{ ok: true }>("PUT", `/admin/inbound-webhooks/${id}`, { enabled }),
+  deleteInboundWebhook: (id: string) => call<{ ok: true }>("DELETE", `/admin/inbound-webhooks/${id}`),
   tokens: () => call<ApiToken[]>("GET", "/tokens"),
   createToken: (b: { name: string; level: ApiToken["level"]; days: number }) => call<ApiToken & { token: string }>("POST", "/tokens", b),
   revokeToken: (id: string) => call<{ ok: true }>("DELETE", `/tokens/${id}`),

@@ -20,6 +20,7 @@ const I = {
   tokens: <><circle cx="5.5" cy="10.5" r="2.5" /><path d="m7.3 8.7 5.2-5.2M10.5 5.5l1.5 1.5" /></>,
   drift: <><path d="M2.5 8h2l1.5-4 3 8 1.5-4h3" /></>,
   sso: <><circle cx="5.5" cy="8" r="2.5" /><path d="M8 8h6M12 8v2.5M14 8v2" /></>,
+  webhooks: <><circle cx="4" cy="11.5" r="1.8" /><circle cx="12" cy="11.5" r="1.8" /><circle cx="8" cy="4" r="1.8" /><path d="M7 5.6 4.9 9.9M9 5.6l2.1 4.3M5.8 11.5h4.4" /></>,
   logout: <><path d="M6 13.5H3.5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1H6" /><path d="M10 11l3-3-3-3M13 8H6" /></>,
   chevron: <path d="m4.5 6.25 3.5 3.5 3.5-3.5" />,
   check: <path d="m4 8.4 2.6 2.6L12 5.4" />,
@@ -102,6 +103,7 @@ export function Sidebar({ hash, navigate, me, grants, sites, currentSite, inRevi
           {item("#/sso", "sso", t("nav.sso"))}
           {item("#/assistant-settings", "assistant", t("nav.assistantSettings"))}
           {item("#/rules", "rules", t("nav.rules"))}
+          {item("#/webhooks", "webhooks", t("nav.webhooks"))}
           {item("#/audit", "audit", t("nav.audit"))}
         </nav>
       )}

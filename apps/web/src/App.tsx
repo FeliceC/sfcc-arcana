@@ -12,6 +12,7 @@ import { Sso } from "./Sso";
 import { Drift } from "./Drift";
 import { Tokens } from "./Tokens";
 import { AssistantAdmin, AssistantDock } from "./Assistant";
+import { Webhooks } from "./Webhooks";
 import { Import } from "./Import";
 import { SitesAdmin } from "./SitesAdmin";
 import { I18nProvider, useI18n } from "./i18n";
@@ -142,6 +143,8 @@ function Shell() {
     view = <Rules sites={sites} defs={defs} toast={toast} />;
   } else if (section === "connections" && isAdmin) {
     view = <Connections toast={toast} />;
+  } else if (section === "webhooks" && isAdmin) {
+    view = <Webhooks toast={toast} />;
   } else if (section === "sso" && isAdmin) {
     view = <Sso toast={toast} />;
   } else if (section === "audit" && isAdmin) {
