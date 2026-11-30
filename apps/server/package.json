@@ -14,7 +14,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
     "@fastify/cookie": "^11.1.5",
-    "@fastify/static": "^10.1.12",
+    "@fastify/static": "^11.0.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@nestjs/common": "^11.2.12",
     "@nestjs/core": "^11.2.12",
