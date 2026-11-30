@@ -63,7 +63,7 @@ Put overrides in a `.env` file next to `docker-compose.yml` (see `.env.example`)
 | `ARCANA_SECURE_COOKIES` | `false` | `true` when users reach the app over HTTPS |
 | `ARCANA_ALLOWED_ORIGINS` | | Extra origins allowed to open the live connection. The host of `ARCANA_PUBLIC_URL` is always allowed: set one of the two behind a proxy or tunnel that rewrites the Host header (for example Cloudflare Tunnel), or presence and live updates stay off |
 | `ARCANA_DEFAULT_REQUIRED_APPROVALS` | `1` | Approvals needed when no approval rule matches |
-| `ARCANA_SCHEDULER_MS` | `30000` | How often scheduled publications are checked |
+| `ARCANA_SCHEDULER_MS` | `30000` | How often scheduled publications and the daily drift check are checked |
 | `ARCANA_PUBLIC_URL` | | Public address of the app, e.g. `https://arcana.example.com` (needed for single sign-on) |
 | `ARCANA_OIDC_ISSUER` | | OpenID Connect issuer URL; setting it (with the client id) turns single sign-on on |
 | `ARCANA_OIDC_CLIENT_ID` | | Client id registered at the provider |

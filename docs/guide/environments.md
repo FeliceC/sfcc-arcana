@@ -107,4 +107,21 @@ searchable; each person sees only the sites and groups they may read. Difference
 and **take SFCC's values into a changeset**, which then goes through the usual approvals, or publish sfcc-arcana's value.
 
 Secret values never appear in a drift report. Values SFCC masks (password type) can't be compared and are listed as such.
-Localized values are not compared yet. A scheduled check is not built: checks run when someone asks.
+Localized values are not compared yet.
+
+### Daily check
+
+An admin can turn on a **daily check** on the Drift page: tick it, pick the time and save; the page then shows when the next
+run is. It is off by default. The time is typed in your own time zone and stored in UTC; the server runs it on the first
+scheduler tick (every 30 seconds, `ARCANA_SCHEDULER_MS`) after that time.
+
+- Every connection with a client id and secret is checked, one at a time. A connection that fails (for example missing
+  credentials) is recorded as failed and the others are still checked.
+- It runs at most once a day, even across restarts: the time of the last run is stored before SFCC is read. Saving a
+  new time counts from the save, as for automatic backups.
+- It runs as the **system**, not as a person: the audit log shows "System" and `trigger: scheduled` on `drift.checked`.
+- Each connection's card shows the last scheduled result (when, how many differences, how many groups SFCC refused,
+  **Review**), and the **Drift** item in the sidebar shows how many connections the last scheduled check found
+  different. A check by hand doesn't change these; turning the daily check off clears them.
+- When a check (scheduled or by hand) finds differences, sfcc-arcana records `drift.detected` with the connection and the
+  counts by kind, never values. Subscribe a [webhook](webhooks.md) to it to be told in Slack or n8n.

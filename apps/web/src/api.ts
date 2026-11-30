@@ -107,7 +107,14 @@ export interface SfccSendState {
   publications: { id: string; environmentId: string; status: "pending" | "running" | "succeeded" | "failed"; startedAt: string | null; finishedAt: string | null;
     log: { skippedLocalized: number; groups: { site: string; groupId: string; instanceType: InstanceType; attributes: string[]; verified?: boolean; mismatched?: string[]; error?: string }[] } | null }[];
 }
-export interface DriftOverview { environmentId: string; name: string; kind: InstanceType; hasSecret: boolean; lastRunAt: string | null; differences: number | null; failedReads: number | null }
+export interface ScheduledDriftResult { environmentId: string; runAt: string; reportId: string | null; differences: number | null; failedReads: number | null; error: string | null }
+export interface DriftOverview {
+  environmentId: string; name: string; kind: InstanceType; hasSecret: boolean; lastRunAt: string | null; differences: number | null; failedReads: number | null;
+  scheduled: ScheduledDriftResult | null;
+}
+export interface DriftSchedule { enabled: boolean; at: string; updatedAt: string | null; lastRunAt: string | null; next: string | null }
+/** Connections whose last scheduled check found differences. */
+export const countDriftAlerts = (overview: DriftOverview[]) => overview.filter((o) => (o.scheduled?.differences ?? 0) > 0).length;
 export interface DriftReport {
   id: string; environmentId: string; runAt: string; instanceType: InstanceType; reads: number; failedReads: number; skippedLocalized: number;
   items: { siteId: string; site: string; groupId: string; attributeId: string | null; definitionId: string | null;
@@ -201,6 +208,8 @@ export const api = {
   sendToSfcc: (changesetId: string, environmentId: string) => call<SfccSendState["publications"][number]>("POST", `/changesets/${changesetId}/sfcc`, { environmentId }),
   driftOverview: () => call<DriftOverview[]>("GET", "/drift"),
   driftReport: (environmentId: string) => call<DriftReport | null>("GET", `/drift/${environmentId}`),
+  driftSchedule: () => call<DriftSchedule>("GET", "/drift/schedule"),
+  setDriftSchedule: (s: { enabled: boolean; at: string }) => call<DriftSchedule>("PUT", "/drift/schedule", s),
   runDrift: (environmentId: string) => call<DriftReport>("POST", `/drift/${environmentId}/run`),
   adoptDrift: (reportId: string, picks: { siteId: string; definitionId: string }[]) => call<{ changesetId: string; items: number }>("POST", `/drift/reports/${reportId}/adopt`, { picks }),
   ssoSettings: () => call<SsoSettings>("GET", "/admin/sso"),
