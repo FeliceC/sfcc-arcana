@@ -9,6 +9,10 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    # Major versions need code changes: upgrade them by hand, in their own pull request.
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
     groups:
       minor-and-patch:
         update-types: [minor, patch]
