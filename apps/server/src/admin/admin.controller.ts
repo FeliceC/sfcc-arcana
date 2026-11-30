@@ -4,6 +4,7 @@ import { AdminService } from "./admin.service";
 import { CurrentUser, parse, SessionGuard } from "../common/http";
 import type { SessionUser } from "../auth/auth.service";
 import { PermissionsService } from "../permissions/permissions.service";
+import { TwoFactorService } from "../auth/two-factor.service";
 import { permissionAction, instanceType } from "../db/schema";
 
 const Instance = z.enum(instanceType.enumValues).nullable().optional();
@@ -25,7 +26,7 @@ const Policy = z.object({
 @Controller("admin")
 @UseGuards(SessionGuard)
 export class AdminController {
-  constructor(private readonly svc: AdminService, private readonly perms: PermissionsService) {}
+  constructor(private readonly svc: AdminService, private readonly perms: PermissionsService, private readonly twoFactor: TwoFactorService) {}
 
   private async admin(u: SessionUser) {
     if (!(await this.perms.can(u.id, "admin"))) throw new ForbiddenException("Admin permission required");
@@ -54,6 +55,14 @@ export class AdminController {
     }), body);
     if (b.roleIds) await this.svc.rolesExist(b.roleIds);
     await this.svc.updateUser(u.id, id, b);
+    return { ok: true };
+  }
+
+  /** For someone who lost their authenticator: they sign in with the password alone, then set two-factor up again. */
+  @Delete("users/:id/two-factor")
+  async resetTwoFactor(@CurrentUser() u: SessionUser, @Param("id") id: string) {
+    await this.admin(u);
+    await this.twoFactor.reset(u.id, id);
     return { ok: true };
   }
 

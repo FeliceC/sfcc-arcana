@@ -13,6 +13,7 @@ const OIDC_COOKIE = "arcana_oidc";
 const oidcCookieOpts = { path: "/api/auth/oidc", httpOnly: true, sameSite: "lax" as const, secure: process.env.ARCANA_SECURE_COOKIES === "true", maxAge: 600 };
 
 const Credentials = z.object({ email: z.string().email(), password: z.string().min(1) });
+const SecondStep = z.object({ challenge: z.string().min(1).max(200), code: z.string().min(1).max(40) });
 const Setup = z.object({ email: z.string().email(), displayName: z.string().min(1), password: z.string().min(12) });
 
 const cookieOpts = {
@@ -45,7 +46,18 @@ export class AuthController {
   @HttpCode(200)
   async login(@Body() body: unknown, @Req() req: FastifyRequest, @Res({ passthrough: true }) res: FastifyReply) {
     const b = parse(Credentials, body);
-    const { token, user } = await this.auth.login(b.email, b.password, req.ip);
+    const result = await this.auth.signIn(b.email, b.password, req.ip);
+    if ("challenge" in result) return { challenge: result.challenge };
+    res.setCookie(SESSION_COOKIE, result.token, cookieOpts);
+    return { user: result.user };
+  }
+
+  /** Second step for accounts with two-factor on: the challenge from /login and a TOTP or recovery code. */
+  @Post("login/two-factor")
+  @HttpCode(200)
+  async loginTwoFactor(@Body() body: unknown, @Req() req: FastifyRequest, @Res({ passthrough: true }) res: FastifyReply) {
+    const b = parse(SecondStep, body);
+    const { token, user } = await this.auth.completeSignIn({ challenge: b.challenge, code: b.code, ip: req.ip });
     res.setCookie(SESSION_COOKIE, token, cookieOpts);
     return { user };
   }

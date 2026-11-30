@@ -1,6 +1,6 @@
 # Backups and restore
 
-A backup is a logical copy of every table (except sign-in sessions) as gzipped JSON, read in one transaction, then
+A backup is a logical copy of every table (except sign-in sessions and pending two-factor sign-ins) as gzipped JSON, read in one transaction, then
 **encrypted whole** with the master key (AES-256-GCM) and written as `<name>.json.gz.enc`, with a SHA-256 checksum checked
 on download and on restore. Without the key a backup file is unreadable: no emails, values or history in clear, and a
 changed byte or a different key makes it fail to open.

@@ -8,6 +8,7 @@ import type { Database } from "../src/db/types";
 import type { Keyring } from "../src/crypto/secrets";
 import { AuditService } from "../src/audit/audit.service";
 import { AuthService } from "../src/auth/auth.service";
+import { TwoFactorService } from "../src/auth/two-factor.service";
 import { PermissionsService } from "../src/permissions/permissions.service";
 import { ChangesetsService } from "../src/changesets/changesets.service";
 import { SuggestionsService } from "../src/changesets/suggestions.service";
@@ -23,9 +24,10 @@ export async function makeApp() {
   const audit = new AuditService(db);
   const perms = new PermissionsService(db);
   const changesets = new ChangesetsService(db, keyring, perms, audit);
+  const twoFactor = new TwoFactorService(db, keyring, audit);
   return {
-    db, keyring, audit, perms,
-    auth: new AuthService(db, audit),
+    db, keyring, audit, perms, twoFactor,
+    auth: new AuthService(db, audit, twoFactor),
     changesets,
     suggestions: new SuggestionsService(db, changesets, perms, audit),
     values: new ValuesService(db, keyring, perms, audit),

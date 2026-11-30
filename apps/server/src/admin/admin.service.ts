@@ -42,11 +42,11 @@ export class AdminService {
   async listUsers() {
     const us = await this.db.select({
       id: users.id, email: users.email, displayName: users.displayName, disabled: users.disabled, createdAt: users.createdAt,
-      oidcSubject: users.oidcSubject, passwordHash: users.passwordHash,
+      oidcSubject: users.oidcSubject, passwordHash: users.passwordHash, totpEnabledAt: users.totpEnabledAt,
     }).from(users).orderBy(users.displayName);
     const links = await this.db.select().from(userRoles);
-    return us.map(({ oidcSubject, passwordHash, ...u }) => ({
-      ...u, sso: oidcSubject !== null, hasPassword: passwordHash !== null,
+    return us.map(({ oidcSubject, passwordHash, totpEnabledAt, ...u }) => ({
+      ...u, sso: oidcSubject !== null, hasPassword: passwordHash !== null, twoFactor: totpEnabledAt !== null,
       roleIds: links.filter((l) => l.userId === u.id).map((l) => l.roleId),
     }));
   }
@@ -184,7 +184,7 @@ export class AdminService {
     const valid = (xs: string[]) => xs.filter((x) => uuidRe.test(x));
     const cs = valid(ids("changeset."));
     if (cs.length) for (const r of await this.db.select({ id: changesets.id, l: changesets.title }).from(changesets).where(inArray(changesets.id, cs))) labels.set(r.id, r.l);
-    const us = valid([...ids("user."), ...ids("setup.")]);
+    const us = valid([...ids("user."), ...ids("setup."), ...ids("auth.totp_reset")]);
     if (us.length) for (const r of await this.db.select({ id: users.id, l: users.displayName }).from(users).where(inArray(users.id, us))) labels.set(r.id, r.l);
     const rs = valid(ids("role."));
     if (rs.length) for (const r of await this.db.select({ id: roles.id, l: roles.name }).from(roles).where(inArray(roles.id, rs))) labels.set(r.id, r.l);

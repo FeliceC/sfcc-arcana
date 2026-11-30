@@ -65,6 +65,49 @@ dry run never shows a credential in clear.
   `ARCANA_SESSION_HOURS` (12). Set `ARCANA_SECURE_COOKIES=true` behind HTTPS.
 - Disabling a user ends their sessions at the next request, and closes their live connections within a heartbeat.
 
+## Account security
+
+Everyone with a local password finds **their account page** by clicking their name at the bottom of the sidebar. People
+who sign in with single sign-on have no password here: their provider handles password and multi-factor sign-in.
+
+### Changing your password
+
+Type the current password and the new one (at least 12 characters). A wrong current password is refused with the same
+message whatever the reason. On success this browser stays signed in, every other session of yours ends at once and its
+open tabs are closed. The change is written to the audit log, without the password. Admins can still set a new password
+for someone else from **Users and roles**.
+
+### Two-factor authentication (TOTP)
+
+Optional, per person, for local accounts. It works with any authenticator app (Google Authenticator, 1Password, Authy,
+Bitwarden…): codes of 6 digits, renewed every 30 seconds (RFC 6238, SHA-1).
+
+1. **Set up** shows a QR code, and the key to type in if the app can't scan it.
+2. Type the code the app shows: two-factor is on.
+3. Eight **recovery codes** appear, **only this once**. Save them in a password manager: each one replaces a code once,
+   if the phone is lost.
+
+From then on, signing in takes two steps: the password, then a code. The password alone never opens a session: it gives a
+sign-in challenge that lasts 5 minutes and is good for one session only.
+
+- A code from the previous or the next 30 seconds is accepted (clocks drift); a code already used is refused, even within
+  its 30 seconds.
+- After 5 wrong codes the challenge is void and the password must be typed again; more than 10 wrong codes in 5 minutes
+  refuse further codes for that person until older challenges expire. Every wrong code is in the audit log as a failed
+  sign-in.
+- The secret is encrypted with the master key, like the other secrets, and bound to its user. Recovery codes are kept
+  only as SHA-256 hashes.
+- Turning two-factor off needs the password **and** a code (or a recovery code), so a browser left open is not enough.
+- API tokens and MCP tokens are separate credentials and are not affected. Single sign-on is not affected either: the
+  provider does its own multi-factor check.
+
+**Lost phone and no recovery codes?** An admin opens the person in **Users and roles → Edit** and clicks
+**Reset two-factor**: the person signs in with the password alone, and can set two-factor up again. The reset is in the
+audit log. Requiring two-factor for admins is not available yet.
+
+Password changes, two-factor on and off, admin resets and the use of recovery codes are in the audit log; none of them is
+ever sent to outgoing webhooks.
+
 ## Audit log
 
 Writes are recorded with actor, time, IP and details: sign-ins (also failed ones), changeset steps, approvals,

@@ -5,6 +5,7 @@ import { Preferences } from "./Preferences";
 import { ChangesetDetail, ChangesetList } from "./Changesets";
 import { Backups } from "./Backups";
 import { Access } from "./Access";
+import { Account } from "./Account";
 import { Rules } from "./Rules";
 import { Audit } from "./Audit";
 import { Connections } from "./Connections";
@@ -167,6 +168,7 @@ function SectionView({ section, id, site, me, grants, sites, defs, draft, naviga
     "manage-sites": { allowed: can(grants, "manage_sites"), render: () => <SitesAdmin sites={sites} isAdmin={isAdmin} onChanged={reloadCatalog} toast={toast} navigate={navigate} /> },
     drift: { allowed: can(grants, "read"), render: () => <Drift grants={grants} navigate={navigate} toast={toast} onAlerts={onDriftAlerts} /> },
     "assistant-settings": { allowed: isAdmin, render: () => <AssistantAdmin toast={toast} /> },
+    account: { allowed: true, render: () => <Account toast={toast} /> },
     tokens: { allowed: grants.length > 0, render: () => <Tokens toast={toast} /> },
     backups: { allowed: true, render: () => <Backups toast={toast} sites={sites} grants={grants} navigate={navigate} /> },
     access: { allowed: isAdmin, render: () => <Access me={me} sites={sites} defs={defs} toast={toast} onChanged={refreshGrants} /> },

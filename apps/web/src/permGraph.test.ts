@@ -8,8 +8,8 @@ const roles: Role[] = [
   { id: "r2", name: "Readers", description: null, memberCount: 1, grants: [{ action: "read", siteId: null, groupId: null, instanceType: null }] },
 ];
 const users: AdminUser[] = [
-  { id: "u1", email: "m@x", displayName: "Mario", disabled: false, createdAt: "", roleIds: ["r1"], sso: true, hasPassword: false },
-  { id: "u2", email: "l@x", displayName: "Lia", disabled: false, createdAt: "", roleIds: ["r2"], sso: false, hasPassword: true },
+  { id: "u1", email: "m@x", displayName: "Mario", disabled: false, createdAt: "", roleIds: ["r1"], sso: true, hasPassword: false, twoFactor: false },
+  { id: "u2", email: "l@x", displayName: "Lia", disabled: false, createdAt: "", roleIds: ["r2"], sso: false, hasPassword: true, twoFactor: false },
 ];
 const label = (kind: string, value?: string) => value ?? kind;
 

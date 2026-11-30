@@ -9,6 +9,8 @@ import { HealthController } from "./health/health.controller";
 import { AuditService } from "./audit/audit.service";
 import { AuthService } from "./auth/auth.service";
 import { AuthController } from "./auth/auth.controller";
+import { AccountController } from "./auth/account.controller";
+import { TwoFactorService } from "./auth/two-factor.service";
 import { PermissionsService } from "./permissions/permissions.service";
 import { ChangesetsService } from "./changesets/changesets.service";
 import { ChangesetsController } from "./changesets/changesets.controller";
@@ -51,9 +53,9 @@ import { InboundWebhooksService } from "./webhooks/inbound.service";
 
 @Module({
   imports: [CryptoModule, DatabaseModule],
-  controllers: [HealthController, AuthController, CatalogController, ChangesetsController, BackupController, AdminController, EnvironmentsController, ExportController, SitesController, ImportController, RestoreController, SsoController, DriftController, SfccPublishController, ApiTokensController, McpController, AssistantSettingsController, AssistantController, WebhooksController, InboundWebhooksAdminController, InboundWebhooksController],
+  controllers: [HealthController, AuthController, AccountController, CatalogController, ChangesetsController, BackupController, AdminController, EnvironmentsController, ExportController, SitesController, ImportController, RestoreController, SsoController, DriftController, SfccPublishController, ApiTokensController, McpController, AssistantSettingsController, AssistantController, WebhooksController, InboundWebhooksAdminController, InboundWebhooksController],
   providers: [
-    AuditService, AuthService, PermissionsService, ChangesetsService, SuggestionsService, CopyInstanceService, ValuesService,
+    AuditService, AuthService, PermissionsService, TwoFactorService, PermissionsService, ChangesetsService, SuggestionsService, ValuesService,
     BackupService, DemoService, SessionGuard, AdminService, EnvironmentsService, ExportService, SchedulerService, SitesService, ImportService, LiveService, OidcService, RestoreService, DriftService, SfccPublishService, ApiTokensService, ArcanaTools, AssistantSettingsService, AssistantService, WebhooksService, InboundWebhooksService,
   ],
 })

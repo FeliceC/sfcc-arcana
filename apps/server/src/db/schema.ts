@@ -24,6 +24,11 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash"), // null for OIDC-only users
   oidcSubject: text("oidc_subject").unique(),
   disabled: boolean("disabled").notNull().default(false),
+  /** Encrypted TOTP secret: pending while totpEnabledAt is null, in use once it is set. */
+  totpSecretId: uuid("totp_secret_id").references(() => secretBlobs.id),
+  totpEnabledAt: timestamp("totp_enabled_at", { withTimezone: true }),
+  /** Time step of the last accepted code: a code is accepted only for a later step, so it can't be replayed. */
+  totpLastCounter: integer("totp_last_counter"),
   createdAt: createdAt(),
 });
 
@@ -227,6 +232,28 @@ export const sessions = pgTable("sessions", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: createdAt(),
 });
+
+/** One-time codes for when the authenticator is lost. Only a SHA-256 of each code is stored. */
+export const recoveryCodes = pgTable("recovery_codes", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  codeHash: text("code_hash").notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [index("recovery_codes_user_idx").on(t.userId)]);
+
+/**
+ * The step between a correct password and a two-factor code. Only a SHA-256 of the token is stored. A challenge that ran
+ * out of attempts stays until it expires, so its wrong codes still count towards the user's limit.
+ */
+export const loginChallenges = pgTable("login_challenges", {
+  id: id(),
+  tokenHash: text("token_hash").notNull().unique(),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  attempts: integer("attempts").notNull().default(0),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("login_challenges_user_idx").on(t.userId)]);
 
 /**
  * Proposed values inside a changeset. They become preference_value_versions
