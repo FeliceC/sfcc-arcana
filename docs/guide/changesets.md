@@ -53,6 +53,26 @@ sequenceDiagram
 Today **publish makes the values current inside sfcc-arcana** (history, export, matrix). Sending them to SFCC, through the
 direct connector or the CI export, is the next step: see [Environments](environments.md).
 
+### Values are checked against their type
+
+Every value that enters a changeset is checked against its preference's type, whichever way it comes: the editor, the
+API, an assistant (MCP), an import or an incoming webhook, a time machine or backup restore, a drift take-over, or a
+suggestion. A value that doesn't fit is refused with a message that names the preference and the type it expects, such
+as `abandonedCartInactivityTime expects an integer`; a batch with one wrong value is refused whole, and nothing is saved.
+
+| Type | Accepted |
+| --- | --- |
+| string, text, html, email, image, password, date, datetime | text |
+| int | a whole number |
+| double, quantity | a number |
+| money | a number, or its text |
+| boolean | `true` or `false` |
+| enum-of-string, enum-of-int | one of the values the metadata lists (empty leaves it unset) |
+| set-of-string, set-of-int, set-of-double | a list of text, whole numbers, numbers (numbers may be given as text) |
+
+An empty value (`null`) always passes: it clears the value. A type sfcc-arcana doesn't know is not checked, so a new SFCC
+type never blocks you. In an import, a value that doesn't fit is listed among the invalid values and left out.
+
 ### JSON values
 
 A text preference whose value is valid JSON opens in a JSON editor: indented, checked as you type ("line 3, column 3: a
