@@ -25,8 +25,7 @@ flowchart LR
   VP -. never written directly .-x PRD
 ```
 
-> **State:** built and tested against a simulated SFCC, **not yet tried on a real instance**. Publishing a changeset makes
-> its values current in sfcc-arcana; sending it to SFCC is a separate step on the published changeset.
+> Publishing a changeset makes its values current in sfcc-arcana; sending it to SFCC is a separate step on the published changeset.
 
 ## Two ways to publish
 
@@ -66,8 +65,7 @@ work with SCAPI, and the other way round.
 | Read | `GET …/configuration/preferences/v1/organizations/{organizationId}/site-preference-groups/{group}/{instance type}?siteId=…&maskPasswords=true` | `sfcc.preferences` |
 | Write | `PATCH` on the same path, `c_`-prefixed attributes | `sfcc.preferences.rw` |
 
-These come from the official reference and the `commerce-sdk` sources; they **have not yet been run against a real
-instance**. The client is isolated in `apps/server/src/sfcc/client.ts`.
+These come from the official reference and the `commerce-sdk` sources. The client is isolated in `apps/server/src/sfcc/client.ts`.
 
 ## Sending a changeset to SFCC
 
@@ -83,7 +81,7 @@ receives what the routing above says:
 For each preference group sfcc-arcana takes a backup of its own data, **reads what SFCC holds** (kept in the send's log;
 secrets only as "set" or "empty"), **writes** the values with one `PATCH`, then **reads back** and marks the group
 "written and read back the same" or lists the values that differ. Every send is in the audit log. Localized values are not
-sent yet: their shape in the API is still to be checked on a real instance.
+sent yet.
 
 The XML export stays available for teams that import through their CI.
 

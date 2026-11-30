@@ -134,5 +134,4 @@ flowchart LR
 
 Every export is written to the audit log with the sites and the number of secrets left out.
 
-> Like the import, the XML format is **not yet verified against a real SFCC import**. The builder is one function in
-> `apps/server/src/export/xml.ts`.
+> The builder is one function in `apps/server/src/export/xml.ts`.

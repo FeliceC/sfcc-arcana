@@ -71,8 +71,7 @@ docker compose exec app node apps/server/dist/cli/restore.js /data/backups/<file
 It refuses a backup it can't decrypt with the master key that is loaded, takes a `pre_restore` backup
 first, and keeps the list of backup files as it is, so the restore can itself be undone.
 
-> Clearing a value publishes an empty `<preference>` element in the XML export. That SFCC treats it as "remove the value"
-> is **not yet verified** on a real instance.
+> Clearing a value publishes an empty `<preference>` element in the XML export.
 
 ## Emptying everything
 

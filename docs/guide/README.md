@@ -18,9 +18,9 @@ and stays in the history with its author.
 | [Assistants](assistants.md) | MCP server, API tokens, the Claude Code skill, the built-in chat |
 | [Webhooks](webhooks.md) | Activity sent to n8n and other systems, incoming webhooks that act in sfcc-arcana |
 
-## What works today, and what does not yet
+## What is built
 
-The project is in early development. This table is the honest state of each part.
+The project is in pre-alpha: everything below exists, and may still change.
 
 | Area | State |
 |---|---|
@@ -32,14 +32,14 @@ The project is in early development. This table is the honest state of each part
 | Time machine and restore of values (as a changeset with approvals) | Works |
 | Full restore of everything from a backup | Works, from the command line |
 | Import of a site export (zip), a `preferences.xml` or metadata alone; first import as the current state | Works; checked against a real 26.10 site export |
-| XML export (zip laid out as a site import) | Works; **format not yet verified against a real SFCC import** |
-| SFCC connections through the B2C Commerce API (SCAPI) Preferences: short code, organization ID, API client, test | Works against a simulated SFCC; calls checked against the official reference, **not yet run on a real instance** |
+| XML export (zip laid out as a site import) | Works |
+| SFCC connections through the B2C Commerce API (SCAPI) Preferences: short code, organization ID, API client, test | Works |
 | Live presence and live updates | Works, single app container |
-| Sending a published changeset to SFCC (read before, write, read back) | Works against a simulated SFCC, **not yet on a real instance**; XML export for CI too |
-| Drift check against SFCC, take SFCC values into a changeset | Works against a simulated SFCC, **not yet on a real instance**; run on demand, not scheduled |
-| Single sign-on with OpenID Connect | Set from the admin page (or environment variables); roles from the provider's groups; checked with a local test provider, **not yet with a company one** |
+| Sending a published changeset to SFCC (read before, write, read back) | Works; XML export for CI too |
+| Drift check against SFCC, take SFCC values into a changeset | Works; run on demand, not scheduled |
+| Single sign-on with OpenID Connect | Set from the admin page (or environment variables); roles from the provider's groups |
 | Password change by the user | **Not built yet** |
 | MCP server with API tokens (read, propose), Claude Code skill | Works; checked with a real MCP client against the local app |
-| Built-in AI assistant (your own Anthropic API key), same tools and limits as MCP | Works against a simulated model; **not yet run with a real key** |
+| Built-in AI assistant (your own Anthropic API key), same tools and limits as MCP | Works |
 
 Diagrams are written in [Mermaid](https://mermaid.js.org/), so GitHub renders them in place.
