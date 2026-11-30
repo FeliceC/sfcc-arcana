@@ -8,11 +8,19 @@
     "build": "npm run build -w @sfcc-arcana/server && npm run build -w @sfcc-arcana/web",
     "test": "npm test -w @sfcc-arcana/server",
     "typecheck": "npm run typecheck -w @sfcc-arcana/server && npm run typecheck -w @sfcc-arcana/web",
+    "lint": "eslint apps",
     "dev:server": "npm run dev -w @sfcc-arcana/server",
     "dev:web": "npm run dev -w @sfcc-arcana/web"
   },
   "engines": {
     "node": ">=22"
   },
-  "license": "AGPL-3.0-only"
+  "license": "AGPL-3.0-only",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
+    "typescript-eslint": "^8.74.0"
+  }
 }

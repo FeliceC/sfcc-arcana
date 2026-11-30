@@ -7,3 +7,6 @@ secrets/
 *.tsbuildinfo
 
 .design/
+.claude/
+.impeccable/
+.playwright-mcp/
