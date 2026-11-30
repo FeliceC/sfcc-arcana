@@ -44,13 +44,15 @@ import { RestoreService } from "./restore/restore.service";
 import { RestoreController } from "./restore/restore.controller";
 import { WebhooksController } from "./webhooks/webhooks.controller";
 import { WebhooksService } from "./webhooks/webhooks.service";
+import { InboundWebhooksAdminController, InboundWebhooksController } from "./webhooks/inbound.controller";
+import { InboundWebhooksService } from "./webhooks/inbound.service";
 
 @Module({
   imports: [CryptoModule, DatabaseModule],
-  controllers: [HealthController, AuthController, CatalogController, ChangesetsController, BackupController, AdminController, EnvironmentsController, ExportController, SitesController, ImportController, RestoreController, SsoController, DriftController, SfccPublishController, ApiTokensController, McpController, AssistantSettingsController, AssistantController, WebhooksController],
+  controllers: [HealthController, AuthController, CatalogController, ChangesetsController, BackupController, AdminController, EnvironmentsController, ExportController, SitesController, ImportController, RestoreController, SsoController, DriftController, SfccPublishController, ApiTokensController, McpController, AssistantSettingsController, AssistantController, WebhooksController, InboundWebhooksAdminController, InboundWebhooksController],
   providers: [
     AuditService, AuthService, PermissionsService, ChangesetsService, ValuesService,
-    BackupService, DemoService, SessionGuard, AdminService, EnvironmentsService, ExportService, SchedulerService, SitesService, ImportService, LiveService, OidcService, RestoreService, DriftService, SfccPublishService, ApiTokensService, ArcanaTools, AssistantSettingsService, AssistantService, WebhooksService,
+    BackupService, DemoService, SessionGuard, AdminService, EnvironmentsService, ExportService, SchedulerService, SitesService, ImportService, LiveService, OidcService, RestoreService, DriftService, SfccPublishService, ApiTokensService, ArcanaTools, AssistantSettingsService, AssistantService, WebhooksService, InboundWebhooksService,
   ],
 })
 export class AppModule {}

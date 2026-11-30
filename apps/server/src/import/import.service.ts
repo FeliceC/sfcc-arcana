@@ -71,6 +71,12 @@ export interface ImportOptions {
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+/** What an analysis found, in numbers: the webhook event carries no values. */
+export const analyzedDetails = (r: ImportReport, file?: string) => ({
+  file: file ?? null, sites: r.perSite.map((s) => s.site), values: r.perSite.reduce((n, s) => n + s.values, 0),
+  changes: r.changes.length, unchanged: r.unchanged, unknown: r.unknown.length, invalid: r.invalid.length,
+});
+
 const PREVIEW_CHARS = 2000;
 /** The preview shows the start of a long value: a 50 MB value would otherwise travel to the browser twice. */
 function clip(value: unknown): unknown {

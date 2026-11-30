@@ -38,6 +38,7 @@ export const WEBHOOK_EVENTS = {
   "environment.deleted": { group: "admin", fields: ["name"] },
   "secret.revealed": { group: "admin", fields: ["siteId", "definitionId", "instanceType"] },
   "data.reset": { group: "admin", fields: [] },
+  "webhook.inbound_called": { group: "admin", fields: ["name", "action", "ok"] },
   "webhook.test": { group: "admin", fields: [] },
 } as const satisfies Record<string, { group: string; fields: readonly string[] }>;
 

@@ -1,20 +1,13 @@
 import { BadRequestException, ConflictException, Controller, Post, Query, Req, UseGuards } from "@nestjs/common";
 import type { FastifyRequest } from "fastify";
 import { z } from "zod";
-import { ImportService } from "./import.service";
+import { analyzedDetails, ImportService } from "./import.service";
 import { ImportFormatError } from "./parse";
 import { BackupService } from "../backup/backup.service";
 import { LiveService } from "../live/live.service";
 import { CurrentUser, parse, SessionGuard } from "../common/http";
 import type { SessionUser } from "../auth/auth.service";
 import { AuditService } from "../audit/audit.service";
-import type { ImportReport } from "./import.service";
-
-/** What an analysis found, in numbers: the webhook event carries no values. */
-export const analyzedDetails = (r: ImportReport, file?: string) => ({
-  file: file ?? null, sites: r.perSite.map((s) => s.site), values: r.perSite.reduce((n, s) => n + s.values, 0),
-  changes: r.changes.length, unchanged: r.unchanged, unknown: r.unknown.length, invalid: r.invalid.length,
-});
 
 /**
  * POST /api/import?dryRun=true&name=<file name>[&site=<sfcc site id>]
