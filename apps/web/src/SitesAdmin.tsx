@@ -62,19 +62,7 @@ export function SitesAdmin({ sites, isAdmin, onChanged, toast, navigate }: {
         </div>
       </div>
       {error && !deleting && <p className="note bad">{error}</p>}
-      {adding && (
-        <div className="panel">
-          <div className="grid2">
-            <label>{t("sites.id")}<input className="input mono" value={sfccSiteId} onChange={(e) => setId(e.target.value)} placeholder="RefArch" /></label>
-            <label>{t("sites.name")}<input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="RefArch" /></label>
-          </div>
-          <p className="hint">{t("sites.idHint")}</p>
-          <div className="row">
-            <button className="btn ghost" onClick={() => setAdding(false)}>{t("common.cancel")}</button>
-            <button className="btn primary" disabled={busy || !sfccSiteId.trim()} onClick={add}>{t("sites.add")}</button>
-          </div>
-        </div>
-      )}
+      {adding && <AddSitePanel sfccSiteId={sfccSiteId} setId={setId} name={name} setName={setName} busy={busy} onCancel={() => setAdding(false)} onAdd={add} />}
       <Win crumb={["sfcc-arcana", t("sites.title")]}>
         {sites.length === 0 ? <p className="win-empty">{t("sites.none")}</p> : (
           <ul className="win-rows">
@@ -103,65 +91,102 @@ export function SitesAdmin({ sites, isAdmin, onChanged, toast, navigate }: {
         </section>
       )}
 
-      {resetting && (
-        <>
-          <div className="scrim" onClick={() => !busy && close()} />
-          <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="reset-h">
-            <h2 id="reset-h">{t("sites.resetTitle")}?</h2>
-            <p>{t("sites.resetBody")}</p>
-            <ul className="del-list">
-              <li>{t("sites.resetSites", { n: sites.length })}</li>
-              <li>{t("sites.resetValues")}</li>
-              <li>{t("sites.resetChangesets")}</li>
-              <li>{t("sites.resetGrants")}</li>
-            </ul>
-            <p className="hint">{t("sites.resetKeep")}</p>
-            <label className="label"><span>{t("sites.delType2")} <b className="mono">{t("sites.resetPhrase")}</b></span>
-              <input className="input mono" autoFocus autoComplete="off" spellCheck={false} value={phrase} onChange={(e) => setPhrase(e.target.value)}
-                aria-invalid={phrase !== "" && phrase.trim() !== t("sites.resetPhrase")} />
-            </label>
-            {error && <p className="error">{error}</p>}
-            <div className="row">
-              <button className="btn ghost" disabled={busy} onClick={close}>{t("common.cancel")}</button>
-              <button className="btn danger-solid" disabled={busy || phrase.trim() !== t("sites.resetPhrase")} onClick={resetAll}>{busy ? t("sites.resetting") : t("sites.resetButton")}</button>
-            </div>
-          </div>
-        </>
-      )}
+      {resetting && <ResetDialog siteCount={sites.length} phrase={phrase} setPhrase={setPhrase} busy={busy} error={error} onClose={close} onConfirm={resetAll} />}
 
       {deleting && (
-        <>
-          <div className="scrim" onClick={() => !busy && close()} />
-          <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="del-h">
-            <h2 id="del-h">{t("sites.delTitle", { name: deleting.name })}</h2>
-            <p>{t("sites.delBody")}</p>
-            <ul className="del-list">
-              <li>{t("sites.delValues")}</li>
-              <li>{t("sites.delPending")}</li>
-              <li>{t("sites.delGrants")}</li>
-            </ul>
-            <p className="hint">{t("sites.delKeep")}</p>
-            <div className="del-id">
-              <span className="muted">{t("sites.delIdLabel")}</span>
-              <code className="copy-chip">{deleting.sfccSiteId}</code>
-              <button type="button" className="btn ghost small" onClick={() => copyId(deleting.sfccSiteId)}>{copied ? t("sites.copied") : t("sites.copy")}</button>
-            </div>
-            <label className="label"><span>{t("sites.delType1")}</span>
-              <input className="input mono" autoFocus autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)}
-                aria-invalid={typed !== "" && typed !== deleting.sfccSiteId} />
-            </label>
-            <label className="label"><span>{t("sites.delType2")} <b className="mono">{t("sites.delPhrase", { id: deleting.sfccSiteId })}</b></span>
-              <input className="input mono" autoComplete="off" spellCheck={false} value={phrase} onChange={(e) => setPhrase(e.target.value)}
-                aria-invalid={phrase !== "" && phrase.trim() !== t("sites.delPhrase", { id: deleting.sfccSiteId })} />
-            </label>
-            {error && <p className="error">{error}</p>}
-            <div className="row">
-              <button className="btn ghost" disabled={busy} onClick={close}>{t("common.cancel")}</button>
-              <button className="btn danger-solid" disabled={busy || typed !== deleting.sfccSiteId || phrase.trim() !== t("sites.delPhrase", { id: deleting.sfccSiteId })} onClick={remove}>{busy ? t("sites.deleting") : t("sites.delConfirm")}</button>
-            </div>
-          </div>
-        </>
+        <DeleteSiteDialog deleting={deleting} typed={typed} setTyped={setTyped} phrase={phrase} setPhrase={setPhrase} copied={copied}
+          onCopy={copyId} busy={busy} error={error} onClose={close} onConfirm={remove} />
       )}
     </div>
+  );
+}
+
+function AddSitePanel({ sfccSiteId, setId, name, setName, busy, onCancel, onAdd }: {
+  sfccSiteId: string; setId: (id: string) => void; name: string; setName: (name: string) => void; busy: boolean; onCancel: () => void; onAdd: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="panel">
+      <div className="grid2">
+        <label>{t("sites.id")}<input className="input mono" value={sfccSiteId} onChange={(e) => setId(e.target.value)} placeholder="RefArch" /></label>
+        <label>{t("sites.name")}<input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="RefArch" /></label>
+      </div>
+      <p className="hint">{t("sites.idHint")}</p>
+      <div className="row">
+        <button className="btn ghost" onClick={onCancel}>{t("common.cancel")}</button>
+        <button className="btn primary" disabled={busy || !sfccSiteId.trim()} onClick={onAdd}>{t("sites.add")}</button>
+      </div>
+    </div>
+  );
+}
+
+function ResetDialog({ siteCount, phrase, setPhrase, busy, error, onClose, onConfirm }: {
+  siteCount: number; phrase: string; setPhrase: (phrase: string) => void; busy: boolean; error: string | null; onClose: () => void; onConfirm: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
+      <div className="scrim" onClick={() => !busy && onClose()} />
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="reset-h">
+        <h2 id="reset-h">{t("sites.resetTitle")}?</h2>
+        <p>{t("sites.resetBody")}</p>
+        <ul className="del-list">
+          <li>{t("sites.resetSites", { n: siteCount })}</li>
+          <li>{t("sites.resetValues")}</li>
+          <li>{t("sites.resetChangesets")}</li>
+          <li>{t("sites.resetGrants")}</li>
+        </ul>
+        <p className="hint">{t("sites.resetKeep")}</p>
+        <label className="label"><span>{t("sites.delType2")} <b className="mono">{t("sites.resetPhrase")}</b></span>
+          <input className="input mono" autoFocus autoComplete="off" spellCheck={false} value={phrase} onChange={(e) => setPhrase(e.target.value)}
+            aria-invalid={phrase !== "" && phrase.trim() !== t("sites.resetPhrase")} />
+        </label>
+        {error && <p className="error">{error}</p>}
+        <div className="row">
+          <button className="btn ghost" disabled={busy} onClick={onClose}>{t("common.cancel")}</button>
+          <button className="btn danger-solid" disabled={busy || phrase.trim() !== t("sites.resetPhrase")} onClick={onConfirm}>{busy ? t("sites.resetting") : t("sites.resetButton")}</button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function DeleteSiteDialog({ deleting, typed, setTyped, phrase, setPhrase, copied, onCopy, busy, error, onClose, onConfirm }: {
+  deleting: Site; typed: string; setTyped: (typed: string) => void; phrase: string; setPhrase: (phrase: string) => void; copied: boolean;
+  onCopy: (id: string) => void; busy: boolean; error: string | null; onClose: () => void; onConfirm: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
+      <div className="scrim" onClick={() => !busy && onClose()} />
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="del-h">
+        <h2 id="del-h">{t("sites.delTitle", { name: deleting.name })}</h2>
+        <p>{t("sites.delBody")}</p>
+        <ul className="del-list">
+          <li>{t("sites.delValues")}</li>
+          <li>{t("sites.delPending")}</li>
+          <li>{t("sites.delGrants")}</li>
+        </ul>
+        <p className="hint">{t("sites.delKeep")}</p>
+        <div className="del-id">
+          <span className="muted">{t("sites.delIdLabel")}</span>
+          <code className="copy-chip">{deleting.sfccSiteId}</code>
+          <button type="button" className="btn ghost small" onClick={() => onCopy(deleting.sfccSiteId)}>{copied ? t("sites.copied") : t("sites.copy")}</button>
+        </div>
+        <label className="label"><span>{t("sites.delType1")}</span>
+          <input className="input mono" autoFocus autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)}
+            aria-invalid={typed !== "" && typed !== deleting.sfccSiteId} />
+        </label>
+        <label className="label"><span>{t("sites.delType2")} <b className="mono">{t("sites.delPhrase", { id: deleting.sfccSiteId })}</b></span>
+          <input className="input mono" autoComplete="off" spellCheck={false} value={phrase} onChange={(e) => setPhrase(e.target.value)}
+            aria-invalid={phrase !== "" && phrase.trim() !== t("sites.delPhrase", { id: deleting.sfccSiteId })} />
+        </label>
+        {error && <p className="error">{error}</p>}
+        <div className="row">
+          <button className="btn ghost" disabled={busy} onClick={onClose}>{t("common.cancel")}</button>
+          <button className="btn danger-solid" disabled={busy || typed !== deleting.sfccSiteId || phrase.trim() !== t("sites.delPhrase", { id: deleting.sfccSiteId })} onClick={onConfirm}>{busy ? t("sites.deleting") : t("sites.delConfirm")}</button>
+        </div>
+      </div>
+    </>
   );
 }

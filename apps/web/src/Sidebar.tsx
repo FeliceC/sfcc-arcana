@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { can, type Grant, type Site, type User } from "./api";
 import { useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/en";
@@ -58,28 +58,8 @@ export function Sidebar({ hash, navigate, me, grants, sites, currentSite, inRevi
       <div className="brand"><Seal />sfcc-arcana</div>
 
       {sites.length > 0 && (
-        <div className="site-switch" ref={box}>
-          <button type="button" className="site-current" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
-            <span className="site-badge" aria-hidden="true">{(currentSite?.sfccSiteId ?? "?").slice(0, 2).toUpperCase()}</span>
-            <span className="site-text"><small>{t("side.site")}</small><b>{currentSite?.name ?? t("side.pickSite")}</b></span>
-            <Icon d={I.chevron} />
-          </button>
-          {open && (
-            <div className="site-menu" role="listbox" aria-label={t("side.site")}>
-              {sites.map((s) => (
-                <button key={s.id} type="button" role="option" aria-selected={s.id === currentSite?.id}
-                  onClick={() => { setOpen(false); navigate(`#/sites/${s.id}`); }}>
-                  <span className="site-badge" aria-hidden="true">{s.sfccSiteId.slice(0, 2).toUpperCase()}</span>
-                  <span className="site-text"><b>{s.name}</b><small className="mono">{s.sfccSiteId}</small></span>
-                  {s.id === currentSite?.id && <Icon d={I.check} />}
-                </button>
-              ))}
-              {can(grants, "manage_sites") && (
-                <a href="#/manage-sites" className="site-manage" onClick={(e) => { e.preventDefault(); setOpen(false); navigate("#/manage-sites"); }}>{t("side.manageSites")}</a>
-              )}
-            </div>
-          )}
-        </div>
+        <SiteSwitch sites={sites} currentSite={currentSite} open={open} setOpen={setOpen} boxRef={box}
+          canManageSites={can(grants, "manage_sites")} navigate={navigate} />
       )}
 
       <nav className="nav-group" aria-label={t("side.work")}>
@@ -124,5 +104,35 @@ export function Sidebar({ hash, navigate, me, grants, sites, currentSite, inRevi
         <LangSwitch />
       </div>
     </aside>
+  );
+}
+function SiteSwitch({ sites, currentSite, open, setOpen, boxRef, canManageSites, navigate }: {
+  sites: Site[]; currentSite: Site | undefined; open: boolean; setOpen: (open: boolean) => void;
+  boxRef: RefObject<HTMLDivElement | null>; canManageSites: boolean; navigate: (h: string) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="site-switch" ref={boxRef}>
+      <button type="button" className="site-current" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="site-badge" aria-hidden="true">{(currentSite?.sfccSiteId ?? "?").slice(0, 2).toUpperCase()}</span>
+        <span className="site-text"><small>{t("side.site")}</small><b>{currentSite?.name ?? t("side.pickSite")}</b></span>
+        <Icon d={I.chevron} />
+      </button>
+      {open && (
+        <div className="site-menu" role="listbox" aria-label={t("side.site")}>
+          {sites.map((s) => (
+            <button key={s.id} type="button" role="option" aria-selected={s.id === currentSite?.id}
+              onClick={() => { setOpen(false); navigate(`#/sites/${s.id}`); }}>
+              <span className="site-badge" aria-hidden="true">{s.sfccSiteId.slice(0, 2).toUpperCase()}</span>
+              <span className="site-text"><b>{s.name}</b><small className="mono">{s.sfccSiteId}</small></span>
+              {s.id === currentSite?.id && <Icon d={I.check} />}
+            </button>
+          ))}
+          {canManageSites && (
+            <a href="#/manage-sites" className="site-manage" onClick={(e) => { e.preventDefault(); setOpen(false); navigate("#/manage-sites"); }}>{t("side.manageSites")}</a>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

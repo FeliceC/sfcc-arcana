@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useChanged } from "./live";
 import {
-  api, can, formatValue, type Changeset, type ChangesetItem, type CurrentValue,
+  api, can, type Changeset, type ChangesetItem, type CurrentValue,
   type Definition, type Grant, type Policy, type Site, type User,
 } from "./api";
 import { useI18n, formatDate } from "./i18n";
@@ -72,6 +72,34 @@ export function ChangesetList({ navigate, me }: { navigate: (h: string) => void;
   );
 }
 
+type RunAction = (fn: () => Promise<unknown>, message: string) => Promise<void>;
+
+async function loadChangeset(id: string, onData: (data: { changeset: Changeset; items: ChangesetItem[] }) => void, onCurrent: (current: Map<string, CurrentValue>) => void) {
+  const d = await api.changeset(id);
+  onData(d);
+  const siteIds = [...new Set(d.items.map((i) => i.siteId))];
+  const all = (await Promise.all(siteIds.map((s) => api.values(s)))).flat();
+  onCurrent(new Map(all.map((v) => [`${v.definitionId}|${v.instanceType}|${v.locale}`, v])));
+}
+
+function reviewPermissions({ items, defs, grants, policies, mine }: {
+  items: ChangesetItem[]; defs: Definition[]; grants: Grant[]; policies: Policy[]; mine: boolean;
+}) {
+  const defById = new Map(defs.map((d) => [d.id, d]));
+  const scopes = items.map((i) => ({ siteId: i.siteId, groupId: defById.get(i.definitionId)?.groupId, instanceType: i.instanceType }));
+  const mayApproveScope = items.length > 0 && scopes.every((s) => can(grants, "approve", s));
+  const matching = policies.filter((p) => scopes.some((s) =>
+    (!p.siteId || p.siteId === s.siteId) && (!p.groupId || p.groupId === s.groupId) && (!p.instanceType || p.instanceType === s.instanceType)));
+  const required = matching.length ? Math.max(...matching.map((p) => p.requiredApprovals)) : 1;
+  const selfAllowed = matching.length > 0 && matching.every((p) => p.allowSelfApproval);
+  const blockedAsAuthor = mine && !selfAllowed;
+  return {
+    mayApproveScope, required, blockedAsAuthor,
+    mayApprove: mayApproveScope && !blockedAsAuthor,
+    mayPublish: items.length > 0 && scopes.every((s) => can(grants, "publish", s)),
+  };
+}
+
 export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }: {
   id: string; me: User; grants: Grant[]; sites: Site[]; defs: Definition[];
   onChange: () => Promise<void>; toast: (m: string) => void;
@@ -82,19 +110,12 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
   const [busy, setBusy] = useState(false);
   const [comment, setComment] = useState("");
   const [when, setWhen] = useState(() => toLocalInput(nextHour()));
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const { t, locale } = useI18n();
   const [policies, setPolicies] = useState<Policy[]>([]);
   useEffect(() => { api.policies().then(setPolicies).catch(() => {}); }, []);
 
-  async function load() {
-    const d = await api.changeset(id);
-    setData(d);
-    const siteIds = [...new Set(d.items.map((i) => i.siteId))];
-    const all = (await Promise.all(siteIds.map((s) => api.values(s)))).flat();
-    setCurrent(new Map(all.map((v) => [`${v.definitionId}|${v.instanceType}|${v.locale}`, v])));
-  }
-  useEffect(() => { load().catch((e) => setError(e.message)); }, [id]);
+  const load = () => loadChangeset(id, setData, setCurrent);
+  useEffect(() => { loadChangeset(id, setData, setCurrent).catch((e) => setError(e.message)); }, [id]);
   useChanged(["changesets", "values"], () => { if (!busy) load().catch(() => {}); });
 
   async function act(fn: () => Promise<unknown>, msg: string) {
@@ -104,20 +125,17 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
     finally { setBusy(false); }
   }
 
+  async function discard() {
+    if (!window.confirm(t("rl.discardConfirm"))) return;
+    setBusy(true);
+    try { await api.discardChangeset(id); await onChange(); toast(t("rl.discarded")); location.hash = "#/changesets"; }
+    catch (e) { setError((e as Error).message); setBusy(false); }
+  }
+
   if (!data) return <div className="page">{error ? <p className="error">{error}</p> : <p className="muted">{t("common.loading")}</p>}</div>;
   const { changeset: cs, items } = data;
-  const defById = new Map(defs.map((d) => [d.id, d]));
-  const siteById = new Map(sites.map((s) => [s.id, s]));
   const mine = cs.authorId === me.id;
-  const scopes = items.map((i) => ({ siteId: i.siteId, groupId: defById.get(i.definitionId)?.groupId, instanceType: i.instanceType }));
-  const mayApproveScope = items.length > 0 && scopes.every((s) => can(grants, "approve", s));
-  const matching = policies.filter((p) => scopes.some((s) =>
-    (!p.siteId || p.siteId === s.siteId) && (!p.groupId || p.groupId === s.groupId) && (!p.instanceType || p.instanceType === s.instanceType)));
-  const required = matching.length ? Math.max(...matching.map((p) => p.requiredApprovals)) : 1;
-  const selfAllowed = matching.length > 0 && matching.every((p) => p.allowSelfApproval);
-  const blockedAsAuthor = mine && !selfAllowed;
-  const mayApprove = mayApproveScope && !blockedAsAuthor;
-  const mayPublish = items.length > 0 && scopes.every((s) => can(grants, "publish", s));
+  const permissions = reviewPermissions({ items, defs, grants, policies, mine });
   const touchesProd = items.some((i) => i.instanceType === "production");
 
   return (
@@ -133,58 +151,9 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
 
       {cs.scheduleError && <p className="note bad">{t("cs.schedFailed", { error: cs.scheduleError })}</p>}
       {error && <p className="error" style={{ marginTop: 14 }}>{error}</p>}
-      <div className="actions review-bar">
-        {mine && (cs.status === "draft" || cs.status === "rejected") && (
-          <button className="btn primary" disabled={busy || items.length === 0} onClick={() => act(() => api.submit(id), t("cs.submitted"))}>{t("cs.submit")}</button>
-        )}
-        {cs.status === "in_review" && mayApprove && (
-          <>
-            <input className="input" style={{ maxWidth: 320 }} placeholder={t("cs.comment")} value={comment} onChange={(e) => setComment(e.target.value)} />
-            <button className="btn primary" disabled={busy} onClick={() => act(() => api.review(id, "approved", comment || undefined), t("cs.approved"))}>{t("cs.approve")}</button>
-            <button className="btn danger" disabled={busy} onClick={() => act(() => api.review(id, "rejected", comment || undefined), t("cs.rejected"))}>{t("cs.reject")}</button>
-          </>
-        )}
-        {cs.status === "in_review" && blockedAsAuthor && mayApproveScope && (
-          <span className="muted">{required === 1 ? t("cs.selfBlockedOne") : t("cs.selfBlockedMany", { n: required })}</span>
-        )}
-        {cs.status === "in_review" && !mayApproveScope && <span className="muted">{t("cs.waitingApprover")}</span>}
-        {cs.status === "approved" && mayPublish && !cs.scheduledAt && (
-          <>
-            <button className="btn primary" disabled={busy} onClick={() => act(() => api.publish(id), t("cs.publishedToast"))}>{t("cs.publish")}</button>
-            <span className="actions-sep" aria-hidden="true" />
-            <label className="sched">
-              <span>{t("cs.schedLabel")}</span>
-              <input className="input" type="datetime-local" value={when} min={toLocalInput(new Date(Date.now() + 2 * 60_000))}
-                onChange={(e) => setWhen(e.target.value)} />
-            </label>
-            <button className="btn" disabled={busy || !when} onClick={() => act(() => api.schedule(id, new Date(when).toISOString()), t("cs.schedToast"))}>{t("cs.schedule")}</button>
-            <span className="hint">{t("cs.schedTz", { tz })}</span>
-          </>
-        )}
-        {cs.status === "approved" && cs.scheduledAt && (
-          <div className="sched-box">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3l2 1.5" /></svg>
-            <div>
-              <strong>{t("cs.schedFor", { at: formatDate(cs.scheduledAt, locale) })}</strong>
-              <div className="hint">{t("cs.schedHow", { tz })}</div>
-            </div>
-            {(cs.scheduledBy === me.id || can(grants, "admin")) && (
-              <button className="btn" disabled={busy} onClick={() => act(() => api.unschedule(id), t("cs.unschedToast"))}>{t("cs.unschedule")}</button>
-            )}
-          </div>
-        )}
-        {cs.status === "approved" && !mayPublish && <span className="muted">{t("cs.waitingPublisher")}</span>}
-        {cs.status === "published" && <span className="muted">{t("cs.publishedNote")}</span>}
-        {cs.status !== "published" && (mine || can(grants, "admin")) && (
-          <button className="btn ghost danger-text push-right" disabled={busy} onClick={async () => {
-            if (!window.confirm(t("rl.discardConfirm"))) return;
-            setBusy(true);
-            try { await api.discardChangeset(id); await onChange(); toast(t("rl.discarded")); location.hash = "#/changesets"; }
-            catch (e) { setError((e as Error).message); setBusy(false); }
-          }}>{t("rl.discard")}</button>
-        )}
-      </div>
-      {cs.status === "published" && <SfccSend changesetId={cs.id} mayPublish={mayPublish} toast={toast} />}
+      <ReviewBar changeset={cs} itemCount={items.length} me={me} grants={grants} permissions={permissions} busy={busy} act={act}
+        comment={comment} setComment={setComment} when={when} setWhen={setWhen} onDiscard={discard} />
+      {cs.status === "published" && <SfccSend changesetId={cs.id} mayPublish={permissions.mayPublish} toast={toast} />}
       <ReviewList csId={cs.id} contentHash={cs.contentHash ?? null} items={items} current={current} defs={defs} sites={sites}
         canEdit={mine && cs.status !== "published"}
         onRemove={(ids) => act(() => api.removeItems(id, ids), t("rl.removed", { n: ids.length }))} />
@@ -193,6 +162,88 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
 
       {mine && cs.status === "draft" && <p className="hint" style={{ marginTop: 10 }}>{t("cs.editHint")}</p>}
     </div>
+  );
+}
+
+function ReviewBar({ changeset, itemCount, me, grants, permissions, busy, act, comment, setComment, when, setWhen, onDiscard }: {
+  changeset: Changeset; itemCount: number; me: User; grants: Grant[]; permissions: ReturnType<typeof reviewPermissions>;
+  busy: boolean; act: RunAction; comment: string; setComment: (comment: string) => void;
+  when: string; setWhen: (when: string) => void; onDiscard: () => void;
+}) {
+  const { t } = useI18n();
+  const mine = changeset.authorId === me.id;
+  return (
+    <div className="actions review-bar">
+      {mine && (changeset.status === "draft" || changeset.status === "rejected") && (
+        <button className="btn primary" disabled={busy || itemCount === 0} onClick={() => act(() => api.submit(changeset.id), t("cs.submitted"))}>{t("cs.submit")}</button>
+      )}
+      {changeset.status === "in_review" && <InReviewActions id={changeset.id} permissions={permissions} busy={busy} act={act} comment={comment} setComment={setComment} />}
+      {changeset.status === "approved" && <ApprovedActions changeset={changeset} me={me} grants={grants} mayPublish={permissions.mayPublish} busy={busy} act={act} when={when} setWhen={setWhen} />}
+      {changeset.status === "published" && <span className="muted">{t("cs.publishedNote")}</span>}
+      {changeset.status !== "published" && (mine || can(grants, "admin")) && (
+        <button className="btn ghost danger-text push-right" disabled={busy} onClick={onDiscard}>{t("rl.discard")}</button>
+      )}
+    </div>
+  );
+}
+
+function InReviewActions({ id, permissions, busy, act, comment, setComment }: {
+  id: string; permissions: ReturnType<typeof reviewPermissions>; busy: boolean; act: RunAction; comment: string; setComment: (comment: string) => void;
+}) {
+  const { t } = useI18n();
+  const { mayApprove, mayApproveScope, blockedAsAuthor, required } = permissions;
+  return (
+    <>
+      {mayApprove && (
+        <>
+          <input className="input" style={{ maxWidth: 320 }} placeholder={t("cs.comment")} value={comment} onChange={(e) => setComment(e.target.value)} />
+          <button className="btn primary" disabled={busy} onClick={() => act(() => api.review(id, "approved", comment || undefined), t("cs.approved"))}>{t("cs.approve")}</button>
+          <button className="btn danger" disabled={busy} onClick={() => act(() => api.review(id, "rejected", comment || undefined), t("cs.rejected"))}>{t("cs.reject")}</button>
+        </>
+      )}
+      {blockedAsAuthor && mayApproveScope && (
+        <span className="muted">{required === 1 ? t("cs.selfBlockedOne") : t("cs.selfBlockedMany", { n: required })}</span>
+      )}
+      {!mayApproveScope && <span className="muted">{t("cs.waitingApprover")}</span>}
+    </>
+  );
+}
+
+function ApprovedActions({ changeset, me, grants, mayPublish, busy, act, when, setWhen }: {
+  changeset: Changeset; me: User; grants: Grant[]; mayPublish: boolean; busy: boolean; act: RunAction; when: string; setWhen: (when: string) => void;
+}) {
+  const { t, locale } = useI18n();
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const [earliestSchedule] = useState(() => toLocalInput(new Date(Date.now() + 2 * 60_000)));
+  return (
+    <>
+      {mayPublish && !changeset.scheduledAt && (
+        <>
+          <button className="btn primary" disabled={busy} onClick={() => act(() => api.publish(changeset.id), t("cs.publishedToast"))}>{t("cs.publish")}</button>
+          <span className="actions-sep" aria-hidden="true" />
+          <label className="sched">
+            <span>{t("cs.schedLabel")}</span>
+            <input className="input" type="datetime-local" value={when} min={earliestSchedule}
+              onChange={(e) => setWhen(e.target.value)} />
+          </label>
+          <button className="btn" disabled={busy || !when} onClick={() => act(() => api.schedule(changeset.id, new Date(when).toISOString()), t("cs.schedToast"))}>{t("cs.schedule")}</button>
+          <span className="hint">{t("cs.schedTz", { tz: timeZone })}</span>
+        </>
+      )}
+      {changeset.scheduledAt && (
+        <div className="sched-box">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3l2 1.5" /></svg>
+          <div>
+            <strong>{t("cs.schedFor", { at: formatDate(changeset.scheduledAt, locale) })}</strong>
+            <div className="hint">{t("cs.schedHow", { tz: timeZone })}</div>
+          </div>
+          {(changeset.scheduledBy === me.id || can(grants, "admin")) && (
+            <button className="btn" disabled={busy} onClick={() => act(() => api.unschedule(changeset.id), t("cs.unschedToast"))}>{t("cs.unschedule")}</button>
+          )}
+        </div>
+      )}
+      {!mayPublish && <span className="muted">{t("cs.waitingPublisher")}</span>}
+    </>
   );
 }
 

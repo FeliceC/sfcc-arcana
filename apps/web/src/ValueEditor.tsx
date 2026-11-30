@@ -4,6 +4,26 @@ import { useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/en";
 import { jsonProblem, jsonToSave, looksLikeJson, prettyJson } from "./json";
 
+const INTEGER_TYPES = ["int", "enum_of_int"];
+const DECIMAL_TYPES = ["double", "money", "quantity"];
+
+function parseTypedValue(valueType: string, text: string, translate: ReturnType<typeof useI18n>["t"]): { value: unknown } | null {
+  if (INTEGER_TYPES.includes(valueType)) {
+    if (!/^-?\d+$/.test(text.trim())) throw new Error(translate("editor.wholeNumber"));
+    return { value: Number(text) };
+  }
+  if (DECIMAL_TYPES.includes(valueType)) {
+    const parsedNumber = Number(text.replace(",", "."));
+    if (text.trim() === "" || Number.isNaN(parsedNumber)) throw new Error(translate("editor.number"));
+    return { value: parsedNumber };
+  }
+  if (valueType.startsWith("set_of_")) {
+    const parts = text.split(/[\n,]/).map((part) => part.trim()).filter(Boolean);
+    return { value: valueType === "set_of_string" ? parts : parts.map(Number) };
+  }
+  return null;
+}
+
 /** Picks the right control for each SFCC value type. Returns the parsed value. */
 export function ValueEditor({ def, initial, onSave, onCancel }: {
   def: Definition; initial: unknown; onSave: (v: unknown) => void; onCancel: () => void;
@@ -25,19 +45,8 @@ export function ValueEditor({ def, initial, onSave, onCancel }: {
     setError(null);
     try {
       if (t === "boolean") return onSave(bool);
-      if (t === "int" || t === "enum_of_int") {
-        if (!/^-?\d+$/.test(text.trim())) throw new Error(tr("editor.wholeNumber"));
-        return onSave(Number(text));
-      }
-      if (t === "double" || t === "money" || t === "quantity") {
-        const n = Number(text.replace(",", "."));
-        if (text.trim() === "" || Number.isNaN(n)) throw new Error(tr("editor.number"));
-        return onSave(n);
-      }
-      if (t.startsWith("set_of_")) {
-        const parts = text.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
-        return onSave(t === "set_of_string" ? parts : parts.map(Number));
-      }
+      const typed = parseTypedValue(t, text, tr);
+      if (typed) return onSave(typed.value);
       if (isJson) {
         if (problemText) throw new Error(problemText);
         return onSave(jsonToSave(text, original));
@@ -54,44 +63,9 @@ export function ValueEditor({ def, initial, onSave, onCancel }: {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey || !(e.target instanceof HTMLTextAreaElement))) { e.preventDefault(); save(); }
   };
 
-  let control;
-  if (isJson) {
-    control = (
-      <>
-        <textarea className="input mono json-input" autoFocus spellCheck={false} value={text} onChange={(e) => setText(e.target.value)}
-          rows={Math.min(Math.max(text.split("\n").length, 4), 22)} aria-invalid={!!problem} />
-        <div className="json-tools">
-          <button className="btn ghost" type="button" disabled={!!problem} onClick={() => setText(prettyJson(text))}>{tr("editor.jsonFormat")}</button>
-          <span className={problem ? "error" : "hint"}>{problemText ?? tr("editor.jsonHint")}</span>
-        </div>
-      </>
-    );
-  } else if (t === "boolean") {
-    control = (
-      <div className="switch" role="group">
-        <button type="button" aria-pressed={bool} onClick={() => setBool(true)}>true</button>
-        <button type="button" aria-pressed={!bool} onClick={() => setBool(false)}>false</button>
-      </div>
-    );
-  } else if (t.startsWith("enum_of_") && def.enumValues) {
-    control = (
-      <select className="input mono" autoFocus value={text} onChange={(e) => setText(e.target.value)}>
-        <option value="">—</option>
-        {def.enumValues.map((v) => <option key={v} value={v}>{v}</option>)}
-      </select>
-    );
-  } else if (t === "html" || t === "text" || t.startsWith("set_of_")) {
-    control = <textarea className="input" autoFocus value={text} onChange={(e) => setText(e.target.value)}
-      placeholder={t.startsWith("set_of_") ? tr("editor.onePerLine") : ""} />;
-  } else {
-    control = <input className="input mono" autoFocus type={def.isSecret ? "password" : "text"}
-      autoComplete={def.isSecret ? "new-password" : "off"} value={text} onChange={(e) => setText(e.target.value)}
-      placeholder={def.isSecret ? tr("editor.newSecret") : ""} />;
-  }
-
   return (
     <div className="editor" onKeyDown={keys}>
-      {control}
+      <ValueControl def={def} text={text} setText={setText} bool={bool} setBool={setBool} isJson={isJson} problem={problem} problemText={problemText} />
       {def.isSecret && <span className="hint">{tr("editor.secretHint")}</span>}
       {error && <span className="error">{error}</span>}
       <div className="row">
@@ -99,5 +73,53 @@ export function ValueEditor({ def, initial, onSave, onCancel }: {
         <button className="btn primary" type="button" onClick={save}>{tr("editor.addToDraft")}</button>
       </div>
     </div>
+  );
+}
+
+function ValueControl({ def, text, setText, bool, setBool, isJson, problem, problemText }: {
+  def: Definition; text: string; setText: (text: string) => void; bool: boolean; setBool: (bool: boolean) => void;
+  isJson: boolean; problem: ReturnType<typeof jsonProblem>; problemText: string | null;
+}) {
+  const { t: tr } = useI18n();
+  const t = def.valueType;
+  if (isJson) return <JsonControl text={text} setText={setText} problem={problem} problemText={problemText} />;
+  if (t === "boolean") {
+    return (
+      <div className="switch" role="group">
+        <button type="button" aria-pressed={bool} onClick={() => setBool(true)}>true</button>
+        <button type="button" aria-pressed={!bool} onClick={() => setBool(false)}>false</button>
+      </div>
+    );
+  }
+  if (t.startsWith("enum_of_") && def.enumValues) {
+    return (
+      <select className="input mono" autoFocus value={text} onChange={(e) => setText(e.target.value)}>
+        <option value="">—</option>
+        {def.enumValues.map((v) => <option key={v} value={v}>{v}</option>)}
+      </select>
+    );
+  }
+  if (t === "html" || t === "text" || t.startsWith("set_of_")) {
+    return <textarea className="input" autoFocus value={text} onChange={(e) => setText(e.target.value)}
+      placeholder={t.startsWith("set_of_") ? tr("editor.onePerLine") : ""} />;
+  }
+  return <input className="input mono" autoFocus type={def.isSecret ? "password" : "text"}
+    autoComplete={def.isSecret ? "new-password" : "off"} value={text} onChange={(e) => setText(e.target.value)}
+    placeholder={def.isSecret ? tr("editor.newSecret") : ""} />;
+}
+
+function JsonControl({ text, setText, problem, problemText }: {
+  text: string; setText: (text: string) => void; problem: ReturnType<typeof jsonProblem>; problemText: string | null;
+}) {
+  const { t: tr } = useI18n();
+  return (
+    <>
+      <textarea className="input mono json-input" autoFocus spellCheck={false} value={text} onChange={(e) => setText(e.target.value)}
+        rows={Math.min(Math.max(text.split("\n").length, 4), 22)} aria-invalid={!!problem} />
+      <div className="json-tools">
+        <button className="btn ghost" type="button" disabled={!!problem} onClick={() => setText(prettyJson(text))}>{tr("editor.jsonFormat")}</button>
+        <span className={problem ? "error" : "hint"}>{problemText ?? tr("editor.jsonHint")}</span>
+      </div>
+    </>
   );
 }

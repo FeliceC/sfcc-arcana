@@ -109,43 +109,10 @@ export function Preferences({ site, defs, me, grants, draft, onDraftChange, navi
                   </td>
                   {INSTANCES.map((i) => {
                     const k = keyOf(d.id, i);
-                    const cur = current.get(k);
-                    const pend = pending.get(k);
-                    const editable = can(grants, "edit", { siteId: site.id, groupId: d.groupId, instanceType: i });
-                    const others = peersAt.get(k) ?? [];
-                    const marks = others.length > 0 && (
-                      <span className="cell-peers">
-                        {others.map((p) => (
-                          <span key={p.userId} className={`cell-peer${p.editing ? " editing" : ""}`} data-tone={tone(p.name)}
-                            title={t(p.editing ? "live.editingCell" : "live.viewingCell", { name: p.name })}>{initials(p.name)}</span>
-                        ))}
-                      </span>
-                    );
-                    const peerClass = others.length ? ` has-peer${others.some((p) => p.editing) ? " peer-editing" : ""}` : "";
-                    const tone0 = others[0] ? String(tone(others[0].name)) : undefined;
-                    if (editing === k) {
-                      return <td key={i} className={peerClass.trim() || undefined} data-tone={tone0}>{marks}<ValueEditor def={d} initial={pend ? pend.valuePlain : cur?.value} onCancel={() => setEditing(null)} onSave={(v) => save(d, i, v)} /></td>;
-                    }
-                    const shown = d.isSecret ? (cur ? "••••••••" : "") : formatValue(cur?.value);
                     return (
-                      <td key={i} className={peerClass.trim() || undefined} data-tone={tone0}>
-                        {marks}
-                        <button className={`cell${pend ? " pending" : ""}`} disabled={!editable} onClick={() => setEditing(k)}
-                          title={editable ? t("prefs.edit") : t("prefs.cannotEdit")}>
-                          {pend ? (
-                            <>
-                              {shown && <div className="was">{shown}</div>}
-                              <div className="val">{d.isSecret ? t("prefs.newSecret") : formatValue(pend.valuePlain) || t("common.empty")}</div>
-                              <div className="ver">{t("prefs.inDraft")}</div>
-                            </>
-                          ) : shown ? (
-                            <>
-                              <div className="val">{shown}</div>
-                              <div className="ver">v{cur!.version}</div>
-                            </>
-                          ) : <span className="empty">{t("common.notSet")}</span>}
-                        </button>
-                      </td>
+                      <PreferenceCell key={i} definition={d} current={current.get(k)} pending={pending.get(k)} peers={peersAt.get(k) ?? []}
+                        editable={can(grants, "edit", { siteId: site.id, groupId: d.groupId, instanceType: i })} isEditing={editing === k}
+                        onEdit={() => setEditing(k)} onCancel={() => setEditing(null)} onSave={(v) => save(d, i, v)} />
                     );
                   })}
                 </tr>
@@ -162,5 +129,60 @@ export function Preferences({ site, defs, me, grants, draft, onDraftChange, navi
       )}
       {history && <History site={site} def={history.def} grants={grants} initial={history.instance} onClose={() => setHistory(null)} />}
     </div>
+  );
+}
+
+function PreferenceCell({ definition, current, pending, peers, editable, isEditing, onEdit, onCancel, onSave }: {
+  definition: Definition; current: CurrentValue | undefined; pending: ChangesetItem | undefined; peers: Peer[];
+  editable: boolean; isEditing: boolean; onEdit: () => void; onCancel: () => void; onSave: (value: unknown) => void;
+}) {
+  const { t } = useI18n();
+  const peerMarks = peers.length > 0 && <PeerMarks peers={peers} />;
+  const peerClass = peers.length ? ` has-peer${peers.some((p) => p.editing) ? " peer-editing" : ""}` : "";
+  const firstPeerTone = peers[0] ? String(tone(peers[0].name)) : undefined;
+  if (isEditing) {
+    return <td className={peerClass.trim() || undefined} data-tone={firstPeerTone}>{peerMarks}<ValueEditor def={definition} initial={pending ? pending.valuePlain : current?.value} onCancel={onCancel} onSave={onSave} /></td>;
+  }
+  return (
+    <td className={peerClass.trim() || undefined} data-tone={firstPeerTone}>
+      {peerMarks}
+      <button className={`cell${pending ? " pending" : ""}`} disabled={!editable} onClick={onEdit}
+        title={editable ? t("prefs.edit") : t("prefs.cannotEdit")}>
+        <CellValue definition={definition} current={current} pending={pending} />
+      </button>
+    </td>
+  );
+}
+
+function PeerMarks({ peers }: { peers: Peer[] }) {
+  const { t } = useI18n();
+  return (
+    <span className="cell-peers">
+      {peers.map((p) => (
+        <span key={p.userId} className={`cell-peer${p.editing ? " editing" : ""}`} data-tone={tone(p.name)}
+          title={t(p.editing ? "live.editingCell" : "live.viewingCell", { name: p.name })}>{initials(p.name)}</span>
+      ))}
+    </span>
+  );
+}
+
+function CellValue({ definition, current, pending }: { definition: Definition; current: CurrentValue | undefined; pending: ChangesetItem | undefined }) {
+  const { t } = useI18n();
+  const shownValue = definition.isSecret ? (current ? "••••••••" : "") : formatValue(current?.value);
+  if (pending) {
+    return (
+      <>
+        {shownValue && <div className="was">{shownValue}</div>}
+        <div className="val">{definition.isSecret ? t("prefs.newSecret") : formatValue(pending.valuePlain) || t("common.empty")}</div>
+        <div className="ver">{t("prefs.inDraft")}</div>
+      </>
+    );
+  }
+  if (!shownValue) return <span className="empty">{t("common.notSet")}</span>;
+  return (
+    <>
+      <div className="val">{shownValue}</div>
+      <div className="ver">v{current!.version}</div>
+    </>
   );
 }

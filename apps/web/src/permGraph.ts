@@ -20,9 +20,10 @@ export function buildPermissionGraph(input: {
   const edges: GraphEdge[] = [];
   const edge = (source: string, target: string) => edges.push({ id: `${source}->${target}`, source, target });
   const roleIds = new Set(roles.map((r) => r.id));
+  const mappings = mapping?.mappings ?? [];
 
-  for (const g of [...new Set((mapping?.mappings ?? []).map((m) => m.group))]) nodes.push({ id: `group:${g}`, lane: "group", label: g });
-  for (const m of mapping?.mappings ?? []) if (roleIds.has(m.roleId)) edge(`group:${m.group}`, `role:${m.roleId}`);
+  for (const g of [...new Set(mappings.map((m) => m.group))]) nodes.push({ id: `group:${g}`, lane: "group", label: g });
+  for (const m of mappings) if (roleIds.has(m.roleId)) edge(`group:${m.group}`, `role:${m.roleId}`);
 
   for (const u of users) {
     nodes.push({ id: `user:${u.id}`, lane: "user", label: u.displayName, detail: u.disabled ? "disabled" : u.email });
@@ -34,10 +35,7 @@ export function buildPermissionGraph(input: {
     nodes.push({ id: `role:${r.id}`, lane: "role", label: r.name, detail: r.description ?? undefined });
     r.grants.forEach((g, i) => {
       const id = `grant:${r.id}:${i}`;
-      nodes.push({
-        id, lane: "grant", label: label("action", g.action),
-        detail: `${g.groupId ?? label("allGroups")} · ${g.instanceType ? label("instance", g.instanceType) : label("allInstances")}`,
-      });
+      nodes.push({ id, lane: "grant", label: label("action", g.action), detail: grantDetail(g, label) });
       edge(`role:${r.id}`, id);
       if (g.siteId) edge(id, `site:${g.siteId}`);
       else { edge(id, ALL_SITES); usesAllSites = true; }
@@ -47,6 +45,11 @@ export function buildPermissionGraph(input: {
   if (usesAllSites) nodes.push({ id: ALL_SITES, lane: "site", label: label("allSites") });
   for (const s of sites) nodes.push({ id: `site:${s.id}`, lane: "site", label: s.sfccSiteId, detail: s.name !== s.sfccSiteId ? s.name : undefined });
   return { nodes, edges };
+}
+
+function grantDetail(grant: Role["grants"][number], label: Parameters<typeof buildPermissionGraph>[0]["label"]): string {
+  const instance = grant.instanceType ? label("instance", grant.instanceType) : label("allInstances");
+  return `${grant.groupId ?? label("allGroups")} · ${instance}`;
 }
 
 /**

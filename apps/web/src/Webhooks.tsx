@@ -39,7 +39,6 @@ function Secret({ title, text, value }: { title: string; text: string; value: st
   );
 }
 
-const headersToText = (h: Record<string, string>) => Object.entries(h).map(([k, v]) => `${k}: ${v}`).join("\n");
 function textToHeaders(text: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const line of text.split("\n")) {
@@ -155,11 +154,15 @@ function EndpointForm({ endpoint, events, onSave, onCancel }: {
   );
 }
 
+function loadDeliveries(endpointId: string, onRows: (rows: WebhookDelivery[]) => void) {
+  return api.webhookDeliveries(endpointId).then(onRows);
+}
+
 function Deliveries({ endpoint, run }: { endpoint: WebhookEndpoint; run: Run }) {
   const { t, locale } = useI18n();
   const [rows, setRows] = useState<WebhookDelivery[] | null>(null);
-  const load = () => api.webhookDeliveries(endpoint.id).then(setRows);
-  useEffect(() => { void load(); }, [endpoint.id]);
+  const load = () => loadDeliveries(endpoint.id, setRows);
+  useEffect(() => { void loadDeliveries(endpoint.id, setRows); }, [endpoint.id]);
   return (
     <section className="panel" style={{ marginTop: 14 }}>
       <b>{t("wh.logOf", { name: endpoint.name })}</b>

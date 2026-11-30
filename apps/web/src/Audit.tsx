@@ -19,6 +19,34 @@ function category(action: string): Exclude<Cat, "all"> {
 
 type D = Record<string, unknown>;
 
+interface SentenceContext {
+  entry: AuditEntry; details: D; locale: string;
+  t: ReturnType<typeof useI18n>["t"];
+  definitionById: Map<string, Definition>; siteById: Map<string, Site>;
+}
+
+const SENTENCE_VARIABLES: Record<string, (context: SentenceContext) => Record<string, string | number>> = {
+  "changeset.item_set": ({ details, t, definitionById, siteById }) => ({
+    attr: definitionById.get(String(details.definitionId))?.attributeId ?? t("audit.removed"),
+    site: siteById.get(String(details.siteId))?.name ?? t("audit.siteRemoved"),
+    inst: t(`inst.${String(details.instanceType)}` as MessageKey),
+  }),
+  "changeset.published": ({ details }) => ({ n: Number(details.items ?? 0) }),
+  "changeset.scheduled": ({ details, locale }): Record<string, string> => (details.at ? { at: formatDate(String(details.at), locale) } : {}),
+  "auth.login_failed": ({ details }) => ({ email: String(details.email ?? "") }),
+  "site.deleted": ({ details }) => ({ name: String(details.name ?? details.sfccSiteId ?? "") }),
+  "import.xml": ({ details }) => ({ file: String(details.file ?? "XML") }),
+  "export.xml": ({ details }) => ({ sites: Array.isArray(details.sites) ? details.sites.join(", ") : "" }),
+  "backup.created": ({ entry, details, t }) => ({
+    trigger: t(`backup.trigger.${String(details.trigger ?? entry.targetLabel ?? "manual")}` as MessageKey),
+  }),
+};
+
+function dayHeads(rows: AuditEntry[], dayOf: (row: AuditEntry) => string): (string | null)[] {
+  const days = rows.map(dayOf);
+  return days.map((day, index) => (day !== (index === 0 ? "" : days[index - 1]) ? day : null));
+}
+
 /** What a row's chip says: failures and refusals stand out, a shown secret is marked, the rest is quiet. */
 function outcome(e: AuditEntry): { kind: ChipKind; key: MessageKey } {
   const d = (e.details ?? {}) as D;
@@ -52,20 +80,9 @@ export function Audit({ sites, defs }: { sites: Site[]; defs: Definition[] }) {
     const d = (e.details ?? {}) as D;
     const target = e.targetLabel ?? (d.sfccSiteId ? String(d.sfccSiteId) : t("audit.removed"));
     const key = `audit.ev.${e.action}` as MessageKey;
-    const vars: Record<string, string | number> = { target };
-    if (e.action === "changeset.item_set") {
-      vars.attr = defById.get(String(d.definitionId))?.attributeId ?? t("audit.removed");
-      vars.site = siteById.get(String(d.siteId))?.name ?? t("audit.siteRemoved");
-      vars.inst = t(`inst.${String(d.instanceType)}` as MessageKey);
-    }
-    if (e.action === "changeset.published") vars.n = Number(d.items ?? 0);
-    if (e.action === "changeset.scheduled" && d.at) vars.at = formatDate(String(d.at), locale);
-    if (e.action === "auth.login_failed") vars.email = String(d.email ?? "");
-    if (e.action === "site.deleted") vars.name = String(d.name ?? d.sfccSiteId ?? "");
-    if (e.action === "import.xml") vars.file = String(d.file ?? "XML");
-    if (e.action === "export.xml") vars.sites = Array.isArray(d.sites) ? d.sites.join(", ") : "";
-    if (e.action === "backup.created") vars.trigger = t(`backup.trigger.${String(d.trigger ?? e.targetLabel ?? "manual")}` as MessageKey);
-    const s = t(key, vars);
+    const variablesOf = Object.hasOwn(SENTENCE_VARIABLES, e.action) ? SENTENCE_VARIABLES[e.action] : undefined;
+    const extra = variablesOf?.({ entry: e, details: d, locale, t, definitionById: defById, siteById }) ?? {};
+    const s = t(key, { target, ...extra });
     return s === key ? e.action : s;
   }
 
@@ -82,7 +99,7 @@ export function Audit({ sites, defs }: { sites: Site[]; defs: Definition[] }) {
     return hay.includes(q.trim().toLowerCase());
   });
 
-  let lastDay = "";
+  const heads = dayHeads(shown, (r) => dayLabel(r.createdAt, locale, t("audit.today"), t("audit.yesterday")));
   return (
     <div className="page">
       <div className="page-head"><div><h1>{t("audit.title")}</h1><p>{t("audit.intro")}</p></div></div>
@@ -96,9 +113,8 @@ export function Audit({ sites, defs }: { sites: Site[]; defs: Definition[] }) {
           : shown.length === 0 ? <p className="win-empty">{t("audit.none")}</p>
           : (
             <ul className="win-rows">
-              {shown.map((r) => {
-                const day = dayLabel(r.createdAt, locale, t("audit.today"), t("audit.yesterday"));
-                const head = day !== lastDay ? (lastDay = day) : null;
+              {shown.map((r, index) => {
+                const head = heads[index];
                 const o = outcome(r);
                 const isOpen = open === r.id;
                 return (

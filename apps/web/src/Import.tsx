@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { usePeers } from "./live";
 import { api, ApiError, formatValue, type Definition, type ImportReport, type ImportSiteSummary, type NotLoaded, type Site } from "./api";
 import { useI18n } from "./i18n";
@@ -27,7 +27,6 @@ export function Import({ sites, defs, isAdmin, navigate, onDone }: {
   const [baseline, setBaseline] = useState(isAdmin);
   const [secrets, setSecrets] = useState<Set<string>>(new Set());
   const [done, setDone] = useState<ImportReport | null>(null);
-  const noDefs = defs.length === 0;
 
   async function pick(f: File | undefined) {
     if (!f) return;
@@ -38,6 +37,7 @@ export function Import({ sites, defs, isAdmin, navigate, onDone }: {
 
   const otherImportRunning = usePeers().bulkActivity?.state === "running" && !busy;
   const opts = (sec = secrets) => ({ baseline: isAdmin && baseline, secrets: [...sec] });
+  const needsSite = !isZip && !isMeta;
 
   async function analyse(sec?: Set<string>, base = baseline) {
     if (!file) return;
@@ -66,36 +66,71 @@ export function Import({ sites, defs, isAdmin, navigate, onDone }: {
     finally { setBusy(false); }
   }
 
-  const writable = (report?.changes.length ?? 0) - (report?.denied ?? 0) - (report?.baselined ?? 0);
-
   return (
     <div className="page">
       <div className="page-head"><div><h1>{t("imp.title")}</h1><p>{t("imp.intro2")}</p></div></div>
 
-      <ol className="imp-steps">
-        <li className={noDefs ? "todo" : "ok"}>
-          <b>{t("imp.step1")}</b>
-          <span>{noDefs ? t("imp.step1Todo") : t("imp.step1Ok", { n: defs.length })}</span>
-          <small className="muted">{t("imp.step1How")}</small>
-        </li>
-        <li className={noDefs ? "wait" : "todo"}>
-          <b>{t("imp.step2")}</b>
-          <span>{t("imp.step2Text")}</span>
-          <small className="muted">{t("imp.step2How")}</small>
-        </li>
-      </ol>
+      <ImportSteps definitionCount={defs.length} />
+      <DropZone file={file} isZip={isZip} isMeta={isMeta} drag={drag} setDrag={setDrag} inputRef={input} onPick={pick} />
+      <AnalyseControls file={file} needsSite={needsSite} site={site} setSite={setSite} sites={sites} busy={busy} hasReport={!!report} onAnalyse={() => analyse()} />
+      {error && <p className="note bad">{error}</p>}
 
-      <div className={`drop${drag ? " is-over" : ""}${file ? " has-file" : ""}`}
-        onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
-        onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files[0]); }}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0-4 4m4-4 4 4" /><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg>
-        {file ? <div><strong>{file.name}</strong><div className="hint">{(file.size / 1024).toFixed(0)} KB · {isZip ? t("imp.kindZip") : isMeta ? t("imp.kindMeta") : t("imp.kindXml")}</div></div>
-          : <div><strong>{t("imp.drop")}</strong><div className="hint">{t("imp.dropHint")}</div></div>}
-        <button className="btn" onClick={() => input.current?.click()}>{file ? t("imp.change") : t("imp.choose")}</button>
-        <input ref={input} type="file" accept=".zip,.xml" hidden onChange={(e) => pick(e.target.files?.[0])} />
-      </div>
+      {done && <ImportDone done={done} sites={sites} navigate={navigate} />}
 
-      {file && !isZip && !isMeta && (
+      {report && (
+        <ImportReview report={report} isAdmin={isAdmin} baseline={baseline}
+          onBaselineChange={(checked) => { setBaseline(checked); void analyse(secrets, checked); }}
+          secrets={secrets} setSecrets={setSecrets} busy={busy} otherImportRunning={otherImportRunning} onConfirm={confirm} />
+      )}
+    </div>
+  );
+}
+
+function ImportSteps({ definitionCount }: { definitionCount: number }) {
+  const { t } = useI18n();
+  const noDefs = definitionCount === 0;
+  return (
+    <ol className="imp-steps">
+      <li className={noDefs ? "todo" : "ok"}>
+        <b>{t("imp.step1")}</b>
+        <span>{noDefs ? t("imp.step1Todo") : t("imp.step1Ok", { n: definitionCount })}</span>
+        <small className="muted">{t("imp.step1How")}</small>
+      </li>
+      <li className={noDefs ? "wait" : "todo"}>
+        <b>{t("imp.step2")}</b>
+        <span>{t("imp.step2Text")}</span>
+        <small className="muted">{t("imp.step2How")}</small>
+      </li>
+    </ol>
+  );
+}
+
+function DropZone({ file, isZip, isMeta, drag, setDrag, inputRef, onPick }: {
+  file: File | null; isZip: boolean; isMeta: boolean; drag: boolean; setDrag: (drag: boolean) => void;
+  inputRef: RefObject<HTMLInputElement | null>; onPick: (file: File | undefined) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className={`drop${drag ? " is-over" : ""}${file ? " has-file" : ""}`}
+      onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+      onDrop={(e) => { e.preventDefault(); setDrag(false); onPick(e.dataTransfer.files[0]); }}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0-4 4m4-4 4 4" /><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg>
+      {file ? <div><strong>{file.name}</strong><div className="hint">{(file.size / 1024).toFixed(0)} KB · {isZip ? t("imp.kindZip") : isMeta ? t("imp.kindMeta") : t("imp.kindXml")}</div></div>
+        : <div><strong>{t("imp.drop")}</strong><div className="hint">{t("imp.dropHint")}</div></div>}
+      <button className="btn" onClick={() => inputRef.current?.click()}>{file ? t("imp.change") : t("imp.choose")}</button>
+      <input ref={inputRef} type="file" accept=".zip,.xml" hidden onChange={(e) => onPick(e.target.files?.[0])} />
+    </div>
+  );
+}
+
+function AnalyseControls({ file, needsSite, site, setSite, sites, busy, hasReport, onAnalyse }: {
+  file: File | null; needsSite: boolean; site: string; setSite: (site: string) => void; sites: Site[];
+  busy: boolean; hasReport: boolean; onAnalyse: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
+      {file && needsSite && (
         <label className="sched" style={{ marginTop: 14 }}>
           <span>{t("imp.siteFor")}</span>
           <select className="input" value={site} onChange={(e) => setSite(e.target.value)}>
@@ -106,89 +141,124 @@ export function Import({ sites, defs, isAdmin, navigate, onDone }: {
       )}
 
       <div className="actions">
-        <button className="btn primary" disabled={!file || busy || (!isZip && !isMeta && !site)} onClick={() => analyse()}>{busy && !report ? t("imp.analysing") : t("imp.analyse")}</button>
+        <button className="btn primary" disabled={!file || busy || (needsSite && !site)} onClick={onAnalyse}>{busy && !hasReport ? t("imp.analysing") : t("imp.analyse")}</button>
         <span className="hint">{t("imp.safe")}</span>
       </div>
-      {error && <p className="note bad">{error}</p>}
+    </>
+  );
+}
 
-      {done && (
-        <div className="imp-done">
-          <h2>{t("imp.doneTitle")}</h2>
-          <ol>
-            <li>{t("imp.doneBackup")}</li>
-            {done.sitesNew.length > 0 && <li>{t("imp.doneSites", { list: done.sitesNew.join(", ") })}</li>}
-            {done.definitionsNew.length > 0 && <li>{t("imp.doneDefs", { n: done.definitionsNew.length })}</li>}
-            {done.baselined > 0 && <li>{t("imp.doneBaseline", { n: done.baselined })}</li>}
-            {done.changesetId && <li>{t("imp.doneChangeset")} <a href={`#/changesets/${done.changesetId}`} onClick={(e) => { e.preventDefault(); navigate(`#/changesets/${done.changesetId}`); }}>{t("imp.openChangeset")}</a></li>}
-          </ol>
-          {sites[0] && done.baselined > 0 && <button className="btn primary" onClick={() => navigate(`#/sites/${(sites.find((s) => done.sitesNew.concat(done.sitesExisting).includes(s.sfccSiteId)) ?? sites[0]!).id}`)}>{t("imp.seeValues")}</button>}
+function ImportDone({ done, sites, navigate }: { done: ImportReport; sites: Site[]; navigate: (h: string) => void }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <div className="imp-done">
+        <h2>{t("imp.doneTitle")}</h2>
+        <ol>
+          <li>{t("imp.doneBackup")}</li>
+          {done.sitesNew.length > 0 && <li>{t("imp.doneSites", { list: done.sitesNew.join(", ") })}</li>}
+          {done.definitionsNew.length > 0 && <li>{t("imp.doneDefs", { n: done.definitionsNew.length })}</li>}
+          {done.baselined > 0 && <li>{t("imp.doneBaseline", { n: done.baselined })}</li>}
+          {done.changesetId && <li>{t("imp.doneChangeset")} <a href={`#/changesets/${done.changesetId}`} onClick={(e) => { e.preventDefault(); navigate(`#/changesets/${done.changesetId}`); }}>{t("imp.openChangeset")}</a></li>}
+        </ol>
+        {sites[0] && done.baselined > 0 && <button className="btn primary" onClick={() => navigate(`#/sites/${(sites.find((s) => done.sitesNew.concat(done.sitesExisting).includes(s.sfccSiteId)) ?? sites[0]!).id}`)}>{t("imp.seeValues")}</button>}
+      </div>
+      {!done.definitionsOnly && <SiteTable report={done} />}
+      <NotLoadedTable items={done.notLoaded} />
+    </>
+  );
+}
+
+function ImportReview({ report, isAdmin, baseline, onBaselineChange, secrets, setSecrets, busy, otherImportRunning, onConfirm }: {
+  report: ImportReport; isAdmin: boolean; baseline: boolean; onBaselineChange: (checked: boolean) => void;
+  secrets: Set<string>; setSecrets: (secrets: Set<string>) => void; busy: boolean; otherImportRunning: boolean; onConfirm: () => void;
+}) {
+  const { t } = useI18n();
+  const writable = report.changes.length - report.denied - report.baselined;
+  return (
+    <>
+      <ImportFacts report={report} writable={writable} />
+
+      {report.needsMeta && (
+        <div className="callout bad">
+          <b>{t("imp.metaMissingTitle")}</b>
+          <p>{t("imp.metaMissing", { n: report.unknown.length })}</p>
         </div>
       )}
-      {done && !done.definitionsOnly && <SiteTable report={done} />}
-      {done && <NotLoadedTable items={done.notLoaded} />}
+      {report.definitionsOnly && <p className="note">{t("imp.metaOnly", { n: report.definitionsNew.length })}</p>}
 
-      {report && (
-        <>
-          <div className="tiles">
-            <Tile n={report.perSite.reduce((n, s) => n + s.values, 0)} label={t("imp.tValues")} />
-            <Tile n={report.baselined} label={t("imp.tBaseline")} accent />
-            <Tile n={writable} label={t("imp.tChangeset")} />
-            <Tile n={report.unchanged} label={t("imp.tSame")} />
-            <Tile n={report.unknown.length + report.invalid.length + report.denied} label={t("imp.tProblems")} bad={report.unknown.length + report.invalid.length + report.denied > 0} />
-          </div>
-          <p className="imp-facts">
-            {report.perSite.length > 0 && <span>{t("imp.factSites", { n: report.perSite.length, new: report.sitesNew.length })}</span>}
-            {report.definitions.inFile > 0 && <span>{t("imp.factDefs", { n: report.definitions.inFile, new: report.definitions.new, existing: report.definitions.existing })}</span>}
-            {report.definitions.withoutValues > 0 && <span>{t("imp.factNoValues", { n: report.definitions.withoutValues })}</span>}
-          </p>
-
-          {report.needsMeta && (
-            <div className="callout bad">
-              <b>{t("imp.metaMissingTitle")}</b>
-              <p>{t("imp.metaMissing", { n: report.unknown.length })}</p>
-            </div>
-          )}
-          {report.definitionsOnly && <p className="note">{t("imp.metaOnly", { n: report.definitionsNew.length })}</p>}
-
-          {isAdmin && !report.definitionsOnly && (
-            <label className="callout choice">
-              <input type="checkbox" checked={baseline} onChange={(e) => { setBaseline(e.target.checked); void analyse(secrets, e.target.checked); }} />
-              <span>
-                <b>{t("imp.baseline")}</b>
-                <span>{t("imp.baselineText", { n: report.baselined })}</span>
-              </span>
-            </label>
-          )}
-
-          {report.suggestedSecrets.length > 0 && (
-            <div className="callout">
-              <b>{t("imp.secretsTitle")}</b>
-              <p>{t("imp.secretsText")}</p>
-              <div className="secret-picks">
-                {report.suggestedSecrets.map((id) => (
-                  <label key={id} className={`leaf${secrets.has(id) ? " on" : ""}`}>
-                    <input type="checkbox" hidden checked={secrets.has(id)} onChange={() => {
-                      const n = new Set(secrets); if (n.has(id)) n.delete(id); else n.add(id); setSecrets(n);
-                    }} />
-                    <span className="sw"><i /></span><span className="mono">{id}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {!report.definitionsOnly && <SiteTable report={report} />}
-          <NotLoadedTable items={report.notLoaded} />
-
-          <div className="actions">
-            <button className="btn primary" disabled={busy || otherImportRunning || (writable === 0 && report.baselined === 0 && report.sitesNew.length === 0 && report.definitionsNew.length === 0)} onClick={confirm}>
-              {busy ? <><span className="spin" aria-hidden="true" /> {t("imp.importing")}</> : report.definitionsOnly ? t("imp.confirmMeta", { n: report.definitionsNew.length })
-                : t("imp.confirm2", { b: report.baselined, n: writable })}
-            </button>
-            <span className="hint">{t("imp.confirmHint2")}</span>
-          </div>
-        </>
+      {isAdmin && !report.definitionsOnly && (
+        <label className="callout choice">
+          <input type="checkbox" checked={baseline} onChange={(e) => onBaselineChange(e.target.checked)} />
+          <span>
+            <b>{t("imp.baseline")}</b>
+            <span>{t("imp.baselineText", { n: report.baselined })}</span>
+          </span>
+        </label>
       )}
+
+      {report.suggestedSecrets.length > 0 && <SecretPicks suggested={report.suggestedSecrets} secrets={secrets} setSecrets={setSecrets} />}
+
+      {!report.definitionsOnly && <SiteTable report={report} />}
+      <NotLoadedTable items={report.notLoaded} />
+
+      <ConfirmImport report={report} writable={writable} busy={busy} otherImportRunning={otherImportRunning} onConfirm={onConfirm} />
+    </>
+  );
+}
+
+function ImportFacts({ report, writable }: { report: ImportReport; writable: number }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <div className="tiles">
+        <Tile n={report.perSite.reduce((n, s) => n + s.values, 0)} label={t("imp.tValues")} />
+        <Tile n={report.baselined} label={t("imp.tBaseline")} accent />
+        <Tile n={writable} label={t("imp.tChangeset")} />
+        <Tile n={report.unchanged} label={t("imp.tSame")} />
+        <Tile n={report.unknown.length + report.invalid.length + report.denied} label={t("imp.tProblems")} bad={report.unknown.length + report.invalid.length + report.denied > 0} />
+      </div>
+      <p className="imp-facts">
+        {report.perSite.length > 0 && <span>{t("imp.factSites", { n: report.perSite.length, new: report.sitesNew.length })}</span>}
+        {report.definitions.inFile > 0 && <span>{t("imp.factDefs", { n: report.definitions.inFile, new: report.definitions.new, existing: report.definitions.existing })}</span>}
+        {report.definitions.withoutValues > 0 && <span>{t("imp.factNoValues", { n: report.definitions.withoutValues })}</span>}
+      </p>
+    </>
+  );
+}
+
+function SecretPicks({ suggested, secrets, setSecrets }: { suggested: string[]; secrets: Set<string>; setSecrets: (secrets: Set<string>) => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="callout">
+      <b>{t("imp.secretsTitle")}</b>
+      <p>{t("imp.secretsText")}</p>
+      <div className="secret-picks">
+        {suggested.map((id) => (
+          <label key={id} className={`leaf${secrets.has(id) ? " on" : ""}`}>
+            <input type="checkbox" hidden checked={secrets.has(id)} onChange={() => {
+              const n = new Set(secrets); if (n.has(id)) n.delete(id); else n.add(id); setSecrets(n);
+            }} />
+            <span className="sw"><i /></span><span className="mono">{id}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ConfirmImport({ report, writable, busy, otherImportRunning, onConfirm }: {
+  report: ImportReport; writable: number; busy: boolean; otherImportRunning: boolean; onConfirm: () => void;
+}) {
+  const { t } = useI18n();
+  const nothingToImport = writable === 0 && report.baselined === 0 && report.sitesNew.length === 0 && report.definitionsNew.length === 0;
+  return (
+    <div className="actions">
+      <button className="btn primary" disabled={busy || otherImportRunning || nothingToImport} onClick={onConfirm}>
+        {busy ? <><span className="spin" aria-hidden="true" /> {t("imp.importing")}</> : report.definitionsOnly ? t("imp.confirmMeta", { n: report.definitionsNew.length })
+          : t("imp.confirm2", { b: report.baselined, n: writable })}
+      </button>
+      <span className="hint">{t("imp.confirmHint2")}</span>
     </div>
   );
 }

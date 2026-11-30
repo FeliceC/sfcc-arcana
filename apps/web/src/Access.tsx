@@ -2,34 +2,9 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { PermissionMap } from "./PermissionMap";
 import { RolesTree } from "./RolesTree";
 import {
-  ACTIONS, api, INSTANCES, type AdminUser, type Definition, type InstanceType, type Role, type RoleGrant, type Site, type User,
+  api, type AdminUser, type Definition, type Role, type Site, type User,
 } from "./api";
 import { useI18n } from "./i18n";
-
-/** Shared scope pickers: null means "all". */
-export function ScopeSelects({ value, onChange, sites, groups }: {
-  value: { siteId: string | null; groupId: string | null; instanceType: InstanceType | null };
-  onChange: (v: { siteId: string | null; groupId: string | null; instanceType: InstanceType | null }) => void;
-  sites: Site[]; groups: string[];
-}) {
-  const { t } = useI18n();
-  return (
-    <>
-      <select className="input" aria-label={t("access.colSite")} value={value.siteId ?? ""} onChange={(e) => onChange({ ...value, siteId: e.target.value || null })}>
-        <option value="">{t("common.all")}</option>
-        {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-      </select>
-      <select className="input" aria-label={t("access.colGroup")} value={value.groupId ?? ""} onChange={(e) => onChange({ ...value, groupId: e.target.value || null })}>
-        <option value="">{t("common.all")}</option>
-        {groups.map((g) => <option key={g} value={g}>{g}</option>)}
-      </select>
-      <select className="input" aria-label={t("access.colEnv")} value={value.instanceType ?? ""} onChange={(e) => onChange({ ...value, instanceType: (e.target.value || null) as InstanceType | null })}>
-        <option value="">{t("common.all")}</option>
-        {INSTANCES.map((i) => <option key={i} value={i}>{t(`inst.${i}`)}</option>)}
-      </select>
-    </>
-  );
-}
 
 export function Access({ me, sites, defs, toast, onChanged }: {
   me: User; sites: Site[]; defs: Definition[]; toast: (m: string) => void; onChanged: () => void;
@@ -166,97 +141,6 @@ function UserEdit({ user, roles, isMe, onSave, onCancel }: {
         </div>
       </div>
       <div className="row"><button type="button" className="btn ghost" onClick={onCancel}>{t("common.cancel")}</button><button className="btn primary">{t("common.save")}</button></div>
-    </form>
-  );
-}
-
-function Roles({ roles, sites, groups, run }: { roles: Role[]; sites: Site[]; groups: string[]; run: Run }) {
-  const { t } = useI18n();
-  const [open, setOpen] = useState<string | "new" | null>(null);
-  return (
-    <>
-      <div className="actions" style={{ marginTop: 0, marginBottom: 14 }}>
-        {open !== "new" && <button className="btn primary" onClick={() => setOpen("new")}>{t("access.addRole")}</button>}
-      </div>
-      {open === "new" && <RoleEditor sites={sites} groups={groups} onCancel={() => setOpen(null)}
-        onSave={async (b) => { if (await run(() => api.createRole(b), t("access.roleSaved"))) setOpen(null); }} />}
-      <div className="cards">
-        {roles.map((r) => open === r.id ? (
-          <RoleEditor key={r.id} role={r} sites={sites} groups={groups} onCancel={() => setOpen(null)}
-            onDelete={async () => { if (confirm(t("access.deleteRoleConfirm", { name: r.name })) && await run(() => api.deleteRole(r.id), t("access.roleDeleted"))) setOpen(null); }}
-            onSave={async (b) => { if (await run(() => api.updateRole(r.id, b), t("access.roleSaved"))) setOpen(null); }} />
-        ) : (
-          <article key={r.id} className="card">
-            <header>
-              <div><h3>{r.name}</h3>{r.description && <p className="muted">{r.description}</p>}</div>
-              <span className="mono muted">{t("access.members", { n: r.memberCount })}</span>
-            </header>
-            <GrantSummary grants={r.grants} sites={sites} />
-            <div className="row"><button className="btn ghost" onClick={() => setOpen(r.id)}>{t("common.edit")}</button></div>
-          </article>
-        ))}
-      </div>
-    </>
-  );
-}
-
-function GrantSummary({ grants, sites }: { grants: RoleGrant[]; sites: Site[] }) {
-  const { t } = useI18n();
-  const site = new Map(sites.map((s) => [s.id, s.name]));
-  if (!grants.length) return <p className="muted">{t("access.noPermissions")}</p>;
-  return (
-    <ul className="grants">
-      {grants.map((g, i) => (
-        <li key={i}>
-          <strong>{t(`action.${g.action}`)}</strong>
-          <span className="scope">
-            {g.siteId && <span>{site.get(g.siteId)}</span>}
-            {g.groupId && <span>{g.groupId}</span>}
-            {g.instanceType && <span>{t(`inst.${g.instanceType}`)}</span>}
-            {!g.siteId && !g.groupId && !g.instanceType && <span>{t("access.everywhere")}</span>}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function RoleEditor({ role, sites, groups, onSave, onCancel, onDelete }: {
-  role?: Role; sites: Site[]; groups: string[]; onCancel: () => void; onDelete?: () => void;
-  onSave: (b: { name: string; description?: string; grants: RoleGrant[] }) => void;
-}) {
-  const { t } = useI18n();
-  const [name, setName] = useState(role?.name ?? "");
-  const [description, setDescription] = useState(role?.description ?? "");
-  const [grants, setGrants] = useState<RoleGrant[]>(role?.grants.map(({ action, siteId, groupId, instanceType }) => ({ action, siteId, groupId, instanceType })) ?? []);
-  const set = (i: number, g: RoleGrant) => setGrants(grants.map((x, j) => (j === i ? g : x)));
-  return (
-    <form className="panel" onSubmit={(e) => { e.preventDefault(); onSave({ name, description: description || undefined, grants }); }}>
-      <div className="grid2">
-        <label>{t("access.roleName")}<input className="input" required value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <label>{t("access.roleDescription")}<input className="input" value={description} onChange={(e) => setDescription(e.target.value)} /></label>
-      </div>
-      <span className="label" style={{ marginTop: 6 }}>{t("access.permissions")}</span>
-      <div className="grant-grid">
-        <span className="h">{t("access.colAction")}</span><span className="h">{t("access.colSite")}</span><span className="h">{t("access.colGroup")}</span><span className="h">{t("access.colEnv")}</span><span />
-        {grants.map((g, i) => (
-          <div className="grant-row" key={i}>
-            <select className="input" aria-label={t("access.colAction")} value={g.action} onChange={(e) => set(i, { ...g, action: e.target.value as RoleGrant["action"] })}>
-              {ACTIONS.map((a) => <option key={a} value={a}>{t(`action.${a}`)}</option>)}
-            </select>
-            <ScopeSelects value={g} sites={sites} groups={groups} onChange={(v) => set(i, { ...g, ...v })} />
-            <button type="button" className="btn ghost" aria-label={t("common.delete")} onClick={() => setGrants(grants.filter((_, j) => j !== i))}>×</button>
-          </div>
-        ))}
-      </div>
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <button type="button" className="btn" onClick={() => setGrants([...grants, { action: "read", siteId: null, groupId: null, instanceType: null }])}>{t("access.addPermission")}</button>
-        <span style={{ display: "flex", gap: 6 }}>
-          {onDelete && <button type="button" className="btn danger" onClick={onDelete}>{t("common.delete")}</button>}
-          <button type="button" className="btn ghost" onClick={onCancel}>{t("common.cancel")}</button>
-          <button className="btn primary">{t("common.save")}</button>
-        </span>
-      </div>
     </form>
   );
 }

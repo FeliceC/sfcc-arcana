@@ -21,7 +21,7 @@ export function Auth({ needsSetup, onDone }: { needsSetup: boolean; onDone: (u: 
     const known = ["denied", "no_email", "email_taken", "disabled", "provider"];
     setError(t(`auth.oidcError.${known.includes(code) ? code : "failed"}` as MessageKey));
     history.replaceState(null, "", location.pathname + location.hash);
-  }, []);
+  }, [t]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();

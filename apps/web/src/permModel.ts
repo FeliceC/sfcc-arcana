@@ -31,8 +31,10 @@ export function scopeOf(grants: RoleGrant[], action: Action, sites: Site[]): Sco
   const gs = grants.filter((g) => g.action === action);
   if (!gs.length) return null;
   const cells = new Set<string>();
-  for (const g of gs) for (const s of sites) for (const e of INSTANCES) {
-    if ((!g.siteId || g.siteId === s.id) && (!g.instanceType || g.instanceType === e)) cells.add(key(s.id, e));
+  const covers = (grant: RoleGrant, siteId: string, instance: InstanceType) =>
+    (!grant.siteId || grant.siteId === siteId) && (!grant.instanceType || grant.instanceType === instance);
+  for (const g of gs) for (const s of sites) {
+    INSTANCES.filter((instance) => covers(g, s.id, instance)).forEach((instance) => cells.add(key(s.id, instance)));
   }
   const groups = new Set(gs.map((g) => g.groupId));
   const everywhere = gs.some((g) => !g.siteId && !g.instanceType && !g.groupId);

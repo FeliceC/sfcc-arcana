@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { en, type MessageKey, type Messages } from "./en";
 import { it } from "./it";
 
@@ -30,11 +30,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const setLocale = (l: Locale) => {
       setLocaleState(l);
       try { localStorage.setItem("arcana.locale", l); } catch { /* ignore */ }
-      document.documentElement.lang = l;
     };
-    document.documentElement.lang = locale;
     return { t, locale, setLocale };
   }, [locale]);
+  useEffect(() => { document.documentElement.lang = locale; }, [locale]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

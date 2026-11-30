@@ -10,6 +10,10 @@ const pad = (n: number) => String(n).padStart(2, "0");
 /** The schedule stores UTC "HH:MM"; people see and type their own local time. */
 const utcToLocal = (hm: string) => { const [h, m] = hm.split(":").map(Number); const d = new Date(); d.setUTCHours(h!, m!, 0, 0); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const localToUtc = (hm: string) => { const [h, m] = hm.split(":").map(Number); const d = new Date(); d.setHours(h!, m!, 0, 0); return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
+const localInputValue = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+function loadBackups(canBackup: boolean, onRows: (rows: Snapshot[]) => void, onError: (message: string) => void) {
+  if (canBackup) api.backups().then(onRows).catch((e) => onError(e.message));
+}
 const size = (b: number | null) => b === null ? "" : b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`;
 
 export function Backups({ toast, sites, grants, navigate }: { toast: (m: string) => void; sites: Site[]; grants: Grant[]; navigate: (h: string) => void }) {
@@ -23,8 +27,8 @@ export function Backups({ toast, sites, grants, navigate }: { toast: (m: string)
   const [openRestore, setOpenRestore] = useState<string | null>(null);
   const fmt = (iso: string) => `${dayLabel(iso, locale, t("audit.today"), t("audit.yesterday"))} ${new Date(iso).toLocaleTimeString(locale === "it" ? "it-IT" : "en-GB", { hour: "2-digit", minute: "2-digit" })}`;
 
-  const load = () => { if (canBackup) api.backups().then(setRows).catch((e) => setError(e.message)); };
-  useEffect(() => { load(); }, []);
+  const load = () => loadBackups(canBackup, setRows, setError);
+  useEffect(() => { loadBackups(canBackup, setRows, setError); }, [canBackup]);
   useChanged(["backups"], () => { load(); });
 
   async function now() {
@@ -144,8 +148,7 @@ function Schedule({ isAdmin, fmt }: { isAdmin: boolean; fmt: (iso: string) => st
 
 function TimeMachine({ sites, navigate }: { sites: Site[]; navigate: (h: string) => void }) {
   const { t, locale } = useI18n();
-  const d = new Date(Date.now() - 86_400_000);
-  const [when, setWhen] = useState(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`);
+  const [when, setWhen] = useState(() => localInputValue(new Date(Date.now() - 86_400_000)));
   const label = new Date(when).toLocaleString(locale === "it" ? "it-IT" : "en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
   return (
     <section className="card bk-card">

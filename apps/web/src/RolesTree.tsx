@@ -14,6 +14,11 @@ const sameGrants = (a: RoleGrant[], b: RoleGrant[]) => {
   return JSON.stringify(a.map(k).sort()) === JSON.stringify(b.map(k).sort());
 };
 
+function isDraftDirty(draft: Draft | null, role: Role | null): boolean {
+  if (!draft) return false;
+  return !draft.id || !role || draft.name !== role.name || draft.description !== (role.description ?? "") || !sameGrants(draft.grants, role.grants);
+}
+
 export function RolesTree({ roles, users, sites, groups, run }: {
   roles: Role[]; users: AdminUser[]; sites: Site[]; groups: string[]; run: Run;
 }) {
@@ -31,9 +36,9 @@ export function RolesTree({ roles, users, sites, groups, run }: {
     // The selected role was deleted: move to the first one. (selId null means a new role is being drafted.)
     else if (selId !== null) { setSelId(roles[0]?.id ?? null); if (!roles[0]) setDraft(null); }
     setSelAction(null); setConfirmDelete(false);
-  }, [selId, roles]);
+  }, [selId, roles, role]);
 
-  const dirty = !!draft && (!draft.id || !role || draft.name !== role.name || draft.description !== (role.description ?? "") || !sameGrants(draft.grants, role.grants));
+  const dirty = isDraftDirty(draft, role);
   const grants = draft?.grants ?? [];
   const isAdmin = grants.some((g) => g.action === "admin");
 
@@ -71,30 +76,7 @@ export function RolesTree({ roles, users, sites, groups, run }: {
 
   return (
     <div className="perm">
-      <nav className="perm-roles" aria-label={t("access.roles")}>
-        <div className="perm-label">{t("roles.list")}</div>
-        {roles.map((r) => (
-          <button key={r.id} type="button" className={`perm-role${r.id === selId && draft?.id ? " is-on" : ""}`} onClick={() => setSelId(r.id)}>
-            <span><b>{r.name}</b><small>{r.description || t("roles.noDesc")}</small></span>
-            <em>{r.memberCount}</em>
-          </button>
-        ))}
-        {draft && !draft.id && (
-          <button type="button" className="perm-role is-on"><span><b>{draft.name || t("roles.untitled")}</b><small>{t("roles.unsaved")}</small></span></button>
-        )}
-        <button type="button" className="btn perm-new" onClick={() => setPicking(!picking)}>+ {t("roles.new")}</button>
-        {picking && (
-          <div className="perm-presets">
-            <div className="perm-label">{t("roles.startFrom")}</div>
-            {PRESETS.map((p) => (
-              <button key={p.id} type="button" className="perm-role" onClick={() => startNew(p.id)}>
-                <span><b>{t(`roles.preset.${p.id}` as MessageKey)}</b><small>{t(`roles.presetTag.${p.id}` as MessageKey)}</small></span>
-              </button>
-            ))}
-            <button type="button" className="perm-role" onClick={() => startNew(null)}><span><b>{t("roles.empty")}</b><small>{t("roles.emptyTag")}</small></span></button>
-          </div>
-        )}
-      </nav>
+      <RoleList roles={roles} selectedId={selId} draft={draft} picking={picking} setPicking={setPicking} onSelect={setSelId} onStartNew={startNew} />
 
       {!draft ? <div className="perm-main"><p className="win-empty">{t("roles.none")}</p></div> : (
         <>
@@ -157,17 +139,8 @@ export function RolesTree({ roles, users, sites, groups, run }: {
                 })}
               </div>
             </div>
-            <div className="perm-foot">
-              {draft.id && (confirmDelete
-                ? <span className="perm-del">{t("roles.delAsk", { n: members.length })}
-                    <button className="btn danger-solid" onClick={() => run(() => api.deleteRole(draft.id!), t("roles.deleted")).then((ok) => { if (ok) setSelId(roles.find((r) => r.id !== draft.id)?.id ?? null); })}>{t("common.delete")}</button>
-                    <button className="btn ghost" onClick={() => setConfirmDelete(false)}>{t("common.cancel")}</button></span>
-                : <button className="btn ghost danger-text" onClick={() => setConfirmDelete(true)}>{t("roles.delete")}</button>)}
-              <span className="spacer" />
-              {dirty && <span className="hint">{t("roles.unsavedHint")}</span>}
-              <button className="btn" disabled={!dirty} onClick={discard}>{t("roles.discard")}</button>
-              <button className="btn primary" disabled={!dirty || !draft.name.trim()} onClick={save}>{t("common.save")}</button>
-            </div>
+            <RoleFooter draft={draft} roles={roles} members={members} confirmDelete={confirmDelete} setConfirmDelete={setConfirmDelete}
+              dirty={dirty} run={run} onDeleted={setSelId} onDiscard={discard} onSave={save} />
           </div>
 
           <aside className="perm-side">
@@ -177,6 +150,59 @@ export function RolesTree({ roles, users, sites, groups, run }: {
           </aside>
         </>
       )}
+    </div>
+  );
+}
+
+function RoleList({ roles, selectedId, draft, picking, setPicking, onSelect, onStartNew }: {
+  roles: Role[]; selectedId: string | null; draft: Draft | null; picking: boolean; setPicking: (picking: boolean) => void;
+  onSelect: (id: string) => void; onStartNew: (presetId: string | null) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <nav className="perm-roles" aria-label={t("access.roles")}>
+      <div className="perm-label">{t("roles.list")}</div>
+      {roles.map((r) => (
+        <button key={r.id} type="button" className={`perm-role${r.id === selectedId && draft?.id ? " is-on" : ""}`} onClick={() => onSelect(r.id)}>
+          <span><b>{r.name}</b><small>{r.description || t("roles.noDesc")}</small></span>
+          <em>{r.memberCount}</em>
+        </button>
+      ))}
+      {draft && !draft.id && (
+        <button type="button" className="perm-role is-on"><span><b>{draft.name || t("roles.untitled")}</b><small>{t("roles.unsaved")}</small></span></button>
+      )}
+      <button type="button" className="btn perm-new" onClick={() => setPicking(!picking)}>+ {t("roles.new")}</button>
+      {picking && (
+        <div className="perm-presets">
+          <div className="perm-label">{t("roles.startFrom")}</div>
+          {PRESETS.map((p) => (
+            <button key={p.id} type="button" className="perm-role" onClick={() => onStartNew(p.id)}>
+              <span><b>{t(`roles.preset.${p.id}` as MessageKey)}</b><small>{t(`roles.presetTag.${p.id}` as MessageKey)}</small></span>
+            </button>
+          ))}
+          <button type="button" className="perm-role" onClick={() => onStartNew(null)}><span><b>{t("roles.empty")}</b><small>{t("roles.emptyTag")}</small></span></button>
+        </div>
+      )}
+    </nav>
+  );
+}
+
+function RoleFooter({ draft, roles, members, confirmDelete, setConfirmDelete, dirty, run, onDeleted, onDiscard, onSave }: {
+  draft: Draft; roles: Role[]; members: AdminUser[]; confirmDelete: boolean; setConfirmDelete: (confirm: boolean) => void;
+  dirty: boolean; run: Run; onDeleted: (nextSelectedId: string | null) => void; onDiscard: () => void; onSave: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="perm-foot">
+      {draft.id && (confirmDelete
+        ? <span className="perm-del">{t("roles.delAsk", { n: members.length })}
+            <button className="btn danger-solid" onClick={() => run(() => api.deleteRole(draft.id!), t("roles.deleted")).then((ok) => { if (ok) onDeleted(roles.find((r) => r.id !== draft.id)?.id ?? null); })}>{t("common.delete")}</button>
+            <button className="btn ghost" onClick={() => setConfirmDelete(false)}>{t("common.cancel")}</button></span>
+        : <button className="btn ghost danger-text" onClick={() => setConfirmDelete(true)}>{t("roles.delete")}</button>)}
+      <span className="spacer" />
+      {dirty && <span className="hint">{t("roles.unsavedHint")}</span>}
+      <button className="btn" disabled={!dirty} onClick={onDiscard}>{t("roles.discard")}</button>
+      <button className="btn primary" disabled={!dirty || !draft.name.trim()} onClick={onSave}>{t("common.save")}</button>
     </div>
   );
 }
@@ -278,11 +304,8 @@ function TryAs({ users, roles, draft, sites, groups }: { users: AdminUser[]; rol
   const [group, setGroup] = useState(groups[0] ?? "");
   const [env, setEnv] = useState<InstanceType>("production");
   const u = users.find((x) => x.id === userId);
-  // The user's grants, with this role's unsaved edits in place of its saved grants.
-  const gs = !u ? [] : u.roleIds.flatMap((rid) => rid === draft.id ? draft.grants : roles.find((r) => r.id === rid)?.grants ?? []);
-  const ok = u && !u.disabled && (action === "read"
-    ? gs.some((g) => g.action === "admin" || (g.action === "read" && (!g.siteId || g.siteId === siteId)))
-    : allows(gs, action, { siteId, groupId: group, instanceType: env }));
+  const gs = effectiveGrants(u, draft, roles);
+  const ok = u && !u.disabled && grantsAllow(gs, action, { siteId, groupId: group, instanceType: env });
   const scoped = scopeKind(action) === "site-env";
   return (
     <section className="perm-box try">
@@ -305,9 +328,24 @@ function TryAs({ users, roles, draft, sites, groups }: { users: AdminUser[]; rol
         </select>}
       </div>
       <p className={`try-answer ${ok ? "yes" : "no"}`}>
-        {!u ? "" : u.disabled ? t("roles.tryDisabled", { name: u.displayName })
-          : ok ? t("roles.tryYes", { name: u.displayName }) : t("roles.tryNo", { name: u.displayName })}
+        {tryAnswer(u, !!ok, t)}
       </p>
     </section>
   );
+}
+// The user's grants, with this role's unsaved edits in place of its saved grants.
+function effectiveGrants(user: AdminUser | undefined, draft: Draft, roles: Role[]): RoleGrant[] {
+  if (!user) return [];
+  return user.roleIds.flatMap((rid) => rid === draft.id ? draft.grants : roles.find((r) => r.id === rid)?.grants ?? []);
+}
+
+function grantsAllow(grants: RoleGrant[], action: Action, scope: { siteId: string; groupId: string; instanceType: InstanceType }): boolean {
+  if (action !== "read") return allows(grants, action, scope);
+  return grants.some((g) => g.action === "admin" || (g.action === "read" && (!g.siteId || g.siteId === scope.siteId)));
+}
+
+function tryAnswer(user: AdminUser | undefined, allowed: boolean, t: T): string {
+  if (!user) return "";
+  if (user.disabled) return t("roles.tryDisabled", { name: user.displayName });
+  return allowed ? t("roles.tryYes", { name: user.displayName }) : t("roles.tryNo", { name: user.displayName });
 }

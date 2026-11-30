@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, ApiError, can, type Changeset, type ChangesetItem, type Definition, type Grant, type Site, type User } from "./api";
 import { Auth } from "./Auth";
 import { Preferences } from "./Preferences";
@@ -39,18 +39,33 @@ function useHash() {
   return [hash, (h: string) => { location.hash = h; }] as const;
 }
 
+function routeOf(hash: string, sites: Site[], lastSite: string | null) {
+  const [, section, id] = hash.replace(/^#/, "").split("/");
+  const site = section === "sites" ? sites.find((s) => s.id === id) : undefined;
+  const currentSite = site ?? sites.find((s) => s.id === lastSite) ?? sites[0];
+  return { section, id, site, currentSite };
+}
+
+async function refreshChangesetsFor(user: User, setInReview: (count: number) => void, setDraft: (draft: Draft | null) => void) {
+  const list = await api.changesets();
+  setInReview(list.filter((c) => c.status === "in_review").length);
+  const mine = list.find((c) => c.authorId === user.id && c.status === "draft");
+  setDraft(mine ? await api.changeset(mine.id) : null);
+}
+
+type Draft = { changeset: Changeset; items: ChangesetItem[] };
+
 export function App() {
   return <I18nProvider><Shell /></I18nProvider>;
 }
 
 function Shell() {
-  const { t } = useI18n();
   const [phase, setPhase] = useState<"loading" | "setup" | "login" | "ready">("loading");
   const [me, setMe] = useState<User | null>(null);
   const [grants, setGrants] = useState<Grant[]>([]);
   const [sites, setSites] = useState<Site[]>([]);
   const [defs, setDefs] = useState<Definition[]>([]);
-  const [draft, setDraft] = useState<{ changeset: Changeset; items: ChangesetItem[] } | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [inReview, setInReview] = useState(0);
   const [demo, setDemo] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -62,10 +77,7 @@ function Shell() {
 
   const refreshChangesets = useCallback(async (user: User | null = me) => {
     if (!user) return;
-    const list = await api.changesets();
-    setInReview(list.filter((c) => c.status === "in_review").length);
-    const mine = list.find((c) => c.authorId === user.id && c.status === "draft");
-    setDraft(mine ? await api.changeset(mine.id) : null);
+    await refreshChangesetsFor(user, setInReview, setDraft);
   }, [me]);
 
   const boot = useCallback(async () => {
@@ -75,7 +87,7 @@ function Shell() {
       setMe(m.user); setGrants(m.grants);
       const [s, d] = await Promise.all([api.sites(), api.definitions()]);
       setSites(s); setDefs(d);
-      await refreshChangesets(m.user);
+      await refreshChangesetsFor(m.user, setInReview, setDraft);
       setPhase("ready");
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
@@ -83,9 +95,9 @@ function Shell() {
         setPhase(needsSetup ? "setup" : "login");
       } else throw e;
     }
-  }, [refreshChangesets]);
+  }, []);
 
-  useEffect(() => { boot(); }, []);
+  useEffect(() => { boot(); }, [boot]);
 
   const reloadCatalog = useCallback(async () => {
     const [s, d] = await Promise.all([api.sites(), api.definitions()]);
@@ -110,50 +122,9 @@ function Shell() {
   if (phase === "loading") return null;
   if (phase !== "ready" || !me) return <Auth needsSetup={phase === "setup"} onDone={() => boot()} />;
 
-  const [, section, id] = hash.replace(/^#/, "").split("/");
-  const site = section === "sites" ? sites.find((s) => s.id === id) : undefined;
+  const { section, id, site, currentSite } = routeOf(hash, sites, lastSite);
   if (site && site.id !== lastSite) rememberSite(site.id);
-  const currentSite = site ?? sites.find((s) => s.id === lastSite) ?? sites[0];
-  if (!section && sites[0]) { navigate(`#/sites/${(sites.find((x) => x.id === lastSite) ?? sites[0]).id}`); return null; }
-
-  const isAdmin = can(grants, "admin");
-  let view;
-  if (section === "sites" && site) {
-    view = <Preferences key={site.id} site={site} defs={defs} me={me} grants={grants} draft={draft}
-      onDraftChange={() => refreshChangesets()} navigate={navigate} toast={toast} />;
-  } else if (section === "changesets" && id) {
-    view = <ChangesetDetail key={id} id={id} me={me} grants={grants} sites={sites} defs={defs} onChange={() => refreshChangesets()} toast={toast} />;
-  } else if (section === "changesets") {
-    view = <ChangesetList navigate={navigate} me={me} />;
-  } else if (section === "import" && can(grants, "edit")) {
-    view = <Import sites={sites} defs={defs} isAdmin={isAdmin} navigate={navigate} onDone={reloadCatalog} />;
-  } else if (section === "manage-sites" && can(grants, "manage_sites")) {
-    view = <SitesAdmin sites={sites} isAdmin={isAdmin} onChanged={reloadCatalog} toast={toast} navigate={navigate} />;
-  } else if (section === "drift" && can(grants, "read")) {
-    view = <Drift grants={grants} navigate={navigate} toast={toast} />;
-  } else if (section === "assistant-settings" && isAdmin) {
-    view = <AssistantAdmin toast={toast} />;
-  } else if (section === "tokens" && grants.length > 0) {
-    view = <Tokens toast={toast} />;
-  } else if (section === "backups") {
-    view = <Backups toast={toast} sites={sites} grants={grants} navigate={navigate} />;
-  } else if (section === "access" && isAdmin) {
-    view = <Access me={me} sites={sites} defs={defs} toast={toast} onChanged={() => { api.me().then((m) => setGrants(m.grants)); }} />;
-  } else if (section === "rules" && isAdmin) {
-    view = <Rules sites={sites} defs={defs} toast={toast} />;
-  } else if (section === "connections" && isAdmin) {
-    view = <Connections toast={toast} />;
-  } else if (section === "webhooks" && isAdmin) {
-    view = <Webhooks toast={toast} />;
-  } else if (section === "sso" && isAdmin) {
-    view = <Sso toast={toast} />;
-  } else if (section === "audit" && isAdmin) {
-    view = <Audit sites={sites} defs={defs} />;
-  } else if (grants.length === 0) {
-    view = <div className="page"><div className="page-head"><div><h1>{t("auth.noRoleTitle")}</h1><p style={{ maxWidth: "60ch" }}>{t("auth.noRoleText")}</p></div></div></div>;
-  } else {
-    view = <div className="page"><p className="note">{t("nav.noSites")}</p></div>;
-  }
+  if (!section && currentSite) { navigate(`#/sites/${currentSite.id}`); return null; }
 
   return (
     <div className="shell">
@@ -162,10 +133,51 @@ function Shell() {
       <main className="main">
         <BulkOperationBanner />
         <Presence sites={sites} defs={defs} hash={hash} navigate={navigate} />
-        {view}
+        <SectionView section={section} id={id} site={site} me={me} grants={grants} sites={sites} defs={defs} draft={draft}
+          navigate={navigate} toast={toast} refreshChangesets={refreshChangesets} reloadCatalog={reloadCatalog}
+          refreshGrants={() => { api.me().then((m) => setGrants(m.grants)); }} />
       </main>
       {grants.length > 0 && <AssistantDock navigate={navigate} site={currentSite?.sfccSiteId} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </div>
   );
+}
+
+function SectionView({ section, id, site, me, grants, sites, defs, draft, navigate, toast, refreshChangesets, reloadCatalog, refreshGrants }: {
+  section: string | undefined; id: string | undefined; site: Site | undefined; me: User; grants: Grant[]; sites: Site[]; defs: Definition[];
+  draft: Draft | null; navigate: (hash: string) => void; toast: (message: string) => void;
+  refreshChangesets: () => Promise<void>; reloadCatalog: () => Promise<void>; refreshGrants: () => void;
+}) {
+  const { t } = useI18n();
+  const isAdmin = can(grants, "admin");
+  if (section === "sites" && site) {
+    return <Preferences key={site.id} site={site} defs={defs} me={me} grants={grants} draft={draft}
+      onDraftChange={() => refreshChangesets()} navigate={navigate} toast={toast} />;
+  }
+  const routes: Record<string, { allowed: boolean; render: () => ReactNode }> = {
+    changesets: {
+      allowed: true,
+      render: () => id
+        ? <ChangesetDetail key={id} id={id} me={me} grants={grants} sites={sites} defs={defs} onChange={() => refreshChangesets()} toast={toast} />
+        : <ChangesetList navigate={navigate} me={me} />,
+    },
+    import: { allowed: can(grants, "edit"), render: () => <Import sites={sites} defs={defs} isAdmin={isAdmin} navigate={navigate} onDone={reloadCatalog} /> },
+    "manage-sites": { allowed: can(grants, "manage_sites"), render: () => <SitesAdmin sites={sites} isAdmin={isAdmin} onChanged={reloadCatalog} toast={toast} navigate={navigate} /> },
+    drift: { allowed: can(grants, "read"), render: () => <Drift grants={grants} navigate={navigate} toast={toast} /> },
+    "assistant-settings": { allowed: isAdmin, render: () => <AssistantAdmin toast={toast} /> },
+    tokens: { allowed: grants.length > 0, render: () => <Tokens toast={toast} /> },
+    backups: { allowed: true, render: () => <Backups toast={toast} sites={sites} grants={grants} navigate={navigate} /> },
+    access: { allowed: isAdmin, render: () => <Access me={me} sites={sites} defs={defs} toast={toast} onChanged={refreshGrants} /> },
+    rules: { allowed: isAdmin, render: () => <Rules sites={sites} defs={defs} toast={toast} /> },
+    connections: { allowed: isAdmin, render: () => <Connections toast={toast} /> },
+    webhooks: { allowed: isAdmin, render: () => <Webhooks toast={toast} /> },
+    sso: { allowed: isAdmin, render: () => <Sso toast={toast} /> },
+    audit: { allowed: isAdmin, render: () => <Audit sites={sites} defs={defs} /> },
+  };
+  const route = section && Object.hasOwn(routes, section) ? routes[section] : undefined;
+  if (route?.allowed) return route.render();
+  if (grants.length === 0) {
+    return <div className="page"><div className="page-head"><div><h1>{t("auth.noRoleTitle")}</h1><p style={{ maxWidth: "60ch" }}>{t("auth.noRoleText")}</p></div></div></div>;
+  }
+  return <div className="page"><p className="note">{t("nav.noSites")}</p></div>;
 }

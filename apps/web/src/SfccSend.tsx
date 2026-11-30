@@ -4,14 +4,18 @@ import { formatDate, useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/en";
 import { Chip } from "./ui";
 
+function loadSendState(changesetId: string, onState: (state: SfccSendState) => void, onError: (message: string) => void) {
+  return api.sfccSends(changesetId).then(onState).catch((e) => onError((e as Error).message));
+}
+
 /** Sending a published changeset to SFCC, and what each send did. */
 export function SfccSend({ changesetId, mayPublish, toast }: { changesetId: string; mayPublish: boolean; toast: (m: string) => void }) {
   const { t, locale } = useI18n();
   const [state, setState] = useState<SfccSendState | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const load = () => api.sfccSends(changesetId).then(setState).catch((e) => setError((e as Error).message));
-  useEffect(() => { void load(); }, [changesetId]);
+  const load = () => loadSendState(changesetId, setState, setError);
+  useEffect(() => { void loadSendState(changesetId, setState, setError); }, [changesetId]);
   if (!state) return null;
 
   async function send(environmentId: string) {
