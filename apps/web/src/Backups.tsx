@@ -8,8 +8,8 @@ import { dayLabel } from "./ui";
 const FREQS = [0, 1, 6, 12, 24, 168] as const;
 const pad = (n: number) => String(n).padStart(2, "0");
 /** The schedule stores UTC "HH:MM"; people see and type their own local time. */
-const utcToLocal = (hm: string) => { const [h, m] = hm.split(":").map(Number); const d = new Date(); d.setUTCHours(h!, m!, 0, 0); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-const localToUtc = (hm: string) => { const [h, m] = hm.split(":").map(Number); const d = new Date(); d.setHours(h!, m!, 0, 0); return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
+export const utcToLocal = (hm: string) => { const [h, m] = hm.split(":").map(Number); const d = new Date(); d.setUTCHours(h!, m!, 0, 0); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+export const localToUtc = (hm: string) => { const [h, m] = hm.split(":").map(Number); const d = new Date(); d.setHours(h!, m!, 0, 0); return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
 const localInputValue = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 function loadBackups(canBackup: boolean, onRows: (rows: Snapshot[]) => void, onError: (message: string) => void) {
   if (canBackup) api.backups().then(onRows).catch((e) => onError(e.message));

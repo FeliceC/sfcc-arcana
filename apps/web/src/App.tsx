@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { api, ApiError, can, type Changeset, type ChangesetItem, type Definition, type Grant, type Site, type User } from "./api";
+import { api, ApiError, can, countDriftAlerts, type Changeset, type ChangesetItem, type Definition, type Grant, type Site, type User } from "./api";
 import { Auth } from "./Auth";
 import { Preferences } from "./Preferences";
 import { ChangesetDetail, ChangesetList } from "./Changesets";
@@ -68,6 +68,7 @@ function Shell() {
   const [defs, setDefs] = useState<Definition[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [inReview, setInReview] = useState(0);
+  const [driftAlerts, setDriftAlerts] = useState(0);
   const [demo, setDemo] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [hash, navigate] = useHash();
@@ -86,6 +87,7 @@ function Shell() {
       api.status().then((st) => setDemo(st.demo)).catch(() => {});
       const m = await api.me();
       setMe(m.user); setGrants(m.grants);
+      if (can(m.grants, "read")) api.driftOverview().then((o) => setDriftAlerts(countDriftAlerts(o))).catch(() => {});
       const [s, d] = await Promise.all([api.sites(), api.definitions()]);
       setSites(s); setDefs(d);
       await refreshChangesetsFor(m.user, setInReview, setDraft);
@@ -130,13 +132,13 @@ function Shell() {
   return (
     <div className="shell">
       <Sidebar hash={hash} navigate={navigate} me={me} grants={grants} sites={sites} currentSite={currentSite}
-        inReview={inReview} demo={demo} onLogout={async () => { await api.logout(); live.stop(); setMe(null); setPhase("login"); }} />
+        inReview={inReview} driftAlerts={driftAlerts} demo={demo} onLogout={async () => { await api.logout(); live.stop(); setMe(null); setPhase("login"); }} />
       <main className="main">
         <BulkOperationBanner />
         <Presence sites={sites} defs={defs} hash={hash} navigate={navigate} />
         <SectionView section={section} id={id} site={site} me={me} grants={grants} sites={sites} defs={defs} draft={draft}
           navigate={navigate} toast={toast} refreshChangesets={refreshChangesets} reloadCatalog={reloadCatalog}
-          refreshGrants={() => { api.me().then((m) => setGrants(m.grants)); }} />
+          refreshGrants={() => { api.me().then((m) => setGrants(m.grants)); }} onDriftAlerts={setDriftAlerts} />
       </main>
       {grants.length > 0 && <AssistantDock navigate={navigate} site={currentSite?.sfccSiteId} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
@@ -144,15 +146,15 @@ function Shell() {
   );
 }
 
-function SectionView({ section, id, site, me, grants, sites, defs, draft, navigate, toast, refreshChangesets, reloadCatalog, refreshGrants }: {
+function SectionView({ section, id, site, me, grants, sites, defs, draft, navigate, toast, refreshChangesets, reloadCatalog, refreshGrants, onDriftAlerts }: {
   section: string | undefined; id: string | undefined; site: Site | undefined; me: User; grants: Grant[]; sites: Site[]; defs: Definition[];
   draft: Draft | null; navigate: (hash: string) => void; toast: (message: string) => void;
-  refreshChangesets: () => Promise<void>; reloadCatalog: () => Promise<void>; refreshGrants: () => void;
+  refreshChangesets: () => Promise<void>; reloadCatalog: () => Promise<void>; refreshGrants: () => void; onDriftAlerts: (count: number) => void;
 }) {
   const { t } = useI18n();
   const isAdmin = can(grants, "admin");
   if (section === "sites" && site) {
-    return <Preferences key={site.id} site={site} defs={defs} me={me} grants={grants} draft={draft}
+    return <Preferences key={site.id} site={site} sites={sites} defs={defs} me={me} grants={grants} draft={draft}
       onDraftChange={() => refreshChangesets()} navigate={navigate} toast={toast} />;
   }
   const routes: Record<string, { allowed: boolean; render: () => ReactNode }> = {
@@ -164,7 +166,7 @@ function SectionView({ section, id, site, me, grants, sites, defs, draft, naviga
     },
     import: { allowed: can(grants, "edit"), render: () => <Import sites={sites} defs={defs} isAdmin={isAdmin} navigate={navigate} onDone={reloadCatalog} /> },
     "manage-sites": { allowed: can(grants, "manage_sites"), render: () => <SitesAdmin sites={sites} isAdmin={isAdmin} onChanged={reloadCatalog} toast={toast} navigate={navigate} /> },
-    drift: { allowed: can(grants, "read"), render: () => <Drift grants={grants} navigate={navigate} toast={toast} /> },
+    drift: { allowed: can(grants, "read"), render: () => <Drift grants={grants} navigate={navigate} toast={toast} onAlerts={onDriftAlerts} /> },
     "assistant-settings": { allowed: isAdmin, render: () => <AssistantAdmin toast={toast} /> },
     account: { allowed: true, render: () => <Account toast={toast} /> },
     tokens: { allowed: grants.length > 0, render: () => <Tokens toast={toast} /> },

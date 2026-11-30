@@ -27,9 +27,9 @@ const I = {
 };
 const Icon = ({ d }: { d: ReactNode }) => <svg className="ico" viewBox="0 0 16 16" aria-hidden="true">{d}</svg>;
 
-export function Sidebar({ hash, navigate, me, grants, sites, currentSite, inReview, demo, onLogout }: {
+export function Sidebar({ hash, navigate, me, grants, sites, currentSite, inReview, driftAlerts, demo, onLogout }: {
   hash: string; navigate: (h: string) => void; me: User; grants: Grant[]; sites: Site[]; currentSite: Site | undefined;
-  inReview: number; demo: boolean; onLogout: () => void;
+  inReview: number; driftAlerts: number; demo: boolean; onLogout: () => void;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -69,7 +69,9 @@ export function Sidebar({ hash, navigate, me, grants, sites, currentSite, inRevi
           badge: inReview > 0 ? <em className="nav-badge" title={t("nav.toReview", { n: inReview })}>{inReview}</em> : null,
         })}
         {can(grants, "edit") && item("#/import", "import", t("nav.import"))}
-        {can(grants, "read") && item("#/drift", "drift", t("nav.drift"))}
+        {can(grants, "read") && item("#/drift", "drift", t("nav.drift"), {
+          badge: driftAlerts > 0 ? <em className="nav-badge" title={t("nav.driftAlerts", { n: driftAlerts })}>{driftAlerts}</em> : null,
+        })}
         {grants.length > 0 && item("#/tokens", "tokens", t("nav.tokens"))}
         {(can(grants, "backup") || can(grants, "restore")) && item("#/backups", "backups", t("nav.backups"))}
       </nav>

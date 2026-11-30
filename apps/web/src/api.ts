@@ -69,6 +69,11 @@ export interface Policy { siteId: string | null; groupId: string | null; instanc
 export interface Snapshot { id: string; trigger: string; checksum: string; createdAt: string; storageUri: string; createdBy: string | null; bytes: number | null; missing: boolean }
 export interface BackupSchedule { everyHours: number; at: string | null; keep: number; updatedAt: string | null; next: string | null }
 export interface RestorePlan { changes: number; cleared: number; denied: number; missing: number; bySite: { siteId: string; changes: number }[]; changesetId: string | null }
+/** What copying one instance type onto another would write (dryRun) or wrote; secrets are listed, never copied. */
+export interface CopyInstancePlan {
+  values: number; cleared: number; bySite: { siteId: string; values: number }[]; byGroup: { groupId: string; values: number }[];
+  skippedSecrets: { count: number; items: { siteId: string; definitionId: string; attributeId: string; locale: string }[] }; changesetId: string | null;
+}
 export interface RestoreRequest { siteId?: string; dryRun: boolean; title?: string }
 
 export interface ImportChange { site: string; attributeId: string; groupId: string; instanceType: InstanceType; locale: string; from: unknown; to: unknown; secret: boolean; allowed: boolean; baseline: boolean }
@@ -108,7 +113,14 @@ export interface SfccSendState {
   publications: { id: string; environmentId: string; status: "pending" | "running" | "succeeded" | "failed"; startedAt: string | null; finishedAt: string | null;
     log: { skippedLocalized: number; groups: { site: string; groupId: string; instanceType: InstanceType; attributes: string[]; verified?: boolean; mismatched?: string[]; error?: string }[] } | null }[];
 }
-export interface DriftOverview { environmentId: string; name: string; kind: InstanceType; hasSecret: boolean; lastRunAt: string | null; differences: number | null; failedReads: number | null }
+export interface ScheduledDriftResult { environmentId: string; runAt: string; reportId: string | null; differences: number | null; failedReads: number | null; error: string | null }
+export interface DriftOverview {
+  environmentId: string; name: string; kind: InstanceType; hasSecret: boolean; lastRunAt: string | null; differences: number | null; failedReads: number | null;
+  scheduled: ScheduledDriftResult | null;
+}
+export interface DriftSchedule { enabled: boolean; at: string; updatedAt: string | null; lastRunAt: string | null; next: string | null }
+/** Connections whose last scheduled check found differences. */
+export const countDriftAlerts = (overview: DriftOverview[]) => overview.filter((o) => (o.scheduled?.differences ?? 0) > 0).length;
 export interface DriftReport {
   id: string; environmentId: string; runAt: string; instanceType: InstanceType; reads: number; failedReads: number; skippedLocalized: number;
   items: { siteId: string; site: string; groupId: string; attributeId: string | null; definitionId: string | null;
@@ -158,6 +170,8 @@ export const api = {
   setItem: (id: string, item: { siteId: string; definitionId: string; instanceType: InstanceType; value: unknown }) =>
     call<{ ok: true }>("PUT", `/changesets/${id}/items`, item),
   submit: (id: string) => call<Changeset>("POST", `/changesets/${id}/submit`),
+  copyInstance: (body: { siteIds: string[]; from: InstanceType; to: InstanceType; groupIds?: string[]; clearMissing: boolean; dryRun: boolean; title: string }) =>
+    call<CopyInstancePlan>("POST", "/changesets/copy-instance", body),
   removeItems: (id: string, ids: string[]) => call<{ removed: number }>("POST", `/changesets/${id}/items/remove`, { ids }),
   discardChangeset: (id: string) => call<{ ok: boolean }>("DELETE", `/changesets/${id}`),
   review: (id: string, decision: "approved" | "rejected", comment?: string) =>
@@ -210,6 +224,8 @@ export const api = {
   sendToSfcc: (changesetId: string, environmentId: string) => call<SfccSendState["publications"][number]>("POST", `/changesets/${changesetId}/sfcc`, { environmentId }),
   driftOverview: () => call<DriftOverview[]>("GET", "/drift"),
   driftReport: (environmentId: string) => call<DriftReport | null>("GET", `/drift/${environmentId}`),
+  driftSchedule: () => call<DriftSchedule>("GET", "/drift/schedule"),
+  setDriftSchedule: (s: { enabled: boolean; at: string }) => call<DriftSchedule>("PUT", "/drift/schedule", s),
   runDrift: (environmentId: string) => call<DriftReport>("POST", `/drift/${environmentId}/run`),
   adoptDrift: (reportId: string, picks: { siteId: string; definitionId: string }[]) => call<{ changesetId: string; items: number }>("POST", `/drift/reports/${reportId}/adopt`, { picks }),
   ssoSettings: () => call<SsoSettings>("GET", "/admin/sso"),

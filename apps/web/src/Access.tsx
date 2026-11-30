@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { PermissionMap } from "./PermissionMap";
+import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
 import { RolesTree } from "./RolesTree";
 import {
   api, type AdminUser, type Definition, type Role, type Site, type User,
 } from "./api";
 import { useI18n } from "./i18n";
+
+// The graph library is heavy: it loads only when the map tab opens.
+const PermissionMap = lazy(() => import("./PermissionMap").then((module) => ({ default: module.PermissionMap })));
 
 export function Access({ me, sites, defs, toast, onChanged }: {
   me: User; sites: Site[]; defs: Definition[]; toast: (m: string) => void; onChanged: () => void;
@@ -41,7 +43,7 @@ export function Access({ me, sites, defs, toast, onChanged }: {
       {error && <p className="error">{error}</p>}
       {users === null ? <p className="muted">{t("common.loading")}</p> : tab === "users"
         ? <Users me={me} users={users} roles={roles} run={run} />
-        : tab === "map" ? <PermissionMap users={users} roles={roles} sites={sites} />
+        : tab === "map" ? <Suspense fallback={<p className="muted">{t("common.loading")}</p>}><PermissionMap users={users} roles={roles} sites={sites} /></Suspense>
         : <RolesTree roles={roles} users={users} sites={sites} groups={groups} run={run} />}
     </div>
   );

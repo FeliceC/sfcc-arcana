@@ -10,6 +10,7 @@ import { PermissionsService } from "../permissions/permissions.service";
 import { AuditService } from "../audit/audit.service";
 import { parse } from "../common/http";
 import { ChangesetsService } from "./changesets.service";
+import { valueProblem } from "../values/validate-value";
 
 /** What identifies one value in a changeset, as sent by clients. */
 export const ValueKeyBody = z.object({
@@ -79,6 +80,8 @@ export class SuggestionsService {
       throw new ForbiddenException("Only the author or someone who may approve this value can comment on it");
     }
     if (definition.isSecret && input.hasValue) throw new BadRequestException("A secret takes comments only, not a suggested value");
+    const problem = input.hasValue ? valueProblem(definition, input.value) : null;
+    if (problem) throw new BadRequestException(problem);
     const [suggestion] = await this.db.insert(changesetSuggestions).values({
       changesetId, siteId: input.siteId, definitionId: definition.id, instanceType: input.instanceType, locale,
       comment: input.comment, valuePlain: input.hasValue ? input.value : null, hasValue: input.hasValue, authorId: actorId,

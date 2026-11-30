@@ -11,6 +11,7 @@ import { grantAllows, PermissionsService } from "../permissions/permissions.serv
 import { AuditService } from "../audit/audit.service";
 import { ChangesetsService, secretAad } from "../changesets/changesets.service";
 import { currentValuesWithSecrets } from "../values/current-values";
+import { valueProblem } from "../values/validate-value";
 import {
   coerce, notLoadedCollector, NotLoadedReason, parseUpload,
   type ImportInstance, type NotLoaded, type ParsedDefinition, type ParsedSite, type ParsedUpload, type ParsedValue,
@@ -127,7 +128,8 @@ function coerceForDefinition(raw: ParsedValue["raw"], definition: KnownDefinitio
   const coerced = coerce(raw, definition.valueType, definition.enumValues);
   if ("error" in coerced) return coerced;
   if (definition.isSecret && typeof coerced.value !== "string") return { error: "a secret must hold text" };
-  return coerced;
+  const problem = valueProblem(definition, coerced.value);
+  return problem ? { error: problem } : coerced;
 }
 
 function diffValue(diff: ValueDiff, scope: SiteScope, parsedValue: ParsedValue) {

@@ -53,6 +53,26 @@ sequenceDiagram
 Today **publish makes the values current inside sfcc-arcana** (history, export, matrix). Sending them to SFCC, through the
 direct connector or the CI export, is the next step: see [Environments](environments.md).
 
+### Values are checked against their type
+
+Every value that enters a changeset is checked against its preference's type, whichever way it comes: the editor, the
+API, an assistant (MCP), an import or an incoming webhook, a time machine or backup restore, a drift take-over, or a
+suggestion. A value that doesn't fit is refused with a message that names the preference and the type it expects, such
+as `abandonedCartInactivityTime expects an integer`; a batch with one wrong value is refused whole, and nothing is saved.
+
+| Type | Accepted |
+| --- | --- |
+| string, text, html, email, image, password, date, datetime | text |
+| int | a whole number |
+| double, quantity | a number |
+| money | a number, or its text |
+| boolean | `true` or `false` |
+| enum-of-string, enum-of-int | one of the values the metadata lists (empty leaves it unset) |
+| set-of-string, set-of-int, set-of-double | a list of text, whole numbers, numbers (numbers may be given as text) |
+
+An empty value (`null`) always passes: it clears the value. A type sfcc-arcana doesn't know is not checked, so a new SFCC
+type never blocks you. In an import, a value that doesn't fit is listed among the invalid values and left out.
+
 ### JSON values
 
 A text preference whose value is valid JSON opens in a JSON editor: indented, checked as you type ("line 3, column 3: a
@@ -82,6 +102,28 @@ and instance type), and the author of the changeset, who can comment on their ow
 
 Suggestions are recorded in the activity log (`changeset.suggested`, `changeset.suggestion_applied`,
 `changeset.suggestion_dismissed`) and can be sent to [webhooks](webhooks.md), with ids only, never the value.
+
+## Copying between environments
+
+To bring production the values tested on staging, or to realign development with staging, open a site in
+**Preferences** and choose **Copy between environments**. Pick the source and the target environment, the sites (the
+current one by default) and, if you want, some preference groups (none chosen means all of them).
+
+**See what changes** is a dry run: it counts the values that would be written, per site and per group, and creates nothing.
+**Create the changeset** then opens a draft changeset, authored by you, with one item per value that differs. It is
+reviewed, approved and published like any other.
+
+- A value set on the source is written on the target when the target's value is different or empty.
+- A value empty on the source but set on the target is left alone, unless you tick **Clear values missing in the
+  source**: then it is cleared on the target.
+- **Secrets are never copied.** They are listed as left out (count and preference), so a person sets them on the target
+  by hand if needed.
+- All locales are copied, not only the ones the matrix shows.
+- You need the `read` permission on the source and `edit` on the target for **every** chosen site and group, otherwise
+  the copy is refused: choose fewer groups. The button is hidden when you can't edit anything on the site.
+
+The changeset's `changeset.created` entry in the activity log carries `via: copy:<from>-><to>`. The same is available as
+`POST /api/changesets/copy-instance` with `{ siteIds, from, to, groupIds?, title?, clearMissing?, dryRun? }`.
 
 ## Approval rules
 

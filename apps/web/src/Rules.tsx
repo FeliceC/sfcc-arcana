@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { api, INSTANCES, type Definition, type InstanceType, type Policy, type Site } from "./api";
 import { useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/en";
 import { Chip } from "./ui";
 import { effective, ruleWhat, ruleWhere } from "./policy";
-import { ApprovalFlow } from "./ApprovalFlow";
+
+// The graph library is heavy: it loads only when the flow tab opens.
+const ApprovalFlow = lazy(() => import("./ApprovalFlow").then((module) => ({ default: module.ApprovalFlow })));
 
 const DEFAULT: Policy = { siteId: null, groupId: null, instanceType: null, requiredApprovals: 1, allowSelfApproval: false };
 
@@ -39,7 +41,7 @@ export function Rules({ sites, defs, toast }: { sites: Site[]; defs: Definition[
         <button role="tab" aria-selected={view === "editor"} onClick={() => setView("editor")}>{t("rules.list")}</button>
         <button role="tab" aria-selected={view === "flow"} onClick={() => setView("flow")}>{t("flow.tab")}</button>
       </div>
-      {view === "flow" ? <ApprovalFlow rules={rules} sites={sites} onPickRule={(i) => { setSel(i); setView("editor"); }} /> : (
+      {view === "flow" ? <Suspense fallback={<p className="muted">{t("common.loading")}</p>}><ApprovalFlow rules={rules} sites={sites} onPickRule={(i) => { setSel(i); setView("editor"); }} /></Suspense> : (
       <div className="perm">
         <nav className="perm-roles" aria-label={t("rules.title")}>
           <div className="perm-label">{t("rules.list")}</div>
