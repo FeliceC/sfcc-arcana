@@ -54,7 +54,7 @@ A ready-made skill that explains the tools and how to propose a change is in
 
 ## The built-in assistant
 
-**Administration → Assistant** turns on a chat inside sfcc-arcana (**Assistant** in the menu). An admin gives it an Anthropic
+**Administration → Assistant** turns on a chat inside sfcc-arcana: a button at the bottom right of every page opens it, the conversation follows you from page to page and the assistant knows which site you are looking at. An admin gives it an Anthropic
 API key, stored encrypted with the master key and never shown again, and chooses:
 
 - **What it may do**: *read only*, or *read and propose* (draft changesets within each person's edit permission).

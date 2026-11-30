@@ -15,7 +15,8 @@ and stays in the history with its author.
 | [Security](security.md) | Secrets encryption, master key, sessions, audit log, live connection |
 | [Backups and restore](backups.md) | Schedule, retention, time machine, restore |
 | [Live presence](live.md) | Who is online, live updates, limits |
-| [Assistants](assistants.md) | MCP server, API tokens, the Claude Code skill |
+| [Assistants](assistants.md) | MCP server, API tokens, the Claude Code skill, the built-in chat |
+| [Webhooks](webhooks.md) | Activity sent to n8n and other systems, incoming webhooks that act in sfcc-arcana |
 
 ## What works today, and what does not yet
 
