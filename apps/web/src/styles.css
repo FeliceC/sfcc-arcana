@@ -806,3 +806,23 @@ button.tree-node.env:not(.on):hover { border-color: color-mix(in oklab, var(--ac
 }
 .rs-row .input { flex: 0 1 320px; }
 .bk-actions .btn.danger { color: var(--danger); }
+
+/* suggestions: a thread under the value it is about, marked by a thin bar on its left */
+.sug { display: grid; gap: 10px; justify-items: start; padding: 8px 12px 12px 56px; border-top: 1px solid var(--w-line); background: var(--w-fill); font-size: 13px; }
+.sug-item { position: relative; display: grid; gap: 4px; width: 100%; max-width: 72ch; padding-left: 12px; }
+.sug-item::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 2px; border-radius: 1px; background: var(--action); }
+.sug-item.is-applied::before { background: #3f9a5a; }
+.sug-item.is-dismissed { opacity: .6; }
+.sug-item.is-dismissed::before { background: var(--w-line-2); }
+.sug-by { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sug-by b { font-weight: 500; }
+.sug-by time { font-size: 12px; color: var(--w-soft); }
+.sug-msg { margin: 0; white-space: pre-wrap; word-break: break-word; }
+.sug-value { justify-self: start; max-width: 100%; font: 12.5px/1.45 var(--mono); word-break: break-word; white-space: pre-wrap; padding: 2px 6px; border-radius: 5px; background: color-mix(in oklab, #d9e8dc 70%, transparent); }
+.sug-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
+.sug-form { display: grid; gap: 8px; width: 100%; max-width: 640px; }
+.sug-form textarea { min-height: 70px; resize: vertical; }
+.sug-proposed { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+@media (max-width: 760px) {
+  .sug { padding-left: 12px; }
+}

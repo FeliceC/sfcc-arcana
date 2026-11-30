@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { DiffValue } from "./DiffValue";
 import { formatValue, INSTANCES, type ChangesetItem, type CurrentValue, type Definition, type InstanceType, type Site } from "./api";
 import { useI18n } from "./i18n";
@@ -16,9 +16,11 @@ interface Row {
  * The changes of a changeset, built for hundreds of rows: grouped by site and preference group, filterable,
  * searchable, a dense before → after table, and "viewed" marks (kept in this browser) to track progress.
  */
-export function ReviewList({ csId, contentHash, items, current, defs, sites, canEdit, onRemove }: {
+export function ReviewList({ csId, contentHash, items, current, defs, sites, canEdit, onRemove, rowFooter }: {
   csId: string; contentHash: string | null; items: ChangesetItem[]; current: Map<string, CurrentValue>;
   defs: Definition[]; sites: Site[]; canEdit: boolean; onRemove: (ids: string[]) => Promise<void>;
+  /** Shown under a row, outside it, so its controls don't open or close the row. */
+  rowFooter?: (item: ChangesetItem, definition?: Definition) => ReactNode;
 }) {
   const { t } = useI18n();
   const defById = useMemo(() => new Map(defs.map((d) => [d.id, d])), [defs]);
@@ -140,7 +142,8 @@ export function ReviewList({ csId, contentHash, items, current, defs, sites, can
                 {g.rows.slice(0, limit).map((r) => {
                   const id = r.item.id; const open = expanded.has(id); const v = viewed.has(id);
                   return (
-                    <div className={`rl-row${v ? " is-viewed" : ""}${open ? " is-open" : ""}`} role="row" key={id}
+                    <Fragment key={id}>
+                    <div className={`rl-row${v ? " is-viewed" : ""}${open ? " is-open" : ""}`} role="row"
                       onClick={(e) => { if ((e.target as HTMLElement).closest("input")) return; const n = new Set(expanded); if (open) n.delete(id); else n.add(id); setExpanded(n); }}>
                       <span role="cell"><input type="checkbox" checked={v} onChange={(e) => toggleViewed([id], e.target.checked)} aria-label={t("rl.markOne", { name: r.def?.attributeId ?? "" })} /></span>
                       <span role="cell" className="rl-name">
@@ -153,6 +156,8 @@ export function ReviewList({ csId, contentHash, items, current, defs, sites, can
                       <span role="cell" className="rl-val before">{r.before ? <DiffValue value={r.before} other={r.after} side="before" /> : <i className="muted">{t("common.notSet")}</i>}</span>
                       <span role="cell" className="rl-val after">{r.after ? <DiffValue value={r.after} other={r.before} side="after" /> : <i className="muted">{t("common.empty")}</i>}</span>
                     </div>
+                    {rowFooter?.(r.item, r.def)}
+                    </Fragment>
                   );
                 })}
                 {g.rows.length > limit && (
