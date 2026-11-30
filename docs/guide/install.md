@@ -61,7 +61,7 @@ Put overrides in a `.env` file next to `docker-compose.yml` (see `.env.example`)
 | `ARCANA_BODY_MAX_MB` | `10` | Largest value you can save by hand (changeset items only; every other request stops at 1 MB) |
 | `ARCANA_SESSION_HOURS` | `12` | Sign-in session length |
 | `ARCANA_SECURE_COOKIES` | `false` | `true` when users reach the app over HTTPS |
-| `ARCANA_ALLOWED_ORIGINS` | | Extra origins allowed to open the live connection |
+| `ARCANA_ALLOWED_ORIGINS` | | Extra origins allowed to open the live connection. The host of `ARCANA_PUBLIC_URL` is always allowed: set one of the two behind a proxy or tunnel that rewrites the Host header (for example Cloudflare Tunnel), or presence and live updates stay off |
 | `ARCANA_DEFAULT_REQUIRED_APPROVALS` | `1` | Approvals needed when no approval rule matches |
 | `ARCANA_SCHEDULER_MS` | `30000` | How often scheduled publications are checked |
 | `ARCANA_PUBLIC_URL` | | Public address of the app, e.g. `https://arcana.example.com` (needed for single sign-on) |
