@@ -43,7 +43,7 @@ export function ApprovalFlow({ rules, sites, onPickRule }: { rules: Policy[]; si
   return (
     <div className="map-wrap">
       <div className="map-canvas flow-canvas">
-        <ReactFlow nodes={nodes} edges={edges} fitView minZoom={0.2} nodesDraggable={false} nodesConnectable={false} proOptions={{ hideAttribution: true }}
+        <ReactFlow className="light" nodes={nodes} edges={edges} fitView minZoom={0.2} nodesDraggable={false} nodesConnectable={false} proOptions={{ hideAttribution: true }}
           onNodeClick={(_, n) => { const rule = graph.nodes.find((x) => x.id === n.id)?.ruleIndex; if (rule !== undefined) onPickRule(rule); }}>
           <Background gap={24} />
           <Controls showInteractive={false} />

@@ -38,7 +38,7 @@ export function PermissionMap({ users, roles, sites }: { users: AdminUser[]; rol
     <div className="map-wrap">
       <div className="map-lanes">{LANES.map((l) => <span key={l} style={{ width: LANE_X }}>{t(`map.lane.${l}` as MessageKey)}</span>)}</div>
       <div className="map-canvas">
-        <ReactFlow nodes={nodes} edges={edges} fitView minZoom={0.2} nodesDraggable={false} nodesConnectable={false} elementsSelectable
+        <ReactFlow className="light" nodes={nodes} edges={edges} fitView minZoom={0.2} nodesDraggable={false} nodesConnectable={false} elementsSelectable
           onNodeClick={(_, n) => setSelected(selected === n.id ? null : n.id)} onPaneClick={() => setSelected(null)} proOptions={{ hideAttribution: true }}>
           <Background gap={24} />
           <Controls showInteractive={false} />
