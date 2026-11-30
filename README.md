@@ -81,6 +81,8 @@ npm install
 npm test
 ```
 
+Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) first (pull request size limits, lint rules, sign-off).
+
 ## Layout
 
 - `apps/web`: React UI, built into the same image and served by the server.
