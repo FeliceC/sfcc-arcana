@@ -3,6 +3,7 @@ name: Image
 on:
   push:
     branches: [main]
+    tags: ["v*"]
 
 permissions:
   contents: read
@@ -31,8 +32,9 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=raw,value=latest
+            type=raw,value=latest,enable={{is_default_branch}}
             type=sha,format=short,prefix=
+            type=ref,event=tag
       - uses: docker/build-push-action@v6
         with:
           context: .
