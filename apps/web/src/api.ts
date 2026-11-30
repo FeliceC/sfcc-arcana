@@ -68,6 +68,11 @@ export interface Policy { siteId: string | null; groupId: string | null; instanc
 export interface Snapshot { id: string; trigger: string; checksum: string; createdAt: string; storageUri: string; createdBy: string | null; bytes: number | null; missing: boolean }
 export interface BackupSchedule { everyHours: number; at: string | null; keep: number; updatedAt: string | null; next: string | null }
 export interface RestorePlan { changes: number; cleared: number; denied: number; missing: number; bySite: { siteId: string; changes: number }[]; changesetId: string | null }
+/** What copying one instance type onto another would write (dryRun) or wrote; secrets are listed, never copied. */
+export interface CopyInstancePlan {
+  values: number; cleared: number; bySite: { siteId: string; values: number }[]; byGroup: { groupId: string; values: number }[];
+  skippedSecrets: { count: number; items: { siteId: string; definitionId: string; attributeId: string; locale: string }[] }; changesetId: string | null;
+}
 export interface RestoreRequest { siteId?: string; dryRun: boolean; title?: string }
 
 export interface ImportChange { site: string; attributeId: string; groupId: string; instanceType: InstanceType; locale: string; from: unknown; to: unknown; secret: boolean; allowed: boolean; baseline: boolean }
@@ -149,6 +154,8 @@ export const api = {
   setItem: (id: string, item: { siteId: string; definitionId: string; instanceType: InstanceType; value: unknown }) =>
     call<{ ok: true }>("PUT", `/changesets/${id}/items`, item),
   submit: (id: string) => call<Changeset>("POST", `/changesets/${id}/submit`),
+  copyInstance: (body: { siteIds: string[]; from: InstanceType; to: InstanceType; groupIds?: string[]; clearMissing: boolean; dryRun: boolean; title: string }) =>
+    call<CopyInstancePlan>("POST", "/changesets/copy-instance", body),
   removeItems: (id: string, ids: string[]) => call<{ removed: number }>("POST", `/changesets/${id}/items/remove`, { ids }),
   discardChangeset: (id: string) => call<{ ok: boolean }>("DELETE", `/changesets/${id}`),
   review: (id: string, decision: "approved" | "rejected", comment?: string) =>

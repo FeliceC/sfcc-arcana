@@ -5,14 +5,15 @@ import {
 } from "./api";
 import { ValueEditor } from "./ValueEditor";
 import { History } from "./History";
+import { CopyInstances } from "./CopyInstances";
 import { useI18n } from "./i18n";
 import { live, useChanged, usePeers, type Peer } from "./live";
 import { initials, tone } from "./ui";
 
 const keyOf = (definitionId: string, instance: string) => `${definitionId}|${instance}`;
 
-export function Preferences({ site, defs, me, grants, draft, onDraftChange, navigate, toast }: {
-  site: Site; defs: Definition[]; me: User; grants: Grant[];
+export function Preferences({ site, sites, defs, me, grants, draft, onDraftChange, navigate, toast }: {
+  site: Site; sites: Site[]; defs: Definition[]; me: User; grants: Grant[];
   draft: { changeset: Changeset; items: ChangesetItem[] } | null;
   onDraftChange: () => Promise<void>; navigate: (h: string) => void; toast: (m: string) => void;
 }) {
@@ -21,6 +22,8 @@ export function Preferences({ site, defs, me, grants, draft, onDraftChange, navi
   const [history, setHistory] = useState<{ def: Definition; instance: InstanceType } | null>(null);
   const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [copying, setCopying] = useState(false);
+  const mayEditSomewhere = defs.some((definition) => INSTANCES.some((instance) => can(grants, "edit", { siteId: site.id, groupId: definition.groupId, instanceType: instance })));
   const { t, locale } = useI18n();
 
   const load = useCallback(() => api.values(site.id).then(setValues).catch((e) => setError(e.message)), [site.id]);
@@ -91,6 +94,7 @@ export function Preferences({ site, defs, me, grants, draft, onDraftChange, navi
         <div className="head-actions">
           <input className="input search" placeholder={t("prefs.filter")} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={t("prefs.filter")} />
           <button className="btn" onClick={exportXml} disabled={exporting}>{t("export.xml")}</button>
+          {mayEditSomewhere && <button className="btn" onClick={() => setCopying(true)}>{t("copy.open")}</button>}
         </div>
       </div>
       {error && <p className="error">{error}</p>}
@@ -127,6 +131,7 @@ export function Preferences({ site, defs, me, grants, draft, onDraftChange, navi
           <button className="btn primary" onClick={() => navigate(`#/changesets/${draft.changeset.id}`)}>{t("prefs.reviewSubmit")}</button>
         </div>
       )}
+      {copying && <CopyInstances site={site} sites={sites} defs={defs} grants={grants} navigate={navigate} onCreated={onDraftChange} onClose={() => setCopying(false)} />}
       {history && <History site={site} def={history.def} grants={grants} initial={history.instance} onClose={() => setHistory(null)} />}
     </div>
   );

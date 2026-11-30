@@ -151,7 +151,7 @@ function SectionView({ section, id, site, me, grants, sites, defs, draft, naviga
   const { t } = useI18n();
   const isAdmin = can(grants, "admin");
   if (section === "sites" && site) {
-    return <Preferences key={site.id} site={site} defs={defs} me={me} grants={grants} draft={draft}
+    return <Preferences key={site.id} site={site} sites={sites} defs={defs} me={me} grants={grants} draft={draft}
       onDraftChange={() => refreshChangesets()} navigate={navigate} toast={toast} />;
   }
   const routes: Record<string, { allowed: boolean; render: () => ReactNode }> = {
