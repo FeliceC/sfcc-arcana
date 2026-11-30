@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test -w @sfcc-arcana/server
+      - run: npm test -w @sfcc-arcana/web
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  pull-request-rules:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Size
+        if: ${{ !contains(github.event.pull_request.labels.*.name, 'large-pr') }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          max_files=15
+          max_lines=500
+          # Generated files do not count: lockfile, drizzle migrations and their snapshots.
+          stats=$(git diff --numstat "$BASE...$HEAD" -- . ':!package-lock.json' ':!apps/server/drizzle/**')
+          files=$(printf '%s\n' "$stats" | grep -c . || true)
+          lines=$(printf '%s\n' "$stats" | awk '{ added += $1; removed += $2 } END { print added + removed + 0 }')
+          echo "$files files, $lines lines changed (limits: $max_files files, $max_lines lines)"
+          if [ "$files" -gt "$max_files" ] || [ "$lines" -gt "$max_lines" ]; then
+            echo "::error::This pull request is too large to review well. Split it, or ask a maintainer for the large-pr label (see CONTRIBUTING.md)."
+            exit 1
+          fi
+      - name: Signed-off-by on every commit
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          missing=""
+          for commit in $(git rev-list --no-merges "$BASE..$HEAD"); do
+            git show -s --format=%B "$commit" | grep -q '^Signed-off-by: ' || missing="$missing $commit"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Commits without Signed-off-by (use git commit -s, see CONTRIBUTING.md): $missing"
+            exit 1
+          fi
