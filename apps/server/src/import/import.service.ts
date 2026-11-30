@@ -11,7 +11,10 @@ import { grantAllows, PermissionsService } from "../permissions/permissions.serv
 import { AuditService } from "../audit/audit.service";
 import { ChangesetsService, secretAad } from "../changesets/changesets.service";
 import { currentValuesWithSecrets } from "../values/current-values";
-import { coerce, notLoadedCollector, NotLoadedReason, parseUpload, type ImportInstance, type NotLoaded, type ParsedDefinition } from "./parse";
+import {
+  coerce, notLoadedCollector, NotLoadedReason, parseUpload,
+  type ImportInstance, type NotLoaded, type ParsedDefinition, type ParsedSite, type ParsedUpload, type ParsedValue,
+} from "./parse";
 
 export interface ImportChange {
   site: string; attributeId: string; groupId: string; instanceType: InstanceType; locale: string;
@@ -85,6 +88,95 @@ function clip(value: unknown): unknown {
   return `${text.slice(0, PREVIEW_CHARS)}… [+${Math.round((text.length - PREVIEW_CHARS) / 1024)} KB]`;
 }
 
+type NotLoadedCollector = ReturnType<typeof notLoadedCollector>;
+type KnownDefinition = ParsedDefinition & { id?: string };
+type Relabel = { id: string; displayName: string | null; description: string | null };
+type ValueWrite = { siteId: string; definitionId: string; instanceType: InstanceType; locale: string; value: unknown; secret: boolean };
+
+interface ValueDiff {
+  report: ImportReport; notLoaded: NotLoadedCollector; definitionByAttribute: Map<string, KnownDefinition>;
+  grants: Awaited<ReturnType<PermissionsService["grantsFor"]>>; suggested: Set<string>; baseline: boolean;
+  toWrite: ValueWrite[]; toBaseline: ValueWrite[];
+}
+
+interface SiteScope { sfccSiteId: string; site: typeof sites.$inferSelect | undefined; current: Map<string, unknown>; summary: ImportSiteSummary }
+
+function initialReport(input: {
+  parsed: ParsedUpload; dryRun: boolean; sitesExisting: string[]; sitesNew: ParsedSite[]; definitionsNew: ParsedDefinition[]; typeConflicts: number; markSecret: Set<string>;
+}): ImportReport {
+  const { parsed, definitionsNew, markSecret } = input;
+  return {
+    dryRun: input.dryRun, changesetId: null,
+    sitesNew: input.sitesNew.map((s) => s.sfccSiteId), sitesExisting: input.sitesExisting,
+    definitionsNew: definitionsNew.map((d) => d.attributeId),
+    changes: [], unchanged: 0, unknown: [], invalid: [], denied: 0,
+    baselined: 0, needsMeta: false, definitionsOnly: parsed.sites.length === 0,
+    perSite: [], notLoaded: [],
+    definitions: {
+      inFile: parsed.definitions.length, new: definitionsNew.length, existing: parsed.definitions.length - definitionsNew.length,
+      withoutValues: parsed.definitions.filter((d) => !parsed.sites.some((s) => s.values.some((v) => v.attributeId === d.attributeId))).length,
+      typeConflicts: input.typeConflicts,
+    },
+    suggestedSecrets: definitionsNew.filter((d) => !d.isSecret && SECRET_TYPES.has(d.valueType) && SECRET_NAME.test(d.attributeId)).map((d) => d.attributeId)
+      .concat(parsed.definitions.filter((d) => !d.isSecret && SECRET_TYPES.has(d.valueType) && markSecret.has(d.attributeId)).map((d) => d.attributeId))
+      .filter((v, i, a) => a.indexOf(v) === i),
+  };
+}
+
+function coerceForDefinition(raw: ParsedValue["raw"], definition: KnownDefinition): { value: unknown } | { error: string } {
+  const coerced = coerce(raw, definition.valueType, definition.enumValues);
+  if ("error" in coerced) return coerced;
+  if (definition.isSecret && typeof coerced.value !== "string") return { error: "a secret must hold text" };
+  return coerced;
+}
+
+function diffValue(diff: ValueDiff, scope: SiteScope, parsedValue: ParsedValue) {
+  const { report, notLoaded } = diff;
+  const { summary, sfccSiteId } = scope;
+  const { attributeId, instanceType } = parsedValue;
+  summary.byInstance[instanceType]++;
+  const definition = diff.definitionByAttribute.get(attributeId);
+  if (!definition) {
+    summary.unknown++; notLoaded.add(NotLoadedReason.UnknownPreference, attributeId);
+    report.unknown.push({ site: sfccSiteId, attributeId }); return;
+  }
+  const locale = definition.localizable && parsedValue.locale !== "x-default" ? parsedValue.locale : "";
+  const coerced = coerceForDefinition(parsedValue.raw, definition);
+  if ("error" in coerced) {
+    summary.invalid++; notLoaded.add(NotLoadedReason.InvalidValue, `${sfccSiteId} · ${attributeId} · ${instanceType}: ${coerced.error}`);
+    report.invalid.push({ site: sfccSiteId, attributeId, instanceType, error: coerced.error }); return;
+  }
+  const from = definition.id ? scope.current.get(`${definition.id}|${instanceType}|${locale}`) : undefined;
+  if (from !== undefined && same(from, coerced.value)) { report.unchanged++; summary.unchanged++; return; }
+  recordChange(diff, scope, { definition, instanceType, locale, from, to: coerced.value });
+}
+
+function recordChange(diff: ValueDiff, scope: SiteScope, change: { definition: KnownDefinition; instanceType: ImportInstance; locale: string; from: unknown; to: unknown }) {
+  const { report } = diff;
+  const { summary, sfccSiteId, site } = scope;
+  const { definition, instanceType, locale, from, to } = change;
+  const baseline = diff.baseline && from === undefined;
+  const allowed = baseline || diff.grants.some((g) => grantAllows(g, "edit", { siteId: site?.id, groupId: definition.groupId, instanceType }));
+  // A suggested secret is masked too: the dry run shows it before the user has decided.
+  const masked = definition.isSecret || diff.suggested.has(definition.attributeId);
+  if (!allowed) { report.denied++; summary.notAllowed++; diff.notLoaded.add(NotLoadedReason.NotAllowed, `${sfccSiteId} · ${definition.groupId}`); }
+  else if (baseline) summary.baselined++;
+  else summary.toChangeset++;
+  report.changes.push({
+    site: sfccSiteId, attributeId: definition.attributeId, groupId: definition.groupId, instanceType, locale,
+    ...previewValues(from, to, masked), secret: definition.isSecret, allowed, baseline,
+  });
+  if (allowed && site && definition.id) {
+    (baseline ? diff.toBaseline : diff.toWrite).push({ siteId: site.id, definitionId: definition.id, instanceType, locale, value: to, secret: definition.isSecret });
+  }
+  if (baseline) report.baselined++;
+}
+
+function previewValues(from: unknown, to: unknown, masked: boolean) {
+  if (masked) return { from: from === undefined ? null : "••••••••", to: "••••••••" };
+  return { from: clip(from ?? null), to: clip(to) };
+}
+
 /**
  * Imports an SFCC site export. Sites and definitions missing here are created (admin only); values
  * never become current directly: they go into one draft changeset, through the usual approvals.
@@ -104,130 +196,23 @@ export class ImportService {
     const isAdmin = await this.perms.can(actorId, "admin");
     if (opts.baseline && !isAdmin) throw new ForbiddenException("Using the file as the current state skips approvals: it needs the admin permission");
     const markSecret = new Set(opts.secrets ?? []);
-    const myGrants = await this.perms.grantsFor(actorId);
-
-    const siteIds = parsed.sites.map((s) => s.sfccSiteId);
-    const existingSites = siteIds.length ? await this.db.select().from(sites).where(inArray(sites.sfccSiteId, siteIds)) : [];
-    const siteBySfcc = new Map(existingSites.map((s) => [s.sfccSiteId, s]));
-    const sitesNew = parsed.sites.filter((s) => !siteBySfcc.has(s.sfccSiteId));
-
-    const attrIds = [...new Set([...parsed.definitions.map((d) => d.attributeId), ...parsed.sites.flatMap((s) => s.values.map((v) => v.attributeId))])];
-    const existingDefs = attrIds.length ? await this.db.select().from(preferenceDefinitions).where(inArray(preferenceDefinitions.attributeId, attrIds)) : [];
-    const defByAttr = new Map<string, ParsedDefinition & { id?: string }>(existingDefs.map((d) => [d.attributeId, {
-      id: d.id, attributeId: d.attributeId, groupId: d.groupId, valueType: d.valueType, localizable: d.localizable,
-      enumValues: (d.enumValues as string[] | null) ?? null, isSecret: d.isSecret, displayName: d.displayName, description: d.description,
-    }]));
+    const grants = await this.perms.grantsFor(actorId);
+    const { existingSites, siteBySfcc, sitesNew } = await this.loadSites(parsed);
     const notLoaded = notLoadedCollector();
-    for (const n of parsed.notLoaded) for (const i of n.items) notLoaded.add(n.reason, i.name, i.count);
-    const definitionsNew: ParsedDefinition[] = [];
-    let typeConflicts = 0;
-    const relabelled: { id: string; displayName: string | null; description: string | null }[] = [];
-    for (const d of parsed.definitions) {
-      const ex = defByAttr.get(d.attributeId);
-      if (ex?.id && (ex.displayName !== d.displayName || ex.description !== d.description)) relabelled.push({ id: ex.id, displayName: d.displayName, description: d.description });
-      if (!ex) {
-        const nd = { ...d, isSecret: d.isSecret || (markSecret.has(d.attributeId) && SECRET_TYPES.has(d.valueType)) };
-        definitionsNew.push(nd); defByAttr.set(d.attributeId, nd); continue;
-      }
-      if (ex.valueType !== d.valueType) {
-        typeConflicts++;
-        notLoaded.add(NotLoadedReason.TypeConflict, `${d.attributeId}: ${d.valueType} → ${ex.valueType}`);
-      }
-    }
-    if (sitesNew.length && !(await this.perms.can(actorId, "manage_sites"))) {
-      throw new ForbiddenException(`The file holds sites that don't exist here (${sitesNew.map((s) => s.sfccSiteId).join(", ")}): creating them needs the manage sites permission`);
-    }
-    if (definitionsNew.length && !isAdmin) {
-      throw new ForbiddenException("The file defines preferences that don't exist here: adding them needs the admin permission");
-    }
-
-    const report: ImportReport = {
-      dryRun: opts.dryRun, changesetId: null,
-      sitesNew: sitesNew.map((s) => s.sfccSiteId), sitesExisting: existingSites.map((s) => s.sfccSiteId),
-      definitionsNew: definitionsNew.map((d) => d.attributeId),
-      changes: [], unchanged: 0, unknown: [], invalid: [], denied: 0,
-      baselined: 0, needsMeta: false, definitionsOnly: parsed.sites.length === 0,
-      perSite: [], notLoaded: [],
-      definitions: {
-        inFile: parsed.definitions.length, new: definitionsNew.length, existing: parsed.definitions.length - definitionsNew.length,
-        withoutValues: parsed.definitions.filter((d) => !parsed.sites.some((s) => s.values.some((v) => v.attributeId === d.attributeId))).length,
-        typeConflicts,
-      },
-      suggestedSecrets: definitionsNew.filter((d) => !d.isSecret && SECRET_TYPES.has(d.valueType) && SECRET_NAME.test(d.attributeId)).map((d) => d.attributeId)
-        .concat(parsed.definitions.filter((d) => !d.isSecret && SECRET_TYPES.has(d.valueType) && markSecret.has(d.attributeId)).map((d) => d.attributeId))
-        .filter((v, i, a) => a.indexOf(v) === i),
-    };
-
-    const suggested = new Set(report.suggestedSecrets);
+    for (let dropped of parsed.notLoaded) for (let item of dropped.items) notLoaded.add(dropped.reason, item.name, item.count);
+    const { definitionByAttribute, definitionsNew, typeConflicts, relabelled } = await this.classifyDefinitions(parsed, markSecret, notLoaded);
+    await this.assertMayCreate(actorId, { sitesNew, definitionsNew, isAdmin });
+    const report = initialReport({ parsed, dryRun: opts.dryRun, sitesExisting: existingSites.map((site) => site.sfccSiteId), sitesNew, definitionsNew, typeConflicts, markSecret });
 
     // Create what's missing (not on a dry run), so values can point at it; names and descriptions follow the metadata.
-    if (!opts.dryRun) {
-      for (const r of relabelled) await this.db.update(preferenceDefinitions).set({ displayName: r.displayName, description: r.description }).where(eq(preferenceDefinitions.id, r.id));
-      for (const s of sitesNew) {
-        const [row] = await this.db.insert(sites).values({ sfccSiteId: s.sfccSiteId, name: s.name ?? s.sfccSiteId }).returning();
-        siteBySfcc.set(s.sfccSiteId, row!);
-        await this.audit.record({ actorId, action: "site.created", target: row!.id, details: { sfccSiteId: s.sfccSiteId, via: "import" } });
-      }
-      if (definitionsNew.length) {
-        const rows = await this.db.insert(preferenceDefinitions).values(definitionsNew.map((d) => ({ ...d, sourceHash: "import" }))).returning();
-        for (const r of rows) defByAttr.set(r.attributeId, { ...defByAttr.get(r.attributeId)!, id: r.id });
-      }
-    }
+    if (!opts.dryRun) await this.createMissing(actorId, { relabelled, sitesNew, definitionsNew, siteBySfcc, definitionByAttribute });
 
-    type W = { siteId: string; definitionId: string; instanceType: InstanceType; locale: string; value: unknown; secret: boolean };
-    const toWrite: W[] = [];
-    const toBaseline: W[] = [];
-    for (const ps of parsed.sites) {
-      const site = siteBySfcc.get(ps.sfccSiteId);
-      const current = site ? await currentValuesWithSecrets(this.db, this.keyring, site.id) : new Map<string, unknown>();
-      const summary: ImportSiteSummary = {
-        site: ps.sfccSiteId, isNew: report.sitesNew.includes(ps.sfccSiteId),
-        values: ps.values.length, byInstance: { development: 0, staging: 0, production: 0 },
-        baselined: 0, toChangeset: 0, notAllowed: 0, unchanged: 0, unknown: 0, invalid: 0,
-      };
-      report.perSite.push(summary);
-      for (const v of ps.values) {
-        summary.byInstance[v.instanceType]++;
-        const def = defByAttr.get(v.attributeId);
-        if (!def) {
-          summary.unknown++; notLoaded.add(NotLoadedReason.UnknownPreference, v.attributeId);
-          report.unknown.push({ site: ps.sfccSiteId, attributeId: v.attributeId }); continue;
-        }
-        const locale = def.localizable && v.locale !== "x-default" ? v.locale : "";
-        const c = coerce(v.raw, def.valueType, def.enumValues);
-        const invalid = (error: string) => {
-          summary.invalid++; notLoaded.add(NotLoadedReason.InvalidValue, `${ps.sfccSiteId} · ${v.attributeId} · ${v.instanceType}: ${error}`);
-        };
-        if ("error" in c) { invalid(c.error); report.invalid.push({ site: ps.sfccSiteId, attributeId: v.attributeId, instanceType: v.instanceType, error: c.error }); continue; }
-        if (def.isSecret && typeof c.value !== "string") { invalid("a secret must hold text"); report.invalid.push({ site: ps.sfccSiteId, attributeId: v.attributeId, instanceType: v.instanceType, error: "a secret must hold text" }); continue; }
-        const key = `${def.id}|${v.instanceType}|${locale}`;
-        const from = def.id ? current.get(key) : undefined;
-        if (from !== undefined && same(from, c.value)) { report.unchanged++; summary.unchanged++; continue; }
-        const baseline = !!opts.baseline && from === undefined;
-        const allowed = baseline || myGrants.some((g) => grantAllows(g, "edit", { siteId: site?.id, groupId: def.groupId, instanceType: v.instanceType }));
-        // A suggested secret is masked too: the dry run shows it before the user has decided.
-        const masked = def.isSecret || suggested.has(def.attributeId);
-        if (!allowed) { report.denied++; summary.notAllowed++; notLoaded.add(NotLoadedReason.NotAllowed, `${ps.sfccSiteId} · ${def.groupId}`); }
-        else if (baseline) summary.baselined++;
-        else summary.toChangeset++;
-        report.changes.push({
-          site: ps.sfccSiteId, attributeId: def.attributeId, groupId: def.groupId, instanceType: v.instanceType, locale,
-          from: masked ? (from === undefined ? null : "••••••••") : clip(from ?? null),
-          to: masked ? "••••••••" : clip(c.value), secret: def.isSecret, allowed, baseline,
-        });
-        if (allowed && site && def.id) (baseline ? toBaseline : toWrite).push({ siteId: site.id, definitionId: def.id, instanceType: v.instanceType, locale, value: c.value, secret: def.isSecret });
-        if (baseline) report.baselined++;
-      }
-    }
+    const diff: ValueDiff = {
+      report, notLoaded, definitionByAttribute, grants, suggested: new Set(report.suggestedSecrets), baseline: !!opts.baseline, toWrite: [], toBaseline: [],
+    };
+    for (let parsedSite of parsed.sites) await this.diffSite(parsedSite, siteBySfcc.get(parsedSite.sfccSiteId), diff);
 
-    if (!opts.dryRun && toBaseline.length) await this.writeBaseline(actorId, toBaseline, opts.fileName);
-    if (!opts.dryRun && toWrite.length) {
-      const stamp = new Date().toISOString().slice(0, 16).replace("T", " ");
-      const cs = await this.changesets.create(actorId, `Import ${opts.fileName ?? "XML"} · ${stamp}`);
-      try { await this.changesets.setItems(actorId, cs.id, toWrite, "changeset.items_imported"); }
-      catch (e) { await this.changesets.discard(actorId, cs.id).catch(() => undefined); throw e; }
-      report.changesetId = cs.id;
-    }
+    if (!opts.dryRun) report.changesetId = await this.writeValues(actorId, diff, opts.fileName);
     report.needsMeta = report.unknown.length > 0;
     report.notLoaded = notLoaded.list();
     if (!opts.dryRun) {
@@ -235,18 +220,99 @@ export class ImportService {
         actorId, action: "import.xml", target: report.changesetId ?? undefined, ip: opts.ip,
         details: {
           file: opts.fileName ?? null, sitesNew: report.sitesNew, definitionsNew: report.definitionsNew.length,
-          changes: toWrite.length, baselined: toBaseline.length, unchanged: report.unchanged, unknown: report.unknown.length, invalid: report.invalid.length,
+          changes: diff.toWrite.length, baselined: diff.toBaseline.length, unchanged: report.unchanged, unknown: report.unknown.length, invalid: report.invalid.length,
         },
       });
     }
     return report;
   }
 
+  private async assertMayCreate(actorId: string, missing: { sitesNew: ParsedSite[]; definitionsNew: ParsedDefinition[]; isAdmin: boolean }) {
+    if (missing.sitesNew.length && !(await this.perms.can(actorId, "manage_sites"))) {
+      throw new ForbiddenException(`The file holds sites that don't exist here (${missing.sitesNew.map((site) => site.sfccSiteId).join(", ")}): creating them needs the manage sites permission`);
+    }
+    if (missing.definitionsNew.length && !missing.isAdmin) {
+      throw new ForbiddenException("The file defines preferences that don't exist here: adding them needs the admin permission");
+    }
+  }
+
+  private async loadSites(parsed: ParsedUpload) {
+    const siteIds = parsed.sites.map((site) => site.sfccSiteId);
+    const existingSites = siteIds.length ? await this.db.select().from(sites).where(inArray(sites.sfccSiteId, siteIds)) : [];
+    const siteBySfcc = new Map(existingSites.map((site) => [site.sfccSiteId, site]));
+    const sitesNew = parsed.sites.filter((site) => !siteBySfcc.has(site.sfccSiteId));
+    return { existingSites, siteBySfcc, sitesNew };
+  }
+
+  private async classifyDefinitions(parsed: ParsedUpload, markSecret: Set<string>, notLoaded: NotLoadedCollector) {
+    const attributeIds = [...new Set([...parsed.definitions.map((definition) => definition.attributeId), ...parsed.sites.flatMap((site) => site.values.map((value) => value.attributeId))])];
+    const existingDefinitions = attributeIds.length ? await this.db.select().from(preferenceDefinitions).where(inArray(preferenceDefinitions.attributeId, attributeIds)) : [];
+    const definitionByAttribute = new Map<string, KnownDefinition>(existingDefinitions.map((row) => [row.attributeId, {
+      id: row.id, attributeId: row.attributeId, groupId: row.groupId, valueType: row.valueType, localizable: row.localizable,
+      enumValues: (row.enumValues as string[] | null) ?? null, isSecret: row.isSecret, displayName: row.displayName, description: row.description,
+    }]));
+    const definitionsNew: ParsedDefinition[] = [];
+    let typeConflicts = 0;
+    const relabelled: Relabel[] = [];
+    for (let definition of parsed.definitions) {
+      let existing = definitionByAttribute.get(definition.attributeId);
+      if (existing?.id && (existing.displayName !== definition.displayName || existing.description !== definition.description)) {
+        relabelled.push({ id: existing.id, displayName: definition.displayName, description: definition.description });
+      }
+      if (!existing) {
+        let added = { ...definition, isSecret: definition.isSecret || (markSecret.has(definition.attributeId) && SECRET_TYPES.has(definition.valueType)) };
+        definitionsNew.push(added); definitionByAttribute.set(definition.attributeId, added); continue;
+      }
+      if (existing.valueType !== definition.valueType) {
+        typeConflicts++;
+        notLoaded.add(NotLoadedReason.TypeConflict, `${definition.attributeId}: ${definition.valueType} → ${existing.valueType}`);
+      }
+    }
+    return { definitionByAttribute, definitionsNew, typeConflicts, relabelled };
+  }
+
+  private async createMissing(actorId: string, missing: {
+    relabelled: Relabel[]; sitesNew: ParsedSite[]; definitionsNew: ParsedDefinition[];
+    siteBySfcc: Map<string, typeof sites.$inferSelect>; definitionByAttribute: Map<string, KnownDefinition>;
+  }) {
+    for (let relabel of missing.relabelled) await this.db.update(preferenceDefinitions).set({ displayName: relabel.displayName, description: relabel.description }).where(eq(preferenceDefinitions.id, relabel.id));
+    for (let newSite of missing.sitesNew) {
+      let [row] = await this.db.insert(sites).values({ sfccSiteId: newSite.sfccSiteId, name: newSite.name ?? newSite.sfccSiteId }).returning();
+      missing.siteBySfcc.set(newSite.sfccSiteId, row!);
+      await this.audit.record({ actorId, action: "site.created", target: row!.id, details: { sfccSiteId: newSite.sfccSiteId, via: "import" } });
+    }
+    if (!missing.definitionsNew.length) return;
+    const rows = await this.db.insert(preferenceDefinitions).values(missing.definitionsNew.map((definition) => ({ ...definition, sourceHash: "import" }))).returning();
+    for (let row of rows) missing.definitionByAttribute.set(row.attributeId, { ...missing.definitionByAttribute.get(row.attributeId)!, id: row.id });
+  }
+
+  private async diffSite(parsedSite: ParsedSite, site: typeof sites.$inferSelect | undefined, diff: ValueDiff) {
+    const current = site ? await currentValuesWithSecrets(this.db, this.keyring, site.id) : new Map<string, unknown>();
+    const summary: ImportSiteSummary = {
+      site: parsedSite.sfccSiteId, isNew: diff.report.sitesNew.includes(parsedSite.sfccSiteId),
+      values: parsedSite.values.length, byInstance: { development: 0, staging: 0, production: 0 },
+      baselined: 0, toChangeset: 0, notAllowed: 0, unchanged: 0, unknown: 0, invalid: 0,
+    };
+    diff.report.perSite.push(summary);
+    const scope: SiteScope = { sfccSiteId: parsedSite.sfccSiteId, site, current, summary };
+    for (let value of parsedSite.values) diffValue(diff, scope, value);
+  }
+
+  private async writeValues(actorId: string, diff: ValueDiff, fileName?: string): Promise<string | null> {
+    if (diff.toBaseline.length) await this.writeBaseline(actorId, diff.toBaseline, fileName);
+    if (!diff.toWrite.length) return null;
+    const stamp = new Date().toISOString().slice(0, 16).replace("T", " ");
+    const changeset = await this.changesets.create(actorId, `Import ${fileName ?? "XML"} · ${stamp}`);
+    try { await this.changesets.setItems(actorId, changeset.id, diff.toWrite, "changeset.items_imported"); }
+    catch (error) { await this.changesets.discard(actorId, changeset.id).catch(() => undefined); throw error; }
+    return changeset.id;
+  }
+
   /**
    * Values SFCC already holds and sfcc-arcana has never seen: stored as version 1, current at once, with no changeset.
    * Only for keys with no value here, so it can never overwrite anything; recorded in the history and the audit log.
    */
-  private async writeBaseline(actorId: string, rows: { siteId: string; definitionId: string; instanceType: InstanceType; locale: string; value: unknown; secret: boolean }[], fileName?: string) {
+  private async writeBaseline(actorId: string, rows: ValueWrite[], fileName?: string) {
     const reason = `Baseline from SFCC export${fileName ? ` (${fileName})` : ""}`;
     await this.db.transaction(async (tx) => {
       for (const batch of batches(rows)) {

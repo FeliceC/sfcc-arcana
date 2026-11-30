@@ -131,21 +131,8 @@ export class InboundWebhooksService {
         await this.audit.record({ actorId, action: "import.analyzed", ip: input.ip, details: { ...analyzedDetails(report, fileName), via: caller.via } });
         return report;
       }
-      case InboundJob.ImportToChangeset: {
-        const body = file();
-        if (!this.live.startBulkOperation("import", caller.via)) throw new ConflictException("An import or a reset is running: try again later");
-        let ok = false;
-        try {
-          const preview = await this.imports.run(actorId, body, { site, dryRun: true });
-          if (preview.sitesNew.length || preview.definitionsNew.length) throw new ForbiddenException("The file would create sites or preference definitions: import it from the app");
-          await this.backups.create("import", actorId);
-          const report = await this.imports.run(actorId, body, { site, dryRun: false, fileName, ip: input.ip });
-          ok = true;
-          return report;
-        } finally {
-          this.live.finishBulkOperation(ok);
-        }
-      }
+      case InboundJob.ImportToChangeset:
+        return this.importToChangeset(caller, file(), { site, fileName, ip: input.ip });
       case InboundJob.DriftCheck: {
         const { environmentId } = z.object({ environmentId: z.string().uuid() }).parse(input.body ?? {});
         return this.drift.run(actorId, environmentId);
@@ -156,6 +143,22 @@ export class InboundWebhooksService {
       }
       default:
         throw new NotFoundException();
+    }
+  }
+
+  private async importToChangeset(caller: ToolCaller, body: Buffer, options: { site?: string; fileName?: string; ip?: string }) {
+    const actorId = caller.user.id;
+    if (!this.live.startBulkOperation("import", caller.via)) throw new ConflictException("An import or a reset is running: try again later");
+    let ok = false;
+    try {
+      const preview = await this.imports.run(actorId, body, { site: options.site, dryRun: true });
+      if (preview.sitesNew.length || preview.definitionsNew.length) throw new ForbiddenException("The file would create sites or preference definitions: import it from the app");
+      await this.backups.create("import", actorId);
+      const report = await this.imports.run(actorId, body, { site: options.site, dryRun: false, fileName: options.fileName, ip: options.ip });
+      ok = true;
+      return report;
+    } finally {
+      this.live.finishBulkOperation(ok);
     }
   }
 

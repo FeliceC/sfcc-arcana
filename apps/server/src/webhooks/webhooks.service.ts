@@ -28,6 +28,24 @@ export const retryDelayMs = (attempt: number) => Math.min(30_000 * 2 ** (attempt
 const signingAad = (id: string) => `webhook:${id}:signing`;
 const headersAad = (id: string) => `webhook:${id}:headers`;
 
+function validEndpointUrl(value: string): URL {
+  let url: URL;
+  try { url = new URL(value); } catch { throw new BadRequestException("The URL is not valid"); }
+  if (!["http:", "https:"].includes(url.protocol) || value.length > 2000) throw new BadRequestException("Only http and https URLs, up to 2000 characters");
+  if (url.username || url.password) throw new BadRequestException("Put credentials in a header, not in the URL");
+  return url;
+}
+
+function validHeaders(headers: Record<string, string>): Record<string, string> | null {
+  const entries = Object.entries(headers);
+  if (entries.length > 10) throw new BadRequestException("At most 10 extra headers");
+  for (let [name, value] of entries) {
+    if (!HEADER_NAME.test(name) || RESERVED_HEADER.test(name)) throw new BadRequestException(`Header not allowed: ${name}`);
+    if (typeof value !== "string" || value.length > 4000 || /[\r\n]/.test(value)) throw new BadRequestException(`Invalid value for header ${name}`);
+  }
+  return entries.length ? Object.fromEntries(entries) : null;
+}
+
 /** Outgoing webhooks: the admin side, and the worker that sends what the audit log queued. */
 @Injectable()
 export class WebhooksService implements OnModuleInit, OnModuleDestroy {
@@ -174,20 +192,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
     const attempt = d.attempts + 1;
     const body = JSON.stringify(d.payload);
     const timestamp = Math.floor(Date.now() / 1000).toString();
-    let outcome: { ok: boolean; status?: number; error?: string; snippet?: string; durationMs?: number };
-    try {
-      const secret = await readStoredSecret(this.db, this.keyring, signingAad(e.id), e.signingSecretId);
-      const extra = JSON.parse((await readStoredSecret(this.db, this.keyring, headersAad(e.id), e.headersSecretId)) ?? "{}") as Record<string, string>;
-      const signature = createHmac("sha256", secret ?? "").update(`${timestamp}.${body}`).digest("hex");
-      const result = await postOnce(e.url, body, {
-        ...extra, "content-type": "application/json", "user-agent": "sfcc-arcana-webhooks",
-        "x-arcana-event": d.event, "x-arcana-event-id": d.eventId, "x-arcana-delivery": d.id,
-        "x-arcana-timestamp": timestamp, "x-arcana-signature": `v1=${signature}`,
-      }, new EgressAllowList(await this.allowedNetworks()));
-      outcome = { ok: result.status >= 200 && result.status < 300, status: result.status, snippet: result.snippet, durationMs: result.durationMs, error: result.status >= 300 ? `HTTP ${result.status}` : undefined };
-    } catch (err) {
-      outcome = { ok: false, error: (err as Error).message.slice(0, 500) };
-    }
+    const outcome = await this.post(d, e, { body, timestamp });
     const failedForGood = !outcome.ok && attempt >= MAX_ATTEMPTS;
     await this.db.update(webhookDeliveries).set({
       attempts: attempt, lastStatusCode: outcome.status ?? null, lastError: outcome.error ?? null, responseSnippet: outcome.snippet ?? null, durationMs: outcome.durationMs ?? null,
@@ -204,6 +209,23 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
     e.consecutiveFailures = failures;
   }
 
+  private async post(delivery: typeof webhookDeliveries.$inferSelect, endpoint: typeof webhookEndpoints.$inferSelect, request: { body: string; timestamp: string }): Promise<{ ok: boolean; status?: number; error?: string; snippet?: string; durationMs?: number }> {
+    const { body, timestamp } = request;
+    try {
+      const secret = await readStoredSecret(this.db, this.keyring, signingAad(endpoint.id), endpoint.signingSecretId);
+      const extra = JSON.parse((await readStoredSecret(this.db, this.keyring, headersAad(endpoint.id), endpoint.headersSecretId)) ?? "{}") as Record<string, string>;
+      const signature = createHmac("sha256", secret ?? "").update(`${timestamp}.${body}`).digest("hex");
+      const result = await postOnce(endpoint.url, body, {
+        ...extra, "content-type": "application/json", "user-agent": "sfcc-arcana-webhooks",
+        "x-arcana-event": delivery.event, "x-arcana-event-id": delivery.eventId, "x-arcana-delivery": delivery.id,
+        "x-arcana-timestamp": timestamp, "x-arcana-signature": `v1=${signature}`,
+      }, new EgressAllowList(await this.allowedNetworks()));
+      return { ok: result.status >= 200 && result.status < 300, status: result.status, snippet: result.snippet, durationMs: result.durationMs, error: result.status >= 300 ? `HTTP ${result.status}` : undefined };
+    } catch (err) {
+      return { ok: false, error: (err as Error).message.slice(0, 500) };
+    }
+  }
+
   private async get(id: string) {
     const [row] = await this.db.select().from(webhookEndpoints).where(eq(webhookEndpoints.id, id));
     if (!row) throw new NotFoundException();
@@ -213,23 +235,11 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
   private validate(input: EndpointInput) {
     const name = input.name?.trim();
     if (!name || name.length > 100) throw new BadRequestException("Give the webhook a name of up to 100 characters");
-    let url: URL;
-    try { url = new URL(input.url); } catch { throw new BadRequestException("The URL is not valid"); }
-    if (!["http:", "https:"].includes(url.protocol) || input.url.length > 2000) throw new BadRequestException("Only http and https URLs, up to 2000 characters");
-    if (url.username || url.password) throw new BadRequestException("Put credentials in a header, not in the URL");
+    const url = validEndpointUrl(input.url);
     const events = [...new Set(input.events ?? [])];
     if (!events.length) throw new BadRequestException("Pick at least one event");
-    for (const ev of events) if (!isWebhookEvent(ev) || ev === "webhook.test") throw new BadRequestException(`Unknown event: ${ev}`);
-    let headers: Record<string, string> | null = null;
-    if (input.headers) {
-      const entries = Object.entries(input.headers);
-      if (entries.length > 10) throw new BadRequestException("At most 10 extra headers");
-      for (const [k, v] of entries) {
-        if (!HEADER_NAME.test(k) || RESERVED_HEADER.test(k)) throw new BadRequestException(`Header not allowed: ${k}`);
-        if (typeof v !== "string" || v.length > 4000 || /[\r\n]/.test(v)) throw new BadRequestException(`Invalid value for header ${k}`);
-      }
-      headers = entries.length ? Object.fromEntries(entries) : null;
-    }
+    for (let event of events) if (!isWebhookEvent(event) || event === "webhook.test") throw new BadRequestException(`Unknown event: ${event}`);
+    const headers = input.headers ? validHeaders(input.headers) : null;
     return { name, url: url.toString(), events, headers };
   }
 }

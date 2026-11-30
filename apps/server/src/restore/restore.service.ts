@@ -86,7 +86,8 @@ export class RestoreService {
   }
 
   /** Compares the target state with now and, unless dry, writes the differences into a new changeset. */
-  private async plan(actorId: string, siteIds: string[], target: Map<string, Val>, title: string, dryRun: boolean, audit: Record<string, unknown>): Promise<RestorePlan> {
+  private async plan(actorId: string, request: { siteIds: string[]; target: Map<string, Val>; title: string; dryRun: boolean; audit: Record<string, unknown> }): Promise<RestorePlan> {
+    const { siteIds, target, title, dryRun, audit } = request;
     if (!(await this.perms.can(actorId, "restore"))) throw new ForbiddenException("Going back to an earlier state needs the restore permission");
     const nowData = await this.dbVersions(siteIds);
     const now = this.latest(nowData.versions, nowData.blobs);
@@ -120,14 +121,16 @@ export class RestoreService {
       consider(cur, null, true);
     }
     r.bySite = [...per.entries()].map(([siteId, changes]) => ({ siteId, changes }));
-    if (!dryRun && items.length) {
-      const cs = await this.changesets.create(actorId, title);
-      try { await this.changesets.setItems(actorId, cs.id, items, "changeset.items_restored"); }
-      catch (e) { await this.changesets.discard(actorId, cs.id).catch(() => undefined); throw e; }
-      r.changesetId = cs.id;
-      await this.audit.record({ actorId, action: "restore.changeset_created", target: cs.id, details: { ...audit, changes: r.changes } });
-    }
+    if (!dryRun && items.length) r.changesetId = await this.createChangeset(actorId, { title, items, details: { ...audit, changes: r.changes } });
     return r;
+  }
+
+  private async createChangeset(actorId: string, draft: { title: string; items: ItemInput[]; details: Record<string, unknown> }): Promise<string> {
+    const changeset = await this.changesets.create(actorId, draft.title);
+    try { await this.changesets.setItems(actorId, changeset.id, draft.items, "changeset.items_restored"); }
+    catch (error) { await this.changesets.discard(actorId, changeset.id).catch(() => undefined); throw error; }
+    await this.audit.record({ actorId, action: "restore.changeset_created", target: changeset.id, details: draft.details });
+    return changeset.id;
   }
 
   /** "Time machine": the values as they were at `at`, read from the history. */
@@ -138,7 +141,7 @@ export class RestoreService {
     const siteIds = await this.scopeSites(actorId, opts.siteId);
     if (!siteIds.length) return { changes: 0, cleared: 0, denied: 0, missing: 0, bySite: [], changesetId: null };
     const then = await this.dbVersions(siteIds, at);
-    return this.plan(actorId, siteIds, this.latest(then.versions, then.blobs), opts.title, opts.dryRun, { from: "history", at: at.toISOString(), siteId: opts.siteId ?? null });
+    return this.plan(actorId, { siteIds, target: this.latest(then.versions, then.blobs), title: opts.title, dryRun: opts.dryRun, audit: { from: "history", at: at.toISOString(), siteId: opts.siteId ?? null } });
   }
 
   /** The values held in a backup file. */
@@ -150,6 +153,6 @@ export class RestoreService {
     const blobs = new Map((revive(tables.secret_blobs) as unknown as (SecretBlob & { id: string })[]).map((b) => [b.id, b]));
     const siteIds = await this.scopeSites(actorId, opts.siteId);
     if (!siteIds.length) return { changes: 0, cleared: 0, denied: 0, missing: 0, bySite: [], changesetId: null };
-    return this.plan(actorId, siteIds, this.latest(versions, blobs), opts.title, opts.dryRun, { from: "backup", backupId, siteId: opts.siteId ?? null });
+    return this.plan(actorId, { siteIds, target: this.latest(versions, blobs), title: opts.title, dryRun: opts.dryRun, audit: { from: "backup", backupId, siteId: opts.siteId ?? null } });
   }
 }

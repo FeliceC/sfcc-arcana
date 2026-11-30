@@ -69,21 +69,7 @@ export class SfccPublishService {
 
     // ponytail: localized values stay out until SFCC's shape for them is checked on a real instance.
     const skippedLocalized = items.filter((i) => i.locale !== "").length;
-    const groups = new Map<string, { siteId: string; groupId: string; instanceType: InstanceType; values: Record<string, unknown>; secrets: Set<string> }>();
-    for (const i of items.filter((x) => x.locale === "")) {
-      let def = defById.get(i.definitionId)!;
-      let key = `${i.siteId}|${def.groupId}|${i.instanceType}`;
-      let group = groups.get(key) ?? { siteId: i.siteId, groupId: def.groupId, instanceType: i.instanceType, values: {}, secrets: new Set<string>() };
-      if (i.valueSecretId) {
-        let [blob] = await this.db.select().from(secretBlobs).where(eq(secretBlobs.id, i.valueSecretId));
-        group.values[def.attributeId] = decryptSecret(blob as SecretBlob, this.keyring, secretAad(i.siteId, i.definitionId, i.instanceType, i.locale));
-        group.secrets.add(def.attributeId);
-      } else {
-        group.values[def.attributeId] = i.valuePlain;
-        if (def.isSecret) group.secrets.add(def.attributeId);
-      }
-      groups.set(key, group);
-    }
+    const groups = await this.groupByPreferenceGroup(items.filter((x) => x.locale === ""), defById);
 
     const log: PushedGroup[] = [];
     for (const g of groups.values()) {
@@ -109,6 +95,25 @@ export class SfccPublishService {
     await this.audit.record({ actorId, action: failed ? "changeset.push_failed" : "changeset.pushed", target: changesetId,
       details: { environmentId, publicationId: done!.id, groups: log.length, failed, skippedLocalized } });
     return done!;
+  }
+
+  private async groupByPreferenceGroup(items: (typeof changesetItems.$inferSelect)[], definitionById: Map<string, typeof preferenceDefinitions.$inferSelect>) {
+    const groups = new Map<string, { siteId: string; groupId: string; instanceType: InstanceType; values: Record<string, unknown>; secrets: Set<string> }>();
+    for (let item of items) {
+      let definition = definitionById.get(item.definitionId)!;
+      let key = `${item.siteId}|${definition.groupId}|${item.instanceType}`;
+      let group = groups.get(key) ?? { siteId: item.siteId, groupId: definition.groupId, instanceType: item.instanceType, values: {}, secrets: new Set<string>() };
+      if (item.valueSecretId) {
+        let [blob] = await this.db.select().from(secretBlobs).where(eq(secretBlobs.id, item.valueSecretId));
+        group.values[definition.attributeId] = decryptSecret(blob as SecretBlob, this.keyring, secretAad(item.siteId, item.definitionId, item.instanceType, item.locale));
+        group.secrets.add(definition.attributeId);
+      } else {
+        group.values[definition.attributeId] = item.valuePlain;
+        if (definition.isSecret) group.secrets.add(definition.attributeId);
+      }
+      groups.set(key, group);
+    }
+    return groups;
   }
 
   /** Past sends of the changeset, and the connections it can be sent to (name and kind only). */

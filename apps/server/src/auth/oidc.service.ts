@@ -84,6 +84,18 @@ function httpUrl(value: string, field: string): string {
   return value.replace(/\/+$/, "");
 }
 
+function identityFromClaims(config: OidcConfig, claims: Record<string, unknown>) {
+  const email = typeof claims.email === "string" ? claims.email.toLowerCase() : null;
+  const providedName = (typeof claims.name === "string" && claims.name) || (typeof claims.preferred_username === "string" && claims.preferred_username) || null;
+  return {
+    subject: `${config.issuer}#${String(claims.sub)}`,
+    email,
+    verified: claims.email_verified === true || claims.email_verified === "true",
+    providedName,
+    name: providedName || email || "OIDC user",
+  };
+}
+
 @Injectable()
 export class OidcService {
   private readonly log = new Logger("OIDC");
@@ -287,51 +299,54 @@ export class OidcService {
     return updated!;
   }
 
+  private async exchangeCode(config: OidcConfig, query: Record<string, string>, pending: OidcPending, ip?: string): Promise<Record<string, unknown>> {
+    const client = await this.getClient(config);
+    try {
+      const tokens = await client.callback(callbackUrl(config.publicUrl), client.callbackParams(`/api/auth/oidc/callback?${new URLSearchParams(query)}`), {
+        state: pending.state, nonce: pending.nonce, code_verifier: pending.verifier,
+      });
+      let claims: Record<string, unknown> = { ...tokens.claims() };
+      if (!claims.email && tokens.access_token) {
+        try { claims = { ...(await client.userinfo(tokens.access_token)), ...claims }; } catch { /* userinfo is optional */ }
+      }
+      return claims;
+    } catch (error) {
+      await this.audit.record({ action: "auth.login_failed", ip, details: { method: "oidc", error: (error as Error).message } });
+      throw new OidcLoginError("failed", (error as Error).message);
+    }
+  }
+
+  private async linkOrCreateUser(config: OidcConfig, identity: ReturnType<typeof identityFromClaims>, ip?: string) {
+    const { subject, email, verified, name } = identity;
+    if (!email) {
+      await this.audit.record({ action: "auth.login_failed", ip, details: { method: "oidc", reason: "no_email", subject } });
+      throw new OidcLoginError("no_email", "The provider did not send an email address");
+    }
+    const [byEmail] = await this.db.select().from(users).where(eq(users.email, email));
+    if (!byEmail) {
+      const [created] = await this.db.insert(users).values({ email, displayName: name, oidcSubject: subject, passwordHash: null }).returning();
+      await this.audit.record({ actorId: created!.id, action: "user.created", target: created!.id, ip, details: { via: "oidc", issuer: config.issuer } });
+      return created;
+    }
+    if (!(config.linkByEmail && verified) || byEmail.oidcSubject) {
+      await this.audit.record({ action: "auth.login_failed", ip, details: { method: "oidc", reason: "email_taken", email } });
+      throw new OidcLoginError("email_taken", "An account with this email already exists and can't be linked automatically");
+    }
+    const [linked] = await this.db.update(users).set({ oidcSubject: subject }).where(eq(users.id, byEmail.id)).returning();
+    await this.audit.record({ actorId: linked!.id, action: "user.oidc_linked", target: linked!.id, ip, details: { issuer: config.issuer } });
+    return linked;
+  }
+
   /** Validates the provider's answer and returns a session for the matching (or new) user. */
   async finish(query: Record<string, string>, pending: OidcPending, ip?: string): Promise<{ token: string; user: SessionUser }> {
     if (Date.now() - pending.at > 10 * 60_000) throw new OidcLoginError("failed", "Sign-in took too long, try again");
     const cfg = await this.requireConfig();
-    const client = await this.getClient(cfg);
-    let claims: Record<string, unknown>;
-    try {
-      const tokens = await client.callback(callbackUrl(cfg.publicUrl), client.callbackParams(`/api/auth/oidc/callback?${new URLSearchParams(query)}`), {
-        state: pending.state, nonce: pending.nonce, code_verifier: pending.verifier,
-      });
-      claims = { ...tokens.claims() };
-      if (!claims.email && tokens.access_token) {
-        try { claims = { ...(await client.userinfo(tokens.access_token)), ...claims }; } catch { /* userinfo is optional */ }
-      }
-    } catch (e) {
-      await this.audit.record({ action: "auth.login_failed", ip, details: { method: "oidc", error: (e as Error).message } });
-      throw new OidcLoginError("failed", (e as Error).message);
-    }
+    const claims = await this.exchangeCode(cfg, query, pending, ip);
+    const identity = identityFromClaims(cfg, claims);
 
-    const subject = `${cfg.issuer}#${String(claims.sub)}`;
-    const email = typeof claims.email === "string" ? claims.email.toLowerCase() : null;
-    const verified = claims.email_verified === true || claims.email_verified === "true";
-    const providedName = (typeof claims.name === "string" && claims.name) || (typeof claims.preferred_username === "string" && claims.preferred_username) || null;
-    const name = providedName || email || "OIDC user";
-
-    let [user] = await this.db.select().from(users).where(eq(users.oidcSubject, subject));
-    if (user) user = await this.refreshProfile(user, providedName, email, verified, ip);
-    if (!user) {
-      if (!email) {
-        await this.audit.record({ action: "auth.login_failed", ip, details: { method: "oidc", reason: "no_email", subject } });
-        throw new OidcLoginError("no_email", "The provider did not send an email address");
-      }
-      const [byEmail] = await this.db.select().from(users).where(eq(users.email, email));
-      if (byEmail) {
-        if (!(cfg.linkByEmail && verified) || byEmail.oidcSubject) {
-          await this.audit.record({ action: "auth.login_failed", ip, details: { method: "oidc", reason: "email_taken", email } });
-          throw new OidcLoginError("email_taken", "An account with this email already exists and can't be linked automatically");
-        }
-        [user] = await this.db.update(users).set({ oidcSubject: subject }).where(eq(users.id, byEmail.id)).returning();
-        await this.audit.record({ actorId: user!.id, action: "user.oidc_linked", target: user!.id, ip, details: { issuer: cfg.issuer } });
-      } else {
-        [user] = await this.db.insert(users).values({ email, displayName: name, oidcSubject: subject, passwordHash: null }).returning();
-        await this.audit.record({ actorId: user!.id, action: "user.created", target: user!.id, ip, details: { via: "oidc", issuer: cfg.issuer } });
-      }
-    }
+    let [user] = await this.db.select().from(users).where(eq(users.oidcSubject, identity.subject));
+    if (user) user = await this.refreshProfile(user, identity.providedName, identity.email, identity.verified, ip);
+    if (!user) user = await this.linkOrCreateUser(cfg, identity, ip);
     if (user!.disabled) {
       await this.audit.record({ actorId: user!.id, action: "auth.login_failed", ip, details: { method: "oidc", reason: "disabled" } });
       throw new OidcLoginError("disabled", "This account is disabled");

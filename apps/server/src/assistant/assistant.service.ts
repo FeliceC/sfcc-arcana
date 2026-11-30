@@ -29,6 +29,35 @@ Secret values are never available to you and can't be set through you: tell the 
 
 Answer in the person's language, briefly.`;
 
+function toolDefinitions(available: Record<string, ToolDef>): Anthropic.Beta.Messages.BetaTool[] {
+  return Object.entries(available).map(([name, tool]) => {
+    const { $schema: _schema, ...schema } = z.toJSONSchema(z.object(tool.input)) as Record<string, unknown>;
+    return { name, description: tool.description, input_schema: schema as Anthropic.Beta.Messages.BetaTool.InputSchema };
+  });
+}
+
+function replyWhenDone(stopReason: Anthropic.Beta.Messages.BetaMessage["stop_reason"], text: string, step: number): string | null {
+  if (stopReason === "refusal") return text || "The model declined to answer this.";
+  if (stopReason !== "tool_use") return text;
+  if (step === MAX_STEPS) return text || "I stopped here to keep the cost down: ask me to go on, or narrow the question.";
+  return null;
+}
+
+async function answerToolCall(block: Anthropic.Beta.Messages.BetaToolUseBlock, tool: ToolDef | undefined, caller: ToolCaller): Promise<{ ok: boolean; changesetId?: string; result: Anthropic.Beta.Messages.BetaToolResultBlockParam }> {
+  const parsed = tool ? z.object(tool.input).safeParse(block.input) : null;
+  if (!tool || !parsed?.success) {
+    return { ok: false, result: { type: "tool_result", tool_use_id: block.id, is_error: true, content: tool ? `Invalid input: ${parsed?.error?.message}` : "Unknown tool" } };
+  }
+  try {
+    let output = JSON.stringify(await tool.run(caller, parsed.data as never));
+    const changesetId = block.name === "create_changeset" ? (JSON.parse(output) as { id: string }).id : undefined;
+    if (output.length > MAX_TOOL_RESULT_CHARS) output = `${output.slice(0, MAX_TOOL_RESULT_CHARS)}… (cut: ask for fewer items)`;
+    return { ok: true, changesetId, result: { type: "tool_result", tool_use_id: block.id, content: output } };
+  } catch (error) {
+    return { ok: false, result: { type: "tool_result", tool_use_id: block.id, is_error: true, content: (error as Error).message } };
+  }
+}
+
 interface Conversation { userId: string; messages: Message[]; touchedAt: number }
 
 /**
@@ -78,10 +107,7 @@ export class AssistantService {
 
     const caller: ToolCaller = { user, level: runtime.maxLevel, via: "assistant" };
     const available: Record<string, ToolDef> = runtime.maxLevel === "propose" ? { ...this.tools.read, ...this.tools.propose } : { ...this.tools.read };
-    const toolDefs: Anthropic.Beta.Messages.BetaTool[] = Object.entries(available).map(([name, t]) => {
-      const { $schema: _schema, ...schema } = z.toJSONSchema(z.object(t.input)) as Record<string, unknown>;
-      return { name, description: t.description, input_schema: schema as Anthropic.Beta.Messages.BetaTool.InputSchema };
-    });
+    const toolDefs = toolDefinitions(available);
     const client = this.createClient(runtime.apiKey);
     const messages = [...conversation.messages, { role: "user", content: input.message } as Message];
     const used: { name: string; ok: boolean }[] = [];
@@ -101,30 +127,16 @@ export class AssistantService {
       });
       messages.push({ role: "assistant", content: response.content });
       let text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
-      if (response.stop_reason === "refusal") { reply = text || "The model declined to answer this."; break; }
-      if (response.stop_reason !== "tool_use") { reply = text; break; }
-      if (step === MAX_STEPS) { reply = text || "I stopped here to keep the cost down: ask me to go on, or narrow the question."; break; }
+      let finalReply = replyWhenDone(response.stop_reason, text, step);
+      if (finalReply !== null) { reply = finalReply; break; }
 
       let results: Anthropic.Beta.Messages.BetaToolResultBlockParam[] = [];
-      for (const block of response.content) {
+      for (let block of response.content) {
         if (block.type !== "tool_use") continue;
-        let tool = available[block.name];
-        let parsed = tool ? z.object(tool.input).safeParse(block.input) : null;
-        if (!tool || !parsed?.success) {
-          used.push({ name: block.name, ok: false });
-          results.push({ type: "tool_result", tool_use_id: block.id, is_error: true, content: tool ? `Invalid input: ${parsed?.error?.message}` : "Unknown tool" });
-          continue;
-        }
-        try {
-          let output = JSON.stringify(await tool.run(caller, parsed.data as never));
-          if (block.name === "create_changeset") changesetIds.add((JSON.parse(output) as { id: string }).id);
-          if (output.length > MAX_TOOL_RESULT_CHARS) output = `${output.slice(0, MAX_TOOL_RESULT_CHARS)}… (cut: ask for fewer items)`;
-          used.push({ name: block.name, ok: true });
-          results.push({ type: "tool_result", tool_use_id: block.id, content: output });
-        } catch (e) {
-          used.push({ name: block.name, ok: false });
-          results.push({ type: "tool_result", tool_use_id: block.id, is_error: true, content: (e as Error).message });
-        }
+        let call = await answerToolCall(block, available[block.name], caller);
+        used.push({ name: block.name, ok: call.ok });
+        if (call.ok && block.name === "create_changeset") changesetIds.add(call.changesetId as string);
+        results.push(call.result);
       }
       messages.push({ role: "user", content: results });
     }

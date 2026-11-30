@@ -168,31 +168,41 @@ export function parseMetadataXml(xml: string, file = "meta.xml"): { definitions:
   const exts = all.filter((t) => t["@_type-id"] === "SitePreferences");
   const otherTypes = all.map((t) => String(t["@_type-id"] ?? "")).filter((id) => id && id !== "SitePreferences");
   const defs: ParsedDefinition[] = [];
-  for (const ext of exts) {
-    const groupOf = new Map<string, string>();
-    for (const g of ((ext["group-definitions"] as Node | undefined)?.["attribute-group"] as Node[] | undefined) ?? []) {
-      for (const a of (g["attribute"] as Node[] | undefined) ?? []) groupOf.set(String(a["@_attribute-id"]), String(g["@_group-id"]));
-    }
-    for (const a of ((ext["custom-attribute-definitions"] as Node | undefined)?.["attribute-definition"] as Node[] | undefined) ?? []) {
-      const attributeId = String(a["@_attribute-id"] ?? "");
-      if (!attributeId) continue;
-      const sfType = text(a["type"]) || "string";
-      const valueType = sfType.replace(/-/g, "_");
-      const vdefs = ((a["value-definitions"] as Node | undefined)?.["value-definition"] as Node[] | undefined) ?? [];
-      const enumValues = vdefs.map((v) => text((v["value"] as unknown[] | undefined)?.[0] ?? v["value"])).filter(Boolean);
-      defs.push({
-        attributeId,
-        groupId: groupOf.get(attributeId) ?? "Ungrouped",
-        valueType,
-        localizable: text(a["localizable-flag"]) === "true",
-        enumValues: enumValues.length ? enumValues : null,
-        isSecret: sfType === "password",
-        displayName: defaultLanguageText(a["display-name"]),
-        description: defaultLanguageText(a["description"]),
-      });
+  for (let extension of exts) {
+    let groupOf = attributeGroups(extension);
+    for (let attribute of ((extension["custom-attribute-definitions"] as Node | undefined)?.["attribute-definition"] as Node[] | undefined) ?? []) {
+      let definition = parseDefinition(attribute, groupOf);
+      if (definition) defs.push(definition);
     }
   }
   return { definitions: defs, otherTypes };
+}
+
+function attributeGroups(extension: Node): Map<string, string> {
+  const groupOf = new Map<string, string>();
+  for (let group of ((extension["group-definitions"] as Node | undefined)?.["attribute-group"] as Node[] | undefined) ?? []) {
+    for (let attribute of (group["attribute"] as Node[] | undefined) ?? []) groupOf.set(String(attribute["@_attribute-id"]), String(group["@_group-id"]));
+  }
+  return groupOf;
+}
+
+function parseDefinition(attribute: Node, groupOf: Map<string, string>): ParsedDefinition | null {
+  const attributeId = String(attribute["@_attribute-id"] ?? "");
+  if (!attributeId) return null;
+  const sfccType = text(attribute["type"]) || "string";
+  const valueType = sfccType.replace(/-/g, "_");
+  const valueDefinitions = ((attribute["value-definitions"] as Node | undefined)?.["value-definition"] as Node[] | undefined) ?? [];
+  const enumValues = valueDefinitions.map((v) => text((v["value"] as unknown[] | undefined)?.[0] ?? v["value"])).filter(Boolean);
+  return {
+    attributeId,
+    groupId: groupOf.get(attributeId) ?? "Ungrouped",
+    valueType,
+    localizable: text(attribute["localizable-flag"]) === "true",
+    enumValues: enumValues.length ? enumValues : null,
+    isSecret: sfccType === "password",
+    displayName: defaultLanguageText(attribute["display-name"]),
+    description: defaultLanguageText(attribute["description"]),
+  };
 }
 
 /** The x-default text of a localized element (display-name, description), else its first language; null when absent. */
@@ -212,42 +222,8 @@ function siteName(xml: string, file: string): string | null {
 
 /** `siteHint` names the site when a single preferences.xml is uploaded. */
 export function parseUpload(buf: Uint8Array, siteHint?: string): ParsedUpload {
-  if (!isZip(buf)) {
-    const xml = strFromU8(buf);
-    // A metadata file on its own (system-objecttype-extensions.xml): definitions only, no values.
-    if (/<metadata[\s>]/.test(xml.slice(0, 4000))) {
-      const { definitions, otherTypes } = parseMetadataXml(xml, "metadata.xml");
-      if (!definitions.length) throw new ImportFormatError("This metadata file has no SitePreferences attribute definitions");
-      const notLoaded = notLoadedCollector();
-      for (const t of otherTypes) notLoaded.add(NotLoadedReason.OtherObjectTypes, t);
-      return { sites: [], definitions, skipped: [], notLoaded: notLoaded.list() };
-    }
-    if (!siteHint) throw new ImportFormatError("A single preferences.xml needs the site it belongs to");
-    const prefs = parsePreferencesXml(strFromU8(buf), "preferences.xml");
-    const notLoaded = notLoadedCollector();
-    addPreferenceDrops(notLoaded, siteHint, prefs);
-    return { sites: [{ sfccSiteId: siteHint, name: null, values: prefs.values }], definitions: [], skipped: [], notLoaded: notLoaded.list() };
-  }
-  let files: Record<string, Uint8Array>;
-  let total = 0; let count = 0;
-  try {
-    files = unzipSync(buf, {
-      filter: (f) => {
-        count++;
-        if (count > MAX_FILES) throw new ImportFormatError("The zip holds too many files");
-        // Only the files we read are inflated; the rest are listed as skipped.
-        const keep = /(^|\/)sites\/[^/]+\/(preferences|site)\.xml$/.test(f.name) || /(^|\/)meta\/[^/]+\.xml$/.test(f.name);
-        if (keep) { total += f.originalSize; if (total > MAX_UNZIPPED) throw new ImportFormatError("The zip is too large once unpacked"); }
-        return keep;
-      },
-    });
-  } catch (e) {
-    if (e instanceof ImportFormatError) throw e;
-    throw new ImportFormatError(`Not a readable zip (${(e as Error).message})`);
-  }
-  const skipped: string[] = [];
-  // fflate's filter sees every entry; list the ones not kept for the report.
-  try { unzipSync(buf, { filter: (f) => { if (!(f.name in files) && !f.name.endsWith("/")) skipped.push(f.name); return false; } }); } catch { /* already validated */ }
+  if (!isZip(buf)) return parseSingleXml(buf, siteHint);
+  const { files, skipped } = unzipReadFiles(buf);
 
   const sites = new Map<string, ParsedSite>();
   const definitions = new Map<string, ParsedDefinition>();
@@ -279,6 +255,47 @@ export function parseUpload(buf: Uint8Array, siteHint?: string): ParsedUpload {
   };
 }
 
+function parseSingleXml(buffer: Uint8Array, siteHint?: string): ParsedUpload {
+  const xml = strFromU8(buffer);
+  // A metadata file on its own (system-objecttype-extensions.xml): definitions only, no values.
+  if (/<metadata[\s>]/.test(xml.slice(0, 4000))) {
+    const { definitions, otherTypes } = parseMetadataXml(xml, "metadata.xml");
+    if (!definitions.length) throw new ImportFormatError("This metadata file has no SitePreferences attribute definitions");
+    const notLoaded = notLoadedCollector();
+    for (let typeId of otherTypes) notLoaded.add(NotLoadedReason.OtherObjectTypes, typeId);
+    return { sites: [], definitions, skipped: [], notLoaded: notLoaded.list() };
+  }
+  if (!siteHint) throw new ImportFormatError("A single preferences.xml needs the site it belongs to");
+  const preferences = parsePreferencesXml(strFromU8(buffer), "preferences.xml");
+  const notLoaded = notLoadedCollector();
+  addPreferenceDrops(notLoaded, siteHint, preferences);
+  return { sites: [{ sfccSiteId: siteHint, name: null, values: preferences.values }], definitions: [], skipped: [], notLoaded: notLoaded.list() };
+}
+
+function unzipReadFiles(buffer: Uint8Array): { files: Record<string, Uint8Array>; skipped: string[] } {
+  let files: Record<string, Uint8Array>;
+  let total = 0; let count = 0;
+  try {
+    files = unzipSync(buffer, {
+      filter: (f) => {
+        count++;
+        if (count > MAX_FILES) throw new ImportFormatError("The zip holds too many files");
+        // Only the files we read are inflated; the rest are listed as skipped.
+        const keep = /(^|\/)sites\/[^/]+\/(preferences|site)\.xml$/.test(f.name) || /(^|\/)meta\/[^/]+\.xml$/.test(f.name);
+        if (keep) { total += f.originalSize; if (total > MAX_UNZIPPED) throw new ImportFormatError("The zip is too large once unpacked"); }
+        return keep;
+      },
+    });
+  } catch (error) {
+    if (error instanceof ImportFormatError) throw error;
+    throw new ImportFormatError(`Not a readable zip (${(error as Error).message})`);
+  }
+  const skipped: string[] = [];
+  // fflate's filter sees every entry; list the ones not kept for the report.
+  try { unzipSync(buffer, { filter: (f) => { if (!(f.name in files) && !f.name.endsWith("/")) skipped.push(f.name); return false; } }); } catch { /* already validated */ }
+  return { files, skipped };
+}
+
 function addPreferenceDrops(notLoaded: ReturnType<typeof notLoadedCollector>, site: string, prefs: ParsedPreferences) {
   notLoaded.add(NotLoadedReason.StandardPreferences, site, prefs.standard);
   notLoaded.add(NotLoadedReason.SandboxValues, site, prefs.sandbox);
@@ -286,26 +303,33 @@ function addPreferenceDrops(notLoaded: ReturnType<typeof notLoadedCollector>, si
   for (const b of prefs.unrecognisedBlocks) notLoaded.add(NotLoadedReason.UnrecognisedBlock, `${site}: <${b}>`);
 }
 
+type Coerced = { value: unknown } | { error: string };
+
+const LIST_TYPES = new Set(["set_of_string", "set_of_int", "set_of_double", "enum_of_string_multi"]);
+
+function coerceWholeNumber(one: string): Coerced {
+  if (/^-?\d+$/.test(one)) return { value: Number(one) };
+  return { error: `"${one}" is not a whole number` };
+}
+
+function coerceNumber(one: string): Coerced {
+  if (one !== "" && Number.isFinite(Number(one))) return { value: Number(one) };
+  return { error: `"${one}" is not a number` };
+}
+
+const TEXT_COERCERS = new Map<string, (one: string, enumValues: string[] | null) => Coerced>([
+  ["boolean", (one) => (one === "true" || one === "false" ? { value: one === "true" } : { error: `"${one}" is not true or false` })],
+  ["int", coerceWholeNumber],
+  ["enum_of_int", coerceWholeNumber],
+  ["double", coerceNumber],
+  ["quantity", coerceNumber],
+  ["enum_of_string", (one, enumValues) => (enumValues && one && !enumValues.includes(one) ? { error: `"${one}" is not one of ${enumValues.join(", ")}` } : { value: one })],
+]);
+
 /** Turns the text of a value into the shape the editor stores for its type. Returns an error string when it doesn't fit. */
-export function coerce(raw: string | string[], valueType: string, enumValues: string[] | null): { value: unknown } | { error: string } {
+export function coerce(raw: string | string[], valueType: string, enumValues: string[] | null): Coerced {
+  if (LIST_TYPES.has(valueType)) return { value: Array.isArray(raw) ? raw : raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) };
   const one = Array.isArray(raw) ? raw.join("\n") : raw;
-  const many = Array.isArray(raw) ? raw : raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-  switch (valueType) {
-    case "boolean":
-      if (one === "true" || one === "false") return { value: one === "true" };
-      return { error: `"${one}" is not true or false` };
-    case "int": case "enum_of_int":
-      if (/^-?\d+$/.test(one)) return { value: Number(one) };
-      return { error: `"${one}" is not a whole number` };
-    case "double": case "quantity":
-      if (one !== "" && Number.isFinite(Number(one))) return { value: Number(one) };
-      return { error: `"${one}" is not a number` };
-    case "set_of_string": case "set_of_int": case "set_of_double": case "enum_of_string_multi":
-      return { value: many };
-    case "enum_of_string":
-      if (enumValues && one && !enumValues.includes(one)) return { error: `"${one}" is not one of ${enumValues.join(", ")}` };
-      return { value: one };
-    default:
-      return { value: one };
-  }
+  const coerceText = TEXT_COERCERS.get(valueType);
+  return coerceText ? coerceText(one, enumValues) : { value: one };
 }
