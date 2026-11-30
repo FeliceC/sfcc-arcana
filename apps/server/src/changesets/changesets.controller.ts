@@ -2,22 +2,27 @@ import { Body, Controller, Delete, ForbiddenException, Get, Param, Post, Put, Us
 import { PermissionsService } from "../permissions/permissions.service";
 import { z } from "zod";
 import { ChangesetsService } from "./changesets.service";
+import { parseSuggestion, SuggestionsService, ValueKeyBody } from "./suggestions.service";
 import { CurrentUser, parse, SessionGuard } from "../common/http";
 import type { SessionUser } from "../auth/auth.service";
 import { BackupService } from "../backup/backup.service";
 
-const Item = z.object({
-  siteId: z.string().uuid(),
-  definitionId: z.string().uuid(),
-  instanceType: z.enum(["sandbox", "development", "staging", "production"]),
-  locale: z.string().optional(),
-  value: z.unknown(),
-});
+const Item = ValueKeyBody.extend({ value: z.unknown() });
 
 @Controller("changesets")
 @UseGuards(SessionGuard)
 export class ChangesetsController {
-  constructor(private readonly svc: ChangesetsService, private readonly backups: BackupService, private readonly perms: PermissionsService) {}
+  constructor(
+    private readonly svc: ChangesetsService, private readonly backups: BackupService, private readonly perms: PermissionsService,
+    private readonly suggestions: SuggestionsService,
+  ) {}
+
+  /** Values of a site you can't see stay hidden, as everywhere else. */
+  private async requireVisibleSites(userId: string, siteIds: Iterable<string>) {
+    for (const siteId of new Set(siteIds)) {
+      if (!(await this.perms.canSeeSite(userId, siteId))) throw new ForbiddenException("This changeset touches a site you can't see");
+    }
+  }
 
   @Get()
   list() {
@@ -32,15 +37,37 @@ export class ChangesetsController {
   @Get(":id")
   async get(@CurrentUser() u: SessionUser, @Param("id") id: string) {
     const items = await this.svc.items(id);
-    // Values of a site you can't see stay hidden, as everywhere else.
-    for (const siteId of new Set(items.map((i) => i.siteId))) {
-      if (!(await this.perms.canSeeSite(u.id, siteId))) throw new ForbiddenException("This changeset touches a site you can't see");
-    }
+    await this.requireVisibleSites(u.id, items.map((i) => i.siteId));
     // Secret values never leave the server here: only whether one was set.
     return {
-      changeset: await this.svc.get(id),
+      changeset: await this.svc.getWithAuthor(id),
       items: items.map((i) => ({ ...i, valuePlain: i.valueSecretId ? null : i.valuePlain, secret: !!i.valueSecretId, valueSecretId: undefined })),
     };
+  }
+
+  @Get(":id/suggestions")
+  async listSuggestions(@CurrentUser() user: SessionUser, @Param("id") id: string) {
+    await this.svc.get(id);
+    const suggestions = await this.suggestions.list(id);
+    await this.requireVisibleSites(user.id, [...(await this.svc.items(id)), ...suggestions].map((row) => row.siteId));
+    return suggestions;
+  }
+
+  @Post(":id/suggestions")
+  suggest(@CurrentUser() user: SessionUser, @Param("id") id: string, @Body() body: unknown) {
+    return this.suggestions.suggest(user.id, id, parseSuggestion(body));
+  }
+
+  @Post("suggestions/:suggestionId/apply")
+  async applySuggestion(@CurrentUser() user: SessionUser, @Param("suggestionId") suggestionId: string) {
+    await this.suggestions.apply(user.id, suggestionId);
+    return { ok: true };
+  }
+
+  @Post("suggestions/:suggestionId/dismiss")
+  async dismissSuggestion(@CurrentUser() user: SessionUser, @Param("suggestionId") suggestionId: string) {
+    await this.suggestions.dismiss(user.id, suggestionId);
+    return { ok: true };
   }
 
   @Put(":id/items")

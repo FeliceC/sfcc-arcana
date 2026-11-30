@@ -76,6 +76,14 @@ export class ChangesetsService {
     return cs;
   }
 
+  /** The changeset with its author's display name, as the list shows it. */
+  async getWithAuthor(id: string) {
+    const [row] = await this.db.select({ c: changesets, author: users.displayName }).from(changesets)
+      .innerJoin(users, eq(users.id, changesets.authorId)).where(eq(changesets.id, id));
+    if (!row) throw new NotFoundException("Changeset not found");
+    return { ...row.c, author: row.author };
+  }
+
   async items(id: string): Promise<Item[]> {
     return this.db.select().from(changesetItems).where(eq(changesetItems.changesetId, id));
   }

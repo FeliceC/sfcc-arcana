@@ -10,6 +10,7 @@ import { AuditService } from "../src/audit/audit.service";
 import { AuthService } from "../src/auth/auth.service";
 import { PermissionsService } from "../src/permissions/permissions.service";
 import { ChangesetsService } from "../src/changesets/changesets.service";
+import { SuggestionsService } from "../src/changesets/suggestions.service";
 import { ValuesService } from "../src/values/values.service";
 import { DemoService } from "../src/demo/demo.service";
 
@@ -21,10 +22,12 @@ export async function makeApp() {
   const keyring: Keyring = { current: 1, keys: new Map([[1, randomBytes(32)]]) };
   const audit = new AuditService(db);
   const perms = new PermissionsService(db);
+  const changesets = new ChangesetsService(db, keyring, perms, audit);
   return {
     db, keyring, audit, perms,
     auth: new AuthService(db, audit),
-    changesets: new ChangesetsService(db, keyring, perms, audit),
+    changesets,
+    suggestions: new SuggestionsService(db, changesets, perms, audit),
     values: new ValuesService(db, keyring, perms, audit),
     demo: new DemoService(db),
     close: () => client.close(),
