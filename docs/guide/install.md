@@ -120,7 +120,6 @@ sequenceDiagram
   are never touched. Without the groups claim, or with too many groups for the token (Entra ID above about 200), nothing
   changes and the audit log says why. The provider can never remove the last active admin. With Entra ID, add the groups
   claim in the app registration (Token configuration) and map the group object IDs.
-- Not yet verified against a real provider: the flow is tested against a local test provider.
 
 ## Behind a reverse proxy
 

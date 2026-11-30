@@ -123,11 +123,11 @@
     <div class="wrap"><div class="hero-text grid hero__grid">
       <div class="hero__text span-5">
         <h1 id="hero-h">Site preference manager for SFCC teams</h1>
-        <p class="hero__lead">sfcc-arcana keeps every site preference value per instance type, with its author and reason, and lets only reviewed changes through. Drift checks and sending values to SFCC are built and still to be tried on a real instance.</p>
+        <p class="hero__lead">sfcc-arcana keeps every site preference value per instance type, with its author and reason, and lets only reviewed changes through.</p>
         <div class="btn-row"><a class="btn btn--primary" href="https://github.com/FeliceC/sfcc-arcana">Watch releases on GitHub</a><a class="btn btn--secondary" href="#statement">See where values go</a></div>
         <p class="hero__proof">Open source under AGPL-3.0. Early pre-alpha: first release <a href="https://github.com/FeliceC/sfcc-arcana/releases">v0.1.0-pre-alpha</a>.</p>
       </div>
-      <div class="hero__art span-6 start-7" data-fx="grain-gradient" data-fx-seed="14" role="img" aria-label="The checkout preferences of a site, with one value waiting in a changeset under review, and a changeset that was approved and exported to staging">
+      <div class="hero__art span-6 start-7" data-fx="grain-gradient" data-fx-seed="14" role="img" aria-label="The checkout preferences of a site, with one value waiting in a changeset under review, and a changeset that was approved, sent to staging and read back">
         <div class="ly-piece ly-piece--main" aria-hidden="true">
           <div class="ui ui-panel ui-win" data-ui="window" data-ui-still data-open="Draft" data-work="In review" data-done="Current">
             <div class="ui-win__bar">
@@ -167,7 +167,7 @@
             <ul class="ui-checks__list">
               <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">2 values changed, reason given</span></li>
               <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Approved by a release manager</span></li>
-              <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Exported to staging as XML</span></li>
+              <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Sent to staging and read back</span></li>
             </ul>
           </div>
         </div>
@@ -179,9 +179,9 @@
     <div class="wrap">
       <div class="grid">
         <h2 id="review-h" class="span-5">Every preference change, reviewed</h2>
-        <p class="span-6 start-7">Edits collect in a changeset. A reviewer reads each value as a diff against its current value, then approves it. Only approved changesets publish. <a class="link" href="#faq">Read the questions</a></p>
+        <p class="span-6 start-7">Edits collect in a changeset. A reviewer reads each value next to the current one, can suggest a different value, then approves. The author applies a suggestion in one click. Only approved changesets publish. <a class="link" href="#faq">Read the questions</a></p>
       </div>
-      <div class="ui app fill" role="img" aria-label="A list of changesets beside one open changeset: the site preferences XML as a diff, with a reviewer's comment on the free shipping threshold" data-ui-pause-host>
+      <div class="ui app fill" role="img" aria-label="A list of changesets beside one open changeset: each preference with its current and proposed value, and a reviewer's suggestion on the free shipping threshold that the author applies" data-ui-pause-host>
         <div class="app__pane app__pane--list">
           <div class="ui ui-panel ui-win" data-ui="window" data-ui-still data-open="Open" data-work="In review" data-done="Approved">
             <div class="ui-win__bar">
@@ -215,20 +215,17 @@
           </div>
         </div>
         <div class="app__pane app__pane--open" data-ui-loop>
-          <div class="ui ui-panel ui-diff" data-ui="diff-review">
+          <div class="ui ui-panel ui-diff ui-diff--table" data-ui="diff-review">
             <div class="ui-diff__head">
               <svg class="ui-icon ui-diff__fold" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.25 3.5 3.5 3.5-3.5"/></svg>
-              <span class="ui-diff__repo">RefArch</span><i class="ui-diff__slash" aria-hidden="true">/</i>
-              <span class="ui-diff__path"><span class="ui-diff__dir">sites/RefArch/</span><b>preferences.xml</b></span>
+              <span class="ui-diff__path"><b>Checkout</b></span><i class="ui-diff__slash" aria-hidden="true">/</i><span class="ui-diff__repo">RefArch</span>
               <span class="ui-spacer"></span>
-              <span class="ui-diff__stat"><b class="is-add"><span class="ui-diff__was">+2</span><span class="ui-diff__now">+3</span></b><b class="is-del"><span class="ui-diff__was">&minus;2</span><span class="ui-diff__now">&minus;3</span></b><span class="ui-diff__bar" aria-hidden="true"><i class="is-add"></i><i class="is-add"></i><i class="is-del"></i><i class="is-del"></i></span></span>
+              <span class="ui-diff__stat"><span class="ui-diff__was">1 open suggestion</span><span class="ui-diff__now">Back to draft</span></span>
             </div>
-            <div class="ui-diff__hunk"><span>@@ -12,9 +12,9 @@</span> <em class="ui-diff__sig">&lt;custom-preferences&gt; production</em></div>
+            <div class="ui-diff__cols" aria-hidden="true"><span>Preference</span><span>Instance</span><span>Now</span><span>Proposed</span></div>
             <div class="ui-diff__lines">
-              <div class="ui-diff__ln"><i>12</i><i>12</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"enableGuestCheckout"</span>&gt;true&lt;/<span class="k">preference</span>&gt;</span></div>
-              <div class="ui-diff__ln is-del"><i>13</i><i></i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"freeShippingThreshold"</span>&gt;<mark class="ui-diff__w"><span class="n">49.00</span></mark>&lt;/<span class="k">preference</span>&gt;</span></div>
-              <div class="ui-diff__ln is-target" data-diff-target><i></i><i>13</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"freeShippingThreshold"</span>&gt;<mark class="ui-diff__w"><span class="n">59.00</span></mark>&lt;/<span class="k">preference</span>&gt;</span></div>
-              <div class="ui-diff__sug" data-diff-sug><div class="ui-diff__ln is-add"><i></i><i>13</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"freeShippingThreshold"</span>&gt;<mark class="ui-diff__w"><span class="n">55.00</span></mark>&lt;/<span class="k">preference</span>&gt;</span></div></div>
+              <div class="ui-diff__row"><span class="ui-diff__pref">enableGuestCheckout</span><span class="ui-diff__env">Production</span><span class="ui-diff__old">false</span><span class="ui-diff__new">true</span></div>
+              <div class="ui-diff__row is-target" data-diff-target><span class="ui-diff__pref">freeShippingThreshold</span><span class="ui-diff__env">Staging</span><span class="ui-diff__old">49.00</span><span class="ui-diff__new"><span class="ui-diff__v-was">59.00</span><span class="ui-diff__v-now" data-diff-sug>55.00</span></span></div>
               <div class="ui-diff__thread">
                 <div class="ui-diff__by">
                   <span class="ui-avatar" data-tone="4">RM</span>
@@ -240,24 +237,13 @@
                     <span class="ui-chip ui-diff__done"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 8.4 2.6 2.6L12 5.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Applied</span>
                   </span>
                 </div>
-                <div class="ui-diff__msg">The Q4 brief says <code>55.00</code>, not 59.</div>
+                <div class="ui-diff__msg">The Q4 brief says 55, not 59. <span class="ui-diff__sv">Suggested <code>55.00</code></span></div>
               </div>
-              <div class="ui-diff__ln"><i>14</i><i>14</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"orderTimeoutMinutes"</span>&gt;<span class="n">30</span>&lt;/<span class="k">preference</span>&gt;</span></div>
-              <div class="ui-diff__ln is-del"><i>15</i><i></i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"maxBasketItems"</span>&gt;<mark class="ui-diff__w"><span class="n">60</span></mark>&lt;/<span class="k">preference</span>&gt;</span></div>
-              <div class="ui-diff__ln is-add"><i></i><i>15</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"maxBasketItems"</span>&gt;<mark class="ui-diff__w"><span class="n">50</span></mark>&lt;/<span class="k">preference</span>&gt;</span></div>
-              <div class="ui-diff__ln"><i>16</i><i>16</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"addressVerification"</span>&gt;strict&lt;/<span class="k">preference</span>&gt;</span></div>
-              <div class="ui-diff__ln"><i>17</i><i>17</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"paymentGatewayKey"</span>&gt;<span class="s">********</span>&lt;/<span class="k">preference</span>&gt;</span></div>
-              <div class="ui-diff__ln"><i>18</i><i>18</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"searchSuggestionCount"</span>&gt;<span class="n">8</span>&lt;/<span class="k">preference</span>&gt;</span></div>
-              <div class="ui-diff__ln"><i>19</i><i>19</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"pdpCacheMinutes"</span>&gt;<span class="n">60</span>&lt;/<span class="k">preference</span>&gt;</span></div>
-              <div class="ui-diff__ln"><i>20</i><i>20</i><span class="ui-diff__code" data-i="0">&lt;/<span class="k">custom-preferences</span>&gt;</span></div>
-              <div class="ui-diff__ln"><i>21</i><i>21</i><span class="ui-diff__code" data-i="0">&lt;<span class="k">custom-preferences</span> <span class="f">instance-type</span>=<span class="s">"staging"</span>&gt;</span></div>
-              <div class="ui-diff__ln"><i>22</i><i>22</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"enableGuestCheckout"</span>&gt;true&lt;/<span class="k">preference</span>&gt;</span></div>
-              <div class="ui-diff__ln"><i>23</i><i>23</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"freeShippingThreshold"</span>&gt;<span class="n">49.00</span>&lt;/<span class="k">preference</span>&gt;</span></div>
-              <div class="ui-diff__ln"><i>24</i><i>24</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"orderTimeoutMinutes"</span>&gt;<span class="n">30</span>&lt;/<span class="k">preference</span>&gt;</span></div>
-              <div class="ui-diff__ln"><i>25</i><i>25</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"maxBasketItems"</span>&gt;<span class="n">50</span>&lt;/<span class="k">preference</span>&gt;</span></div>
-              <div class="ui-diff__ln"><i>26</i><i>26</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"addressVerification"</span>&gt;relaxed&lt;/<span class="k">preference</span>&gt;</span></div>
-              <div class="ui-diff__ln"><i>27</i><i>27</i><span class="ui-diff__code" data-i="1"><span class="ui-diff__ind">  </span>&lt;<span class="k">preference</span> <span class="f">preference-id</span>=<span class="s">"searchSuggestionCount"</span>&gt;<span class="n">8</span>&lt;/<span class="k">preference</span>&gt;</span></div>
-              <div class="ui-diff__ln"><i>28</i><i>28</i><span class="ui-diff__code" data-i="0">&lt;/<span class="k">custom-preferences</span>&gt;</span></div>
+              <div class="ui-diff__row"><span class="ui-diff__pref">maxBasketItems</span><span class="ui-diff__env">Production</span><span class="ui-diff__old">60</span><span class="ui-diff__new">50</span></div>
+              <div class="ui-diff__row"><span class="ui-diff__pref">orderTimeoutMinutes</span><span class="ui-diff__env">Staging</span><span class="ui-diff__old">30</span><span class="ui-diff__new">45</span></div>
+              <div class="ui-diff__row"><span class="ui-diff__pref">paymentGatewayKey</span><span class="ui-diff__env">Production</span><span class="ui-diff__old">••••••••</span><span class="ui-diff__new">••••••••</span></div>
+              <div class="ui-diff__row"><span class="ui-diff__pref">searchSuggestionCount</span><span class="ui-diff__env">Development</span><span class="ui-diff__old">8</span><span class="ui-diff__new">10</span></div>
+              <div class="ui-diff__row"><span class="ui-diff__pref">pdpCacheMinutes</span><span class="ui-diff__env">Development</span><span class="ui-diff__old">60</span><span class="ui-diff__new">30</span></div>
             </div>
           </div>
         </div>
@@ -274,7 +260,7 @@
         <div class="grid">
           <article class="card card--row card--open span-6 m-nolift">
             <h3>Drift checks against SFCC</h3>
-            <p>Each instance is read on demand, and a value changed in Business Manager is flagged for a person, never overwritten. Still to be tried on a real instance.</p>
+            <p>Each instance is read on demand, and a value changed in Business Manager is flagged for a person, never overwritten.</p>
             <div class="panel frame--lit">
               <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:380px;--ax:32px;--ay:calc(100% - 180px);--ay-sm:calc(100% - 180px)" data-ui-loop>
                 <div class="ui ui-notify" data-ui="notify">
@@ -362,7 +348,7 @@
       <div class="grid fill">
         <div class="span-5 stack-6">
           <h2 id="routing-h">Preferences published by XML or direct connection</h2>
-          <p class="t-lead">Approved changesets leave sfcc-arcana as site import XML, or go straight to development and staging through the B2C Commerce API, read back to check. The direct connection is still to be tried on a real instance.</p>
+          <p class="t-lead">Approved changesets leave sfcc-arcana as site import XML, or go straight to development and staging through the B2C Commerce API, read back to check.</p>
           <ul class="stack-3">
             <li>Site import XML, downloaded and imported by your CI</li>
             <li>A direct connection that writes the values through the B2C Commerce API and reads them back</li>
@@ -400,7 +386,7 @@
           <div class="faq__item"><h3>Can I use sfcc-arcana today?</h3><p>To try it, yes: <a href="https://github.com/FeliceC/sfcc-arcana/releases">v0.1.0-pre-alpha</a> is out. It is an early pre-alpha, so use it on test instances and keep backups.</p></div>
           <div class="faq__item"><h3>Does sfcc-arcana write to production?</h3><p>No. SFCC replication moves values there from staging.</p></div>
           <div class="faq__item"><h3>Does it manage preference definitions?</h3><p>No. Attribute metadata stays in your code. sfcc-arcana manages the values.</p></div>
-          <div class="faq__item"><h3>How do people sign in to sfcc-arcana?</h3><p>Local accounts, or your OpenID Connect provider (Entra ID, Okta, Google, Keycloak…), set up from the admin page, with roles from its groups. So far it is checked against a test provider, not yet a company one.</p></div>
+          <div class="faq__item"><h3>How do people sign in to sfcc-arcana?</h3><p>Local accounts, or your OpenID Connect provider (Entra ID, Okta, Google, Keycloak…), set up from the admin page, with roles from its groups.</p></div>
           <div class="faq__item"><h3>Can an AI assistant change preferences?</h3><p>It can propose. Through the MCP server and a personal token, Claude Code or another client reads what its owner may see and drafts changesets. Approving, publishing and secrets stay with people.</p></div>
           <div class="faq__item"><h3>What licence does sfcc-arcana use?</h3><p>AGPL-3.0, so changed versions offered over a network share their source.</p></div>
         </div>
