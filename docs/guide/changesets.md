@@ -66,6 +66,23 @@ but is not valid) keeps the plain text field and is never blocked.
 In the review of a changeset and in the import preview, JSON values are shown indented, with the lines that differ marked
 on each side.
 
+## Suggestions
+
+While a changeset is **in review**, a reviewer can leave a suggestion on one value: a comment, and optionally the value
+they would use instead. Who can suggest: anyone with the `approve` permission on that value (its site, preference group
+and instance type), and the author of the changeset, who can comment on their own values.
+
+- **Apply**: only the author of the changeset, and only an open suggestion that carries a value. Applying is an ordinary
+  edit: the value is replaced, the changeset goes back to **draft**, and earlier approvals lapse, so it has to be submitted
+  and approved again.
+- **Dismiss**: the author of the changeset or of the suggestion closes it without using it.
+- **Secrets**: a secret takes comments only. No value can be suggested for it, so a secret never ends up in a suggestion.
+- A suggestion stays tied to its value (site, preference, instance type, locale) even after the author edits it, and is
+  deleted with the changeset.
+
+Suggestions are recorded in the activity log (`changeset.suggested`, `changeset.suggestion_applied`,
+`changeset.suggestion_dismissed`) and can be sent to [webhooks](webhooks.md), with ids only, never the value.
+
 ## Approval rules
 
 A rule says: *a changeset touching **this site**, **this preference group**, **this instance type** needs **N approvals**,

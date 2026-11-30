@@ -245,6 +245,31 @@ export const changesetItems = pgTable("changeset_items", {
   uniqueIndex("cs_items_key_uq").on(t.changesetId, t.siteId, t.definitionId, t.instanceType, t.locale),
 ]);
 
+/** What a review comment on one value can become. */
+export const SuggestionStatus = { open: "open", applied: "applied", dismissed: "dismissed" } as const;
+export type SuggestionStatus = (typeof SuggestionStatus)[keyof typeof SuggestionStatus];
+
+/**
+ * A reviewer's comment on one value of a changeset, optionally with a value to use instead. Keyed by the item's key,
+ * not its id, because editing an item replaces its row. Never holds a secret value.
+ */
+export const changesetSuggestions = pgTable("changeset_suggestions", {
+  id: id(),
+  changesetId: uuid("changeset_id").notNull().references(() => changesets.id, { onDelete: "cascade" }),
+  siteId: uuid("site_id").notNull().references(() => sites.id, { onDelete: "cascade" }),
+  definitionId: uuid("definition_id").notNull().references(() => preferenceDefinitions.id, { onDelete: "cascade" }),
+  instanceType: instanceType("instance_type").notNull(),
+  locale: text("locale").notNull().default(""),
+  comment: text("comment").notNull(),
+  valuePlain: jsonb("value_plain"),
+  hasValue: boolean("has_value").notNull().default(false),
+  status: text("status", { enum: [SuggestionStatus.open, SuggestionStatus.applied, SuggestionStatus.dismissed] }).notNull().default(SuggestionStatus.open),
+  authorId: uuid("author_id").notNull().references(() => users.id),
+  createdAt: createdAt(),
+  resolvedBy: uuid("resolved_by").references(() => users.id),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+}, (t) => [index("changeset_suggestions_changeset_idx").on(t.changesetId)]);
+
 // ---------- webhooks ----------
 
 /** Outgoing: activity in sfcc-arcana is POSTed, signed, to a URL of the team's choice (n8n, Slack, CI…). */

@@ -25,8 +25,8 @@ function parseTypedValue(valueType: string, text: string, translate: ReturnType<
 }
 
 /** Picks the right control for each SFCC value type. Returns the parsed value. */
-export function ValueEditor({ def, initial, onSave, onCancel }: {
-  def: Definition; initial: unknown; onSave: (v: unknown) => void; onCancel: () => void;
+export function ValueEditor({ def, initial, onSave, onCancel, saveLabel }: {
+  def: Definition; initial: unknown; onSave: (v: unknown) => void; onCancel: () => void; saveLabel?: string;
 }) {
   const { t: tr } = useI18n();
   const t = def.valueType;
@@ -70,7 +70,7 @@ export function ValueEditor({ def, initial, onSave, onCancel }: {
       {error && <span className="error">{error}</span>}
       <div className="row">
         <button className="btn ghost" type="button" onClick={onCancel}>{tr("common.cancel")}</button>
-        <button className="btn primary" type="button" onClick={save}>{tr("editor.addToDraft")}</button>
+        <button className="btn primary" type="button" onClick={save}>{saveLabel ?? tr("editor.addToDraft")}</button>
       </div>
     </div>
   );

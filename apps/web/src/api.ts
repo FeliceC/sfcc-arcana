@@ -26,6 +26,17 @@ export interface ChangesetItem {
   id: string; siteId: string; definitionId: string; instanceType: InstanceType;
   locale: string; valuePlain: unknown; secret: boolean;
 }
+export type SuggestionStatus = "open" | "applied" | "dismissed";
+/** A reviewer's comment on one value of a changeset, with an optional value to use instead (never for secrets). */
+export interface Suggestion {
+  id: string; changesetId: string; siteId: string; definitionId: string; instanceType: InstanceType; locale: string;
+  comment: string; valuePlain: unknown; hasValue: boolean; secret: boolean; status: SuggestionStatus;
+  authorId: string; author: string; createdAt: string; resolvedBy: string | null; resolvedAt: string | null;
+}
+/** Leave out `value` for a comment only; null is a suggestion to clear the value. */
+export interface SuggestionInput {
+  siteId: string; definitionId: string; instanceType: InstanceType; locale: string; comment: string; value?: unknown;
+}
 export interface HistoryEntry {
   versionId: string; version: number; value: unknown; secret: boolean; author: string;
   reason: string | null; changesetId: string | null; createdAt: string;
@@ -145,6 +156,10 @@ export const api = {
   publish: (id: string) => call<Changeset>("POST", `/changesets/${id}/publish`),
   schedule: (id: string, at: string) => call<Changeset>("POST", `/changesets/${id}/schedule`, { at }),
   unschedule: (id: string) => call<Changeset>("POST", `/changesets/${id}/unschedule`),
+  suggestions: (id: string) => call<Suggestion[]>("GET", `/changesets/${id}/suggestions`),
+  suggest: (id: string, body: SuggestionInput) => call<Suggestion>("POST", `/changesets/${id}/suggestions`, body),
+  applySuggestion: (suggestionId: string) => call<{ ok: true }>("POST", `/changesets/suggestions/${suggestionId}/apply`),
+  dismissSuggestion: (suggestionId: string) => call<{ ok: true }>("POST", `/changesets/suggestions/${suggestionId}/dismiss`),
   policies: () => call<Policy[]>("GET", "/policies"),
   adminUsers: () => call<AdminUser[]>("GET", "/admin/users"),
   createUser: (b: { email: string; displayName: string; password: string; roleIds: string[] }) => call<{ id: string }>("POST", "/admin/users", b),

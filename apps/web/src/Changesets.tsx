@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { useChanged } from "./live";
 import {
   api, can, type Changeset, type ChangesetItem, type CurrentValue,
-  type Definition, type Grant, type Policy, type Site, type User,
+  type Definition, type Grant, type Policy, type Site, type Suggestion, type User,
 } from "./api";
 import { useI18n, formatDate } from "./i18n";
 import { Avatar, Chip, SideItem, Win, ago, type ChipKind } from "./ui";
 import { ReviewList } from "./ReviewList";
 import { SfccSend } from "./SfccSend";
+import { ItemSuggestions, OpenSuggestionsChip, valueKey } from "./Suggestions";
 
 
 type CsFilter = "open" | "mine" | "approved" | "scheduled" | "published" | "all";
@@ -72,12 +73,14 @@ export function ChangesetList({ navigate, me }: { navigate: (h: string) => void;
   );
 }
 
-type RunAction = (fn: () => Promise<unknown>, message: string) => Promise<void>;
+export type RunAction = (fn: () => Promise<unknown>, message: string) => Promise<void>;
 
-async function loadChangeset(id: string, onData: (data: { changeset: Changeset; items: ChangesetItem[] }) => void, onCurrent: (current: Map<string, CurrentValue>) => void) {
-  const d = await api.changeset(id);
-  onData(d);
-  const siteIds = [...new Set(d.items.map((i) => i.siteId))];
+type ChangesetData = { changeset: Changeset; items: ChangesetItem[]; suggestions: Suggestion[] };
+
+async function loadChangeset(id: string, onData: (data: ChangesetData) => void, onCurrent: (current: Map<string, CurrentValue>) => void) {
+  const [detail, suggestions] = await Promise.all([api.changeset(id), api.suggestions(id)]);
+  onData({ ...detail, suggestions });
+  const siteIds = [...new Set(detail.items.map((item) => item.siteId))];
   const all = (await Promise.all(siteIds.map((s) => api.values(s)))).flat();
   onCurrent(new Map(all.map((v) => [`${v.definitionId}|${v.instanceType}|${v.locale}`, v])));
 }
@@ -104,7 +107,7 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
   id: string; me: User; grants: Grant[]; sites: Site[]; defs: Definition[];
   onChange: () => Promise<void>; toast: (m: string) => void;
 }) {
-  const [data, setData] = useState<{ changeset: Changeset; items: ChangesetItem[] } | null>(null);
+  const [data, setData] = useState<ChangesetData | null>(null);
   const [current, setCurrent] = useState<Map<string, CurrentValue>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -133,7 +136,7 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
   }
 
   if (!data) return <div className="page">{error ? <p className="error">{error}</p> : <p className="muted">{t("common.loading")}</p>}</div>;
-  const { changeset: cs, items } = data;
+  const { changeset: cs, items, suggestions } = data;
   const mine = cs.authorId === me.id;
   const permissions = reviewPermissions({ items, defs, grants, policies, mine });
   const touchesProd = items.some((i) => i.instanceType === "production");
@@ -144,8 +147,9 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
         <div>
           <Chip kind={statusChip(cs)}>{cs.scheduledAt ? t("cs.scheduledChip") : t(`status.${cs.status}`)}</Chip>
           {cs.proposedVia && <> <Chip kind="plain">{t("cs.proposedVia", { via: cs.proposedVia.replace(/^mcp:/, "") })}</Chip></>}
+          <OpenSuggestionsChip suggestions={suggestions} items={items} />
           <h1 style={{ marginTop: 10 }}>{cs.title}</h1>
-          <p>{t("cs.by", { name: cs.author ?? me.displayName, date: formatDate(cs.createdAt, locale) })}</p>
+          <p>{t("cs.by", { name: cs.author ?? "", date: formatDate(cs.createdAt, locale) })}</p>
         </div>
       </div>
 
@@ -156,7 +160,11 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
       {cs.status === "published" && <SfccSend changesetId={cs.id} mayPublish={permissions.mayPublish} toast={toast} />}
       <ReviewList csId={cs.id} contentHash={cs.contentHash ?? null} items={items} current={current} defs={defs} sites={sites}
         canEdit={mine && cs.status !== "published"}
-        onRemove={(ids) => act(() => api.removeItems(id, ids), t("rl.removed", { n: ids.length }))} />
+        onRemove={(ids) => act(() => api.removeItems(id, ids), t("rl.removed", { n: ids.length }))}
+        rowFooter={(item, definition) => (
+          <ItemSuggestions item={item} definition={definition} changeset={cs} me={me} grants={grants} busy={busy} act={act}
+            suggestions={suggestions.filter((suggestion) => valueKey(suggestion) === valueKey(item))} />
+        )} />
 
       {touchesProd && <p className="note">{t("cs.prodNote")}</p>}
 
