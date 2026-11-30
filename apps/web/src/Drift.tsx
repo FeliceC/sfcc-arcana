@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import { api, ApiError, can, formatValue, type DriftOverview, type DriftReport, type Grant } from "./api";
+import { api, ApiError, can, countDriftAlerts, formatValue, type DriftOverview, type DriftReport, type DriftSchedule, type Grant, type ScheduledDriftResult } from "./api";
+import { localToUtc, utcToLocal } from "./Backups";
 import { formatDate, useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/en";
 import { Chip } from "./ui";
@@ -9,7 +10,9 @@ const PAGE = 100;
 const pickKey = (i: { siteId: string; definitionId: string | null }) => `${i.siteId}|${i.definitionId}`;
 
 /** What SFCC holds compared with sfcc-arcana, per connection. Nothing is changed automatically. */
-export function Drift({ grants, navigate, toast }: { grants: Grant[]; navigate: (h: string) => void; toast: (m: string) => void }) {
+export function Drift({ grants, navigate, toast, onAlerts }: {
+  grants: Grant[]; navigate: (h: string) => void; toast: (m: string) => void; onAlerts: (count: number) => void;
+}) {
   const { t, locale } = useI18n();
   const [overview, setOverview] = useState<DriftOverview[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -22,7 +25,7 @@ export function Drift({ grants, navigate, toast }: { grants: Grant[]; navigate: 
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const mayRun = can(grants, "publish");
 
-  const loadOverview = () => api.driftOverview().then((o) => { setOverview(o); if (!selected && o[0]) open(o[0].environmentId); }).catch((e) => setError((e as Error).message));
+  const loadOverview = () => api.driftOverview().then((o) => { setOverview(o); onAlerts(countDriftAlerts(o)); if (!selected && o[0]) open(o[0].environmentId); }).catch((e) => setError((e as Error).message));
   const loadInitialOverview = useEffectEvent(() => { void loadOverview(); });
   useEffect(() => { loadInitialOverview(); }, []);
 
@@ -58,18 +61,75 @@ export function Drift({ grants, navigate, toast }: { grants: Grant[]; navigate: 
               <span className="muted">{o.lastRunAt ? t("drift.lastRun", { date: formatDate(o.lastRunAt, locale) }) : t("drift.never")}</span>
               {o.differences !== null && <b className={o.differences ? "bad-text" : "ok-text"}>{o.differences ? t("drift.differences", { n: o.differences }) : t("drift.inSync")}</b>}
             </button>
+            {o.scheduled && <ScheduledResult result={o.scheduled} onReview={() => open(o.environmentId)} />}
             {mayRun && <button className="btn" disabled={!!running || !o.hasSecret} onClick={() => run(o.environmentId)}>
               {running === o.environmentId ? <><span className="spin" aria-hidden="true" /> {t("drift.running")}</> : t("drift.run")}</button>}
           </article>
         ))}
       </div>
       {!mayRun && <p className="hint">{t("drift.needsPublish")}</p>}
+      <DriftScheduleCard isAdmin={can(grants, "admin")} />
 
       {report && (
         <DriftReportSection report={report} kind={kind} setKind={setKind} query={query} setQuery={setQuery}
           shown={shown} setShown={setShown} picked={picked} setPicked={setPicked} onAdopt={adopt} />
       )}
     </div>
+  );
+}
+
+/** What the last scheduled check found on one connection: counts only, and a way to the report. */
+function ScheduledResult({ result, onReview }: { result: ScheduledDriftResult; onReview: () => void }) {
+  const { t, locale } = useI18n();
+  const outcome = result.error ? t("drift.scheduledFailed", { error: result.error })
+    : result.differences ? t("drift.differences", { n: result.differences }) : t("drift.inSync");
+  return (
+    <p className="muted small">
+      {t("drift.scheduledResult", { date: formatDate(result.runAt, locale), outcome })}
+      {!!result.failedReads && <> · <b className="bad-text">{t("drift.scheduledUnreadable", { n: result.failedReads })}</b></>}
+      {!!result.differences && <> · <button type="button" className="btn ghost small" onClick={onReview}>{t("drift.review")}</button></>}
+    </p>
+  );
+}
+
+/** The daily check: admins turn it on and pick the time, everyone else sees when it runs. */
+function DriftScheduleCard({ isAdmin }: { isAdmin: boolean }) {
+  const { t, locale } = useI18n();
+  const [schedule, setSchedule] = useState<DriftSchedule | null>(null);
+  const [enabled, setEnabled] = useState(false);
+  const [at, setAt] = useState("06:00");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const apply = (s: DriftSchedule) => { setSchedule(s); setEnabled(s.enabled); setAt(utcToLocal(s.at)); };
+  const loadSchedule = useEffectEvent(() => { api.driftSchedule().then(apply).catch((e) => setError((e as Error).message)); });
+  useEffect(() => { loadSchedule(); }, []);
+
+  const dirty = schedule !== null && (enabled !== schedule.enabled || localToUtc(at) !== schedule.at);
+  async function save() {
+    setSaving(true); setError(null);
+    try { apply(await api.setDriftSchedule({ enabled, at: localToUtc(at) })); }
+    catch (e) { setError((e as Error).message); }
+    finally { setSaving(false); }
+  }
+
+  return (
+    <section className="card bk-card">
+      <header><div><h3>{t("drift.schedule")}</h3>
+        <p className="muted">{schedule?.next ? t("drift.nextRun", { when: formatDate(schedule.next, locale) }) : schedule ? t("drift.scheduleOff") : ""}</p></div></header>
+      <div className="bk-form">
+        <label className="check"><input type="checkbox" checked={enabled} disabled={!isAdmin} onChange={(e) => setEnabled(e.target.checked)} />{t("drift.scheduleEnabled")}</label>
+        {enabled && (
+          <label><span>{t("bk.at")}</span>
+            <input className="input" type="time" value={at} disabled={!isAdmin} onChange={(e) => setAt(e.target.value)} />
+          </label>
+        )}
+      </div>
+      <p className="muted small">{t("drift.scheduleNote")}</p>
+      {error && <p className="note bad">{error}</p>}
+      {isAdmin ? (
+        <div className="row"><button className="btn primary" disabled={!dirty || saving} onClick={save}>{t("common.save")}</button></div>
+      ) : <p className="muted small">{t("drift.scheduleAdminOnly")}</p>}
+    </section>
   );
 }
 

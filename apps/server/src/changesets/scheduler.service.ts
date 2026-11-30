@@ -2,15 +2,20 @@ import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@ne
 import { ChangesetsService } from "./changesets.service";
 import { BackupService } from "../backup/backup.service";
 import { LiveService } from "../live/live.service";
+import { DriftService } from "../drift/drift.service";
 
-/** Checks every 30 seconds for scheduled changesets that are due. */
+/** Checks every 30 seconds for scheduled changesets and a scheduled drift check that are due. */
 @Injectable()
 export class SchedulerService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger("Scheduler");
   private timer?: NodeJS.Timeout;
   private running = false;
+  private driftRunning = false;
 
-  constructor(private readonly changesets: ChangesetsService, private readonly backups: BackupService, private readonly live: LiveService) {}
+  constructor(
+    private readonly changesets: ChangesetsService, private readonly backups: BackupService, private readonly live: LiveService,
+    private readonly drift: DriftService,
+  ) {}
 
   onModuleInit() {
     if (process.env.NODE_ENV === "test") return;
@@ -23,6 +28,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
   }
 
   async tick() {
+    // Reading SFCC can take minutes: it must not hold back scheduled publications.
+    void this.runScheduledDrift();
     if (this.running) return;
     this.running = true;
     try {
@@ -38,6 +45,23 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       this.log.error(`Scheduler run failed: ${e}`);
     } finally {
       this.running = false;
+    }
+  }
+
+  async runScheduledDrift(now = new Date()) {
+    if (this.driftRunning) return;
+    this.driftRunning = true;
+    try {
+      const results = await this.drift.runScheduled(now);
+      for (const r of results ?? []) {
+        if (r.error) this.log.warn(`Scheduled drift check of ${r.environmentId} failed: ${r.error}`);
+        else if (r.failedReads) this.log.warn(`Scheduled drift check of ${r.environmentId}: ${r.differences} differences, ${r.failedReads} groups not readable`);
+        else this.log.log(`Scheduled drift check of ${r.environmentId}: ${r.differences} differences`);
+      }
+    } catch (e) {
+      this.log.error(`Scheduled drift check failed: ${e}`);
+    } finally {
+      this.driftRunning = false;
     }
   }
 }

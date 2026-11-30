@@ -1,8 +1,8 @@
-import { ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { desc, eq } from "drizzle-orm";
+import { BadRequestException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { desc, eq, isNotNull } from "drizzle-orm";
 import { DB } from "../db/tokens";
 import type { Database, InstanceType } from "../db/types";
-import { driftReports, environments, preferenceDefinitions, sites } from "../db/schema";
+import { driftReports, environments, preferenceDefinitions, settings, sites } from "../db/schema";
 import { KEYRING } from "../crypto/tokens";
 import type { Keyring } from "../crypto/secrets";
 import { EnvironmentsService } from "../environments/environments.service";
@@ -12,6 +12,7 @@ import { ChangesetsService } from "../changesets/changesets.service";
 import { currentValuesWithSecrets } from "../values/current-values";
 import { isMaskedPassword, SfccError } from "../sfcc/client";
 import { compareValues, type DriftKind } from "./compare";
+import { nextRun } from "../backup/backup.service";
 
 /** One difference, or a group SFCC could not read. Secret values are never stored, only the kind. */
 export interface DriftReportItem {
@@ -24,6 +25,30 @@ export interface DriftReportItem {
 export interface DriftReportBody { instanceType: InstanceType; reads: number; failedReads: number; skippedLocalized: number; items: DriftReportItem[] }
 
 const READ_CONCURRENCY = 4;
+
+export enum DriftTrigger { Manual = "manual", Scheduled = "scheduled" }
+
+/** A daily check at `at`, UTC "HH:MM". Off until an admin turns it on. */
+export interface DriftSchedule { enabled: boolean; at: string; updatedAt?: string | null }
+/** Counts only, never values: what the last scheduled run found on one connection. `error` is a status code or "error". */
+export interface ScheduledDriftResult {
+  environmentId: string; runAt: string; reportId: string | null; differences: number | null; failedReads: number | null; error: string | null;
+}
+export interface ScheduledDriftState { lastRunAt: string; results: ScheduledDriftResult[] }
+
+const SCHEDULE_KEY = "drift.schedule";
+const STATE_KEY = "drift.scheduled_runs";
+const DEFAULT_SCHEDULE = { enabled: false, at: "06:00" };
+const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** How many differences of each kind, unreadable groups left out. */
+export function countsByKind(items: DriftReportItem[]): Partial<Record<DriftKind, number>> {
+  const counts: Partial<Record<DriftKind, number>> = {};
+  for (const item of items) {
+    if (item.kind !== "read_failed") counts[item.kind] = (counts[item.kind] ?? 0) + 1;
+  }
+  return counts;
+}
 
 /**
  * Reads the values SFCC holds for one connection and compares them with the current ones. Differences are reported,
@@ -42,6 +67,12 @@ export class DriftService {
 
   async run(actorId: string, environmentId: string) {
     if (!(await this.perms.can(actorId, "publish"))) throw new ForbiddenException("Checking drift reads SFCC: it needs the publish permission");
+    const { report } = await this.check(environmentId, actorId, DriftTrigger.Manual);
+    return this.view(actorId, report);
+  }
+
+  /** Reads SFCC with no permission check: callers check first, or are the scheduler acting as the system. */
+  private async check(environmentId: string, actorId: string | null, trigger: DriftTrigger) {
     const [env] = await this.db.select().from(environments).where(eq(environments.id, environmentId));
     if (!env) throw new NotFoundException();
     const client = await this.environments.clientFor(environmentId);
@@ -79,15 +110,86 @@ export class DriftService {
 
     body.items.sort((a, b) => a.site.localeCompare(b.site) || a.groupId.localeCompare(b.groupId) || (a.attributeId ?? "").localeCompare(b.attributeId ?? ""));
     const [report] = await this.db.insert(driftReports).values({ environmentId, items: body }).returning();
-    const differences = body.items.filter((i) => i.kind !== "read_failed").length;
-    await this.audit.record({ actorId, action: "drift.checked", target: environmentId, details: { reportId: report!.id, instanceType, reads: body.reads, failedReads: body.failedReads, differences } });
-    return this.view(actorId, report!);
+    const counts = countsByKind(body.items);
+    const differences = body.items.length - body.failedReads;
+    await this.audit.record({ actorId, action: "drift.checked", target: environmentId, details: { reportId: report!.id, instanceType, reads: body.reads, failedReads: body.failedReads, differences, trigger } });
+    if (differences > 0) {
+      await this.audit.record({ actorId, action: "drift.detected", target: environmentId, details: { environmentId, environment: env.name, reportId: report!.id, trigger, differences, counts } });
+    }
+    return { report: report!, environment: env, differences, failedReads: body.failedReads };
+  }
+
+  async schedule(): Promise<DriftSchedule> {
+    const [row] = await this.db.select().from(settings).where(eq(settings.key, SCHEDULE_KEY));
+    if (!row) return { ...DEFAULT_SCHEDULE, updatedAt: null };
+    return { ...(row.value as DriftSchedule), updatedAt: row.updatedAt.toISOString() };
+  }
+
+  async setSchedule(actorId: string, input: { enabled: boolean; at: string }): Promise<DriftSchedule> {
+    if (!TIME_OF_DAY.test(input.at)) throw new BadRequestException("at must be HH:MM (UTC)");
+    const value = { enabled: input.enabled, at: input.at };
+    await this.db.insert(settings).values({ key: SCHEDULE_KEY, value, updatedBy: actorId })
+      .onConflictDoUpdate({ target: settings.key, set: { value, updatedBy: actorId, updatedAt: new Date() } });
+    // Results of a schedule that is off would keep the sidebar badge on for good.
+    if (!value.enabled) await this.db.delete(settings).where(eq(settings.key, STATE_KEY));
+    await this.audit.record({ actorId, action: "drift.schedule_changed", details: value });
+    return this.schedule();
+  }
+
+  /** What the last scheduled run found, per connection; null before the first one. */
+  async scheduledState(): Promise<ScheduledDriftState | null> {
+    const [row] = await this.db.select().from(settings).where(eq(settings.key, STATE_KEY));
+    return row ? row.value as ScheduledDriftState : null;
+  }
+
+  /** The next scheduled check, or null when they are off. */
+  async next(): Promise<Date | null> {
+    const schedule = await this.schedule();
+    if (!schedule.enabled || !schedule.updatedAt) return null;
+    const lastRunAt = (await this.scheduledState())?.lastRunAt;
+    const changedAt = new Date(schedule.updatedAt);
+    // A schedule changed after the last run counts from the change, as for backups.
+    const from = lastRunAt && new Date(lastRunAt) > changedAt ? new Date(lastRunAt) : changedAt;
+    return nextRun({ everyHours: 24, at: schedule.at, keep: 1 }, from);
+  }
+
+  /**
+   * Checks every connection that has credentials, one at a time, when the daily check is due. The run is claimed before
+   * SFCC is read, so a restart in the middle doesn't check twice in the same day. Returns null when nothing was due.
+   */
+  async runScheduled(now = new Date()): Promise<ScheduledDriftResult[] | null> {
+    const due = await this.next();
+    if (!due || due > now) return null;
+    const previous = await this.scheduledState();
+    await this.saveState({ lastRunAt: now.toISOString(), results: previous?.results ?? [] });
+    const connected = await this.db.select().from(environments).where(isNotNull(environments.credentialsSecretId));
+    const results: ScheduledDriftResult[] = [];
+    for (const env of connected) {
+      let result: ScheduledDriftResult;
+      try {
+        const checked = await this.check(env.id, null, DriftTrigger.Scheduled);
+        result = { environmentId: env.id, runAt: checked.report.runAt.toISOString(), reportId: checked.report.id, differences: checked.differences, failedReads: checked.failedReads, error: null };
+      } catch (e) {
+        const error = e instanceof SfccError || e instanceof HttpException ? String(e instanceof SfccError ? e.status : e.getStatus()) : "error";
+        result = { environmentId: env.id, runAt: new Date().toISOString(), reportId: null, differences: null, failedReads: null, error };
+        await this.audit.record({ action: "drift.check_failed", target: env.id, details: { trigger: DriftTrigger.Scheduled, error } });
+      }
+      results.push(result);
+    }
+    await this.saveState({ lastRunAt: now.toISOString(), results });
+    return results;
+  }
+
+  private async saveState(value: ScheduledDriftState) {
+    await this.db.insert(settings).values({ key: STATE_KEY, value })
+      .onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: new Date() } });
   }
 
   /** The last report of each connection, with counts only; for people who can read preferences. */
   async overview(actorId: string) {
     if (!(await this.perms.can(actorId, "read"))) throw new ForbiddenException("Drift needs a role that can read preferences");
     const envs = await this.db.select().from(environments);
+    const scheduled = (await this.scheduledState())?.results ?? [];
     return Promise.all(envs.map(async (env) => {
       const [last] = await this.db.select().from(driftReports).where(eq(driftReports.environmentId, env.id)).orderBy(desc(driftReports.runAt)).limit(1);
       const body = last?.items as DriftReportBody | undefined;
@@ -96,6 +198,7 @@ export class DriftService {
         lastRunAt: last?.runAt ?? null,
         differences: body ? body.items.filter((i) => i.kind !== "read_failed").length : null,
         failedReads: body?.failedReads ?? null,
+        scheduled: scheduled.find((result) => result.environmentId === env.id) ?? null,
       };
     }));
   }

@@ -23,6 +23,7 @@ export const WEBHOOK_EVENTS = {
   "changeset.pushed": { group: "sfcc", fields: ["environmentId", "publicationId", "groups", "failed", "skippedLocalized"] },
   "changeset.push_failed": { group: "sfcc", fields: ["environmentId", "error"] },
   "drift.checked": { group: "sfcc", fields: ["reportId", "instanceType", "reads", "failedReads", "differences"] },
+  "drift.detected": { group: "sfcc", fields: ["environmentId", "environment", "reportId", "trigger", "differences", "counts"] },
   "import.analyzed": { group: "import", fields: ["file", "sites", "values", "changes", "unchanged", "unknown", "invalid", "via"] },
   "import.xml": { group: "import", fields: ["file", "sitesNew", "definitionsNew", "changes", "baselined", "unchanged", "unknown", "invalid", "via"] },
   "import.baseline": { group: "import", fields: ["values", "sites", "file"] },
