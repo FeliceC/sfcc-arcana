@@ -232,11 +232,14 @@ function Incoming({ run }: { run: Run }) {
           <label>{t("wh.name")}<input className="input" required maxLength={100} value={form.name} placeholder="n8n nightly import" onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
           <label>{t("wh.action")}
             <select className="input" value={form.action} onChange={(e) => setForm({ ...form, action: e.target.value })}>
-              {(["read", "propose"] as const).map((k) => (
+              {(["read", "propose", "signal"] as const).map((k) => (
                 <optgroup key={k} label={t(`tok.level.${k}`)}>{data.actions.filter((a) => a.kind === k).map((a) => <option key={a.action} value={a.action}>{a.action}</option>)}</optgroup>
               ))}
             </select>
             {chosen && <span className="hint">{chosen.description}</span>}
+            {chosen?.action === "release.deployed" && (
+              <pre className="mono small">{`curl -X POST ${location.origin}/api/hooks/arh_… \\\n  -H 'content-type: application/json' \\\n  -d '{"tag":"v24.3.0","environment":"Staging"}'`}</pre>
+            )}
           </label>
         </div>
         <div className="row"><button className="btn primary">{t("wh.inCreate")}</button></div>

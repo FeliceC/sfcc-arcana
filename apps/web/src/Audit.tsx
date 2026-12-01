@@ -59,7 +59,7 @@ function outcome(e: AuditEntry): { kind: ChipKind; key: MessageKey } {
     case "secret.revealed": return { kind: "you", key: "audit.st.shown" };
     case "changeset.approved": case "changeset.published": case "changeset.scheduled_published":
       return { kind: "done", key: "audit.st.done" };
-    case "changeset.scheduled": return { kind: "work", key: "audit.st.scheduled" };
+    case "changeset.scheduled": case "changeset.waiting_for_release": return { kind: "work", key: "audit.st.scheduled" };
     default: return { kind: "plain", key: `audit.cat.${category(e.action)}` as MessageKey };
   }
 }

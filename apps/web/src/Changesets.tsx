@@ -20,18 +20,22 @@ function csMatches(c: Changeset, f: CsFilter, me: User) {
     case "open": return c.status === "draft" || c.status === "in_review" || c.status === "rejected";
     case "mine": return c.authorId === me.id;
     case "approved": return c.status === "approved";
-    case "scheduled": return !!c.scheduledAt;
+    case "scheduled": return !!c.scheduledAt || !!c.releaseTag;
     case "published": return c.status === "published";
     default: return true;
   }
 }
 
 export function statusChip(c: Changeset): ChipKind {
-  if (c.scheduledAt) return "work";
+  if (c.scheduledAt || c.releaseTag) return "work";
   if (c.status === "in_review") return "you";
   if (c.status === "approved" || c.status === "published") return "done";
   if (c.status === "rejected") return "bad";
   return "plain";
+}
+
+function statusLabel(c: Changeset, t: ReturnType<typeof useI18n>["t"]) {
+  return c.scheduledAt || c.releaseTag ? t("cs.scheduledChip") : t(`status.${c.status}`);
 }
 
 export function ChangesetList({ navigate, me }: { navigate: (h: string) => void; me: User }) {
@@ -61,8 +65,9 @@ export function ChangesetList({ navigate, me }: { navigate: (h: string) => void;
                     <Avatar name={c.author} />
                     <span className="win-who">{c.author}</span>
                     <span className="win-sub"><b>{c.title}</b> · {t(c.itemCount === 1 ? "cs.values1" : "cs.valuesN", { n: c.itemCount ?? 0 })}
-                      {c.scheduledAt && <> · {t("cs.schedFor", { at: formatDate(c.scheduledAt, locale) })}</>}</span>
-                    <Chip kind={statusChip(c)}>{c.scheduledAt ? t("cs.scheduledChip") : t(`status.${c.status}`)}</Chip>
+                      {c.scheduledAt && <> · {t("cs.schedFor", { at: formatDate(c.scheduledAt, locale) })}</>}
+                      {c.releaseTag && <> · {t("cs.releaseFor", { tag: c.releaseTag })}</>}</span>
+                    <Chip kind={statusChip(c)}>{statusLabel(c, t)}</Chip>
                     <time className="win-age" dateTime={c.createdAt} title={formatDate(c.createdAt, locale)}>{ago(c.createdAt, locale)}</time>
                   </a>
                 </li>
@@ -146,7 +151,7 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
     <div className="page">
       <div className="page-head">
         <div>
-          <Chip kind={statusChip(cs)}>{cs.scheduledAt ? t("cs.scheduledChip") : t(`status.${cs.status}`)}</Chip>
+          <Chip kind={statusChip(cs)}>{statusLabel(cs, t)}</Chip>
           {cs.proposedVia && <> <Chip kind="plain">{t("cs.proposedVia", { via: cs.proposedVia.replace(/^mcp:/, "") })}</Chip></>}
           <OpenSuggestionsChip suggestions={suggestions} items={items} />
           <h1 style={{ marginTop: 10 }}>{cs.title}</h1>
@@ -236,7 +241,7 @@ function ApprovedActions({ changeset, me, grants, mayPublish, busy, act, when, s
   const scheduledTargets = targets.filter((target) => changeset.pushEnvironmentIds?.includes(target.id)).map((target) => target.name);
   return (
     <>
-      {mayPublish && !changeset.scheduledAt && (
+      {mayPublish && !changeset.scheduledAt && !changeset.releaseTag && (
         <>
           <button className="btn primary" disabled={busy} onClick={() => act(() => api.publish(changeset.id), t("cs.publishedToast"))}>{t("cs.publish")}</button>
           <span className="actions-sep" aria-hidden="true" />
@@ -272,7 +277,45 @@ function ApprovedActions({ changeset, me, grants, mayPublish, busy, act, when, s
           )}
         </div>
       )}
+      <ReleaseWait changeset={changeset} targets={targets} mayPublish={mayPublish} mayCancel={changeset.scheduledBy === me.id || can(grants, "admin")} busy={busy} act={act} />
       {!mayPublish && <span className="muted">{t("cs.waitingPublisher")}</span>}
+    </>
+  );
+}
+
+/** Instead of a time: publish and send when a release with this tag is deployed on one SFCC connection. */
+function ReleaseWait({ changeset, targets, mayPublish, mayCancel, busy, act }: {
+  changeset: Changeset; targets: SfccSendState["targets"]; mayPublish: boolean; mayCancel: boolean; busy: boolean; act: RunAction;
+}) {
+  const { t } = useI18n();
+  const [tag, setTag] = useState("");
+  const [environmentId, setEnvironmentId] = useState("");
+  if (changeset.releaseTag) {
+    const connection = targets.find((target) => changeset.pushEnvironmentIds?.includes(target.id))?.name ?? "";
+    return (
+      <div className="sched-box">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13V3l10 5z" /></svg>
+        <div>
+          <strong>{t("cs.releaseWaits", { tag: changeset.releaseTag, connection })}</strong>
+          <div className="hint">{t("cs.releaseHow")}</div>
+        </div>
+        {mayCancel && <button className="btn" disabled={busy} onClick={() => act(() => api.unschedule(changeset.id), t("cs.unschedToast"))}>{t("cs.unschedule")}</button>}
+      </div>
+    );
+  }
+  if (!mayPublish || changeset.scheduledAt || targets.length === 0) return null;
+  const chosenConnection = environmentId || targets[0]!.id;
+  return (
+    <>
+      <span className="actions-sep" aria-hidden="true" />
+      <label className="sched">
+        <span>{t("cs.releaseLabel")}</span>
+        <input className="input" value={tag} placeholder="v24.3.0" maxLength={100} onChange={(e) => setTag(e.target.value.trim())} />
+      </label>
+      <select className="input" style={{ width: "auto" }} aria-label={t("cs.releaseConnection")} value={chosenConnection} onChange={(e) => setEnvironmentId(e.target.value)}>
+        {targets.map((target) => <option key={target.id} value={target.id}>{target.name}</option>)}
+      </select>
+      <button className="btn" disabled={busy || !tag} onClick={() => act(() => api.waitForRelease(changeset.id, tag, chosenConnection), t("cs.releaseToast"))}>{t("cs.releaseWait")}</button>
     </>
   );
 }

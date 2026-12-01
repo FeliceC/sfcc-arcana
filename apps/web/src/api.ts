@@ -21,6 +21,8 @@ export interface Changeset {
   scheduledAt?: string | null; scheduledBy?: string | null; scheduleError?: string | null;
   /** SFCC connections a scheduled publication is then sent to, and the ones the last scheduled send failed on. */
   pushEnvironmentIds?: string[]; pushErrors?: { environment: string; error: string }[] | null;
+  /** Waits for this release tag on its one push connection instead of a time. */
+  releaseTag?: string | null;
   /** Set when an assistant created it, e.g. "mcp:Claude Code". */
   proposedVia?: string | null;
   revertsChangesetId?: string | null;
@@ -192,6 +194,7 @@ export const api = {
     call<Changeset>("POST", `/changesets/${id}/review`, { decision, comment }),
   publish: (id: string) => call<Changeset>("POST", `/changesets/${id}/publish`),
   schedule: (id: string, at: string, environmentIds: string[]) => call<Changeset>("POST", `/changesets/${id}/schedule`, { at, environmentIds }),
+  waitForRelease: (id: string, tag: string, environmentId: string) => call<Changeset>("POST", `/changesets/${id}/wait-for-release`, { tag, environmentId }),
   unschedule: (id: string) => call<Changeset>("POST", `/changesets/${id}/unschedule`),
   suggestions: (id: string) => call<Suggestion[]>("GET", `/changesets/${id}/suggestions`),
   suggest: (id: string, body: SuggestionInput) => call<Suggestion>("POST", `/changesets/${id}/suggestions`, body),
@@ -228,7 +231,7 @@ export const api = {
   retryWebhookDelivery: (id: string) => call<{ ok: true }>("POST", `/admin/webhooks/deliveries/${id}/retry`),
   webhookPreview: (format: WebhookFormat) => call<{ sentence: string; body: unknown }>("GET", `/admin/webhooks/preview?format=${format}`),
   saveWebhookNetworks: (entries: string[]) => call<string[]>("PUT", "/admin/webhooks/networks", { entries }),
-  inboundWebhooks: () => call<{ hooks: InboundWebhook[]; actions: { action: string; description: string; kind: "read" | "propose" }[] }>("GET", "/admin/inbound-webhooks"),
+  inboundWebhooks: () => call<{ hooks: InboundWebhook[]; actions: { action: string; description: string; kind: "read" | "propose" | "signal" }[] }>("GET", "/admin/inbound-webhooks"),
   createInboundWebhook: (b: { name: string; action: string }) => call<{ id: string; token: string }>("POST", "/admin/inbound-webhooks", b),
   setInboundWebhookEnabled: (id: string, enabled: boolean) => call<{ ok: true }>("PUT", `/admin/inbound-webhooks/${id}`, { enabled }),
   deleteInboundWebhook: (id: string) => call<{ ok: true }>("DELETE", `/admin/inbound-webhooks/${id}`),
