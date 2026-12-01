@@ -170,6 +170,22 @@ published and sent there, in approval order, as the person who set the wait and 
 publication (see [Webhooks](webhooks.md)). Two changesets waiting for the same tag and connection can't change the same
 value: the second one is refused, with the name of the first.
 
+### Expiry
+
+A changeset can carry an expiry: the date its values should be undone, for example the end of a promotion. The author
+sets or clears it on a draft or a rejected changeset, and it must be in the future. It is part of the content hash, so
+reviewers approve it together with the values, and changing it sends the changeset back to draft like any edit. A
+schedule must be before the expiry, and a changeset whose expiry has passed can no longer be published.
+
+Once a published changeset expires, the scheduler creates a draft that reverts it (as **Revert…** does), **as its
+author** and with the same checks: the author needs the `restore` permission and edit permission on every value. The
+draft then goes through the usual approvals, publication and sending to SFCC; nothing is approved for you. The revert
+overwrites later changes to the same values, listed on its page.
+
+Each expiry is handled once and recorded as `changeset.expired`, with `revertChangesetId` or, when no draft was
+created, an `error`: the author can't revert it, a revert is already open, the changeset was already rolled back, or the
+values are already as they were.
+
 ```mermaid
 flowchart LR
   A[approved] -->|schedule at T<br/>needs publish| B[scheduled]
