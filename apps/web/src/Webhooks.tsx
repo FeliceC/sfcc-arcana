@@ -185,7 +185,7 @@ function loadDeliveries(endpointId: string, onRows: (rows: WebhookDelivery[]) =>
 }
 
 function Deliveries({ endpoint, run }: { endpoint: WebhookEndpoint; run: Run }) {
-  const { t, locale } = useI18n();
+  const { t, plural, locale } = useI18n();
   const [rows, setRows] = useState<WebhookDelivery[] | null>(null);
   const load = () => loadDeliveries(endpoint.id, setRows);
   useEffect(() => { void loadDeliveries(endpoint.id, setRows); }, [endpoint.id]);
@@ -201,7 +201,7 @@ function Deliveries({ endpoint, run }: { endpoint: WebhookEndpoint; run: Run }) 
                 <td>{formatDate(d.createdAt, locale)}</td>
                 <td className="mono small">{d.event}</td>
                 <td><Chip kind={d.status === "delivered" ? "done" : d.status === "failed" ? "bad" : "work"}>{t(`wh.status.${d.status}`)}</Chip>
-                  <span className="hint"> {d.lastStatusCode ?? ""} {d.durationMs !== null ? `${d.durationMs} ms` : ""} · {t("wh.attempts", { n: d.attempts })}</span>
+                  <span className="hint"> {d.lastStatusCode ?? ""} {d.durationMs !== null ? `${d.durationMs} ms` : ""} · {plural("wh.attempts", d.attempts)}</span>
                   {d.lastError && <div className="hint">{d.lastError}</div>}</td>
                 <td>{d.status !== "delivered" && <button className="btn ghost small" onClick={() => run(async () => { await api.retryWebhookDelivery(d.id); await load(); }, t("wh.retried"))}>{t("wh.retry")}</button>}</td>
               </tr>

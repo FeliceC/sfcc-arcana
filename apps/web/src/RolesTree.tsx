@@ -191,11 +191,11 @@ function RoleFooter({ draft, roles, members, confirmDelete, setConfirmDelete, di
   draft: Draft; roles: Role[]; members: AdminUser[]; confirmDelete: boolean; setConfirmDelete: (confirm: boolean) => void;
   dirty: boolean; run: Run; onDeleted: (nextSelectedId: string | null) => void; onDiscard: () => void; onSave: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, plural } = useI18n();
   return (
     <div className="perm-foot">
       {draft.id && (confirmDelete
-        ? <span className="perm-del">{t("roles.delAsk", { n: members.length })}
+        ? <span className="perm-del">{plural("roles.delAsk", members.length)}
             <button className="btn danger-solid" onClick={() => run(() => api.deleteRole(draft.id!), t("roles.deleted")).then((ok) => { if (ok) onDeleted(roles.find((r) => r.id !== draft.id)?.id ?? null); })}>{t("common.delete")}</button>
             <button className="btn ghost" onClick={() => setConfirmDelete(false)}>{t("common.cancel")}</button></span>
         : <button className="btn ghost danger-text" onClick={() => setConfirmDelete(true)}>{t("roles.delete")}</button>)}

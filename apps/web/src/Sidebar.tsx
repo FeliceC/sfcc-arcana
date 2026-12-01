@@ -33,7 +33,7 @@ export function Sidebar({ hash, navigate, me, grants, sites, currentSite, inRevi
   hash: string; navigate: (h: string) => void; me: User; grants: Grant[]; sites: Site[]; currentSite: Site | undefined;
   inReview: number; driftAlerts: number; demo: boolean; onLogout: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, plural } = useI18n();
   const [open, setOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const go = (h: string) => { setMenuOpen(false); navigate(h); };
@@ -77,7 +77,7 @@ export function Sidebar({ hash, navigate, me, grants, sites, currentSite, inRevi
           })}
           {can(grants, "edit") && item("#/import", "import", t("nav.import"))}
           {can(grants, "read") && item("#/drift", "drift", t("nav.drift"), {
-            badge: driftAlerts > 0 ? <em className="nav-badge" title={t("nav.driftAlerts", { n: driftAlerts })}>{driftAlerts}</em> : null,
+            badge: driftAlerts > 0 ? <em className="nav-badge" title={plural("nav.driftAlerts", driftAlerts)}>{driftAlerts}</em> : null,
           })}
           {grants.length > 0 && item("#/tokens", "tokens", t("nav.tokens"))}
           {(can(grants, "backup") || can(grants, "restore")) && item("#/backups", "backups", t("nav.backups"))}

@@ -94,14 +94,14 @@ export function CopyInstances({ site, sites, defs, grants, navigate, onCreated, 
 }
 
 function PlanSummary({ plan, siteName, busy, onCreate }: { plan: CopyInstancePlan; siteName: (id: string) => string; busy: boolean; onCreate: () => void }) {
-  const { t } = useI18n();
+  const { t, plural } = useI18n();
   return (
     <div className="rs-plan">
-      <p><b>{plan.values === 0 ? t("copy.nothing") : t("copy.values", { n: plan.values })}</b>{plan.cleared > 0 && <> · {t("copy.cleared", { n: plan.cleared })}</>}</p>
+      <p><b>{plan.values === 0 ? t("copy.nothing") : plural("copy.values", plan.values)}</b>{plan.cleared > 0 && <> · {plural("copy.cleared", plan.cleared)}</>}</p>
       {plan.bySite.length > 0 && <p className="muted small">{plan.bySite.map((entry) => `${siteName(entry.siteId)} ${entry.values}`).join(" · ")}</p>}
       {plan.byGroup.length > 0 && <p className="muted small">{plan.byGroup.map((entry) => `${entry.groupId} ${entry.values}`).join(" · ")}</p>}
       {plan.skippedSecrets.count > 0 && (
-        <p className="muted small">{t("copy.secrets", { n: plan.skippedSecrets.count })} {plan.skippedSecrets.items.map((secret) => secret.attributeId).join(", ")}</p>
+        <p className="muted small">{plural("copy.secrets", plan.skippedSecrets.count)} {plan.skippedSecrets.items.map((secret) => secret.attributeId).join(", ")}</p>
       )}
       {plan.values > 0 && (
         <>

@@ -80,7 +80,7 @@ function outcome(entry: AuditEntry): Outcome | null {
 }
 
 export function Audit({ sites, defs }: { sites: Site[]; defs: Definition[] }) {
-  const { t, locale } = useI18n();
+  const { t, plural, locale } = useI18n();
   const [rows, setRows] = useState<AuditEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cat, setCat] = useState<Cat>("all");
@@ -98,8 +98,7 @@ export function Audit({ sites, defs }: { sites: Site[]; defs: Definition[] }) {
     const variablesOf = Object.hasOwn(SENTENCE_VARIABLES, e.action) ? SENTENCE_VARIABLES[e.action] : undefined;
     const extra = variablesOf?.({ entry: e, details: d, locale, t, definitionById: defById, siteById }) ?? {};
     const count = Number(d.items ?? d.values ?? 0);
-    const values = t(count === 1 ? "cs.values1" : "cs.valuesN", { n: count });
-    const s = t(key, { target, name: String(d.name ?? ""), values, ...extra });
+    const s = t(key, { target, name: String(d.name ?? ""), values: plural("cs.values", count), ...extra });
     return s === key ? e.action : s;
   }
 

@@ -24,7 +24,7 @@ export function Preferences({ site, sites, defs, me, grants, draft, onDraftChang
   const [error, setError] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
   const mayEditSomewhere = defs.some((definition) => INSTANCES.some((instance) => can(grants, "edit", { siteId: site.id, groupId: definition.groupId, instanceType: instance })));
-  const { t, locale } = useI18n();
+  const { t, plural, locale } = useI18n();
 
   const load = useCallback(() => api.values(site.id).then(setValues).catch((e) => setError(e.message)), [site.id]);
   useEffect(() => { setValues(null); load(); }, [load]);
@@ -63,7 +63,7 @@ export function Preferences({ site, sites, defs, me, grants, draft, onDraftChang
       const a = document.createElement("a");
       a.href = url; a.download = name; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast(omitted ? t("export.omitted", { n: omitted }) : t("export.done"));
+      toast(omitted ? plural("export.omitted", omitted) : t("export.done"));
     } catch (e) {
       setError((e as Error).message);
     } finally {
