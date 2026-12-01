@@ -2,12 +2,13 @@ import {
   BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException,
 } from "@nestjs/common";
 import { createHash, randomUUID } from "node:crypto";
-import { and, count, desc, eq, inArray, isNotNull, lte, max, sql } from "drizzle-orm";
+import { and, arrayContains, count, desc, eq, inArray, isNotNull, lte, max, ne, sql } from "drizzle-orm";
+import { z } from "zod";
 import { batches } from "../db/batch";
 import { DB } from "../db/tokens";
 import type { Database, InstanceType } from "../db/types";
 import {
-  approvalPolicies, approvals, changesetItems, changesets, preferenceDefinitions,
+  approvalPolicies, approvals, changesetItems, changesets, environments, preferenceDefinitions,
   preferenceValueVersions, secretBlobs, users,
 } from "../db/schema";
 import { grantAllows, PermissionsService, type Scope } from "../permissions/permissions.service";
@@ -27,6 +28,21 @@ export interface ItemInput {
 type Changeset = typeof changesets.$inferSelect;
 type Item = typeof changesetItems.$inferSelect;
 type Policy = typeof approvalPolicies.$inferSelect;
+
+/** What sending a published changeset to one SFCC connection gave, by connection name. */
+export interface PushOutcome { environment: string; ok: boolean; error?: string }
+type BeforePublish = (changesetId: string, actorId: string) => Promise<void>;
+type SendToSfcc = (changesetId: string, actorId: string, environmentIds: string[]) => Promise<PushOutcome[]>;
+export interface ScheduledRun { id: string; ok: boolean; error?: string; pushes?: PushOutcome[] }
+
+/** Any edit sends a changeset back to draft: approvals lapse via the hash, and so does any schedule. */
+const BACK_TO_DRAFT: Partial<Changeset> = { status: "draft", contentHash: null, scheduledAt: null, scheduledBy: null, pushEnvironmentIds: [], releaseTag: null };
+
+/** A version tag as release pipelines name them, e.g. v24.3.0 or release/2026-12. */
+export const ReleaseTag = z.string().regex(/^[A-Za-z0-9][\w.+\-/]{0,99}$/, "A release tag has letters, digits and . _ - + /, up to 100 characters");
+
+const valueKeyOf = (item: Pick<Item, "siteId" | "definitionId" | "instanceType" | "locale">) =>
+  `${item.siteId}|${item.definitionId}|${item.instanceType}|${item.locale}`;
 
 export const secretAad = (siteId: string, definitionId: string, instanceType: string, locale: string) =>
   `pref:${siteId}:${definitionId}:${instanceType}:${locale}`;
@@ -137,7 +153,7 @@ export class ChangesetsService {
         changesetId, siteId: input.siteId, definitionId: def.id, instanceType: input.instanceType,
         locale, valuePlain, valueSecretId,
       });
-      await tx.update(changesets).set({ status: "draft", contentHash: null, scheduledAt: null, scheduledBy: null }).where(eq(changesets.id, changesetId));
+      await tx.update(changesets).set(BACK_TO_DRAFT).where(eq(changesets.id, changesetId));
     });
     await this.audit.record({
       actorId, action: "changeset.item_set", target: changesetId,
@@ -188,7 +204,7 @@ export class ChangesetsService {
           set: { valuePlain: sql`excluded.value_plain`, valueSecretId: sql`excluded.value_secret_id` },
         });
       }
-      await tx.update(changesets).set({ status: "draft", contentHash: null, scheduledAt: null, scheduledBy: null }).where(eq(changesets.id, changesetId));
+      await tx.update(changesets).set(BACK_TO_DRAFT).where(eq(changesets.id, changesetId));
     });
     await this.audit.record({ actorId, action: auditAction, target: changesetId, details: { items: inputs.length } });
   }
@@ -205,7 +221,7 @@ export class ChangesetsService {
         .returning({ blob: changesetItems.valueSecretId });
       const blobs = gone.map((g) => g.blob).filter((b): b is string => !!b);
       if (blobs.length) await tx.delete(secretBlobs).where(inArray(secretBlobs.id, blobs));
-      await tx.update(changesets).set({ status: "draft", contentHash: null, scheduledAt: null, scheduledBy: null }).where(eq(changesets.id, changesetId));
+      await tx.update(changesets).set(BACK_TO_DRAFT).where(eq(changesets.id, changesetId));
       return gone.length;
     });
     await this.audit.record({ actorId, action: "changeset.items_removed", target: changesetId, details: { items: n } });
@@ -306,26 +322,28 @@ export class ChangesetsService {
   }
 
   /** Schedules publication of an approved changeset. The scheduler re-checks everything at run time. */
-  async schedule(actorId: string, changesetId: string, at: Date): Promise<Changeset> {
+  async schedule(actorId: string, changesetId: string, at: Date, environmentIds: string[] = []): Promise<Changeset> {
     const cs = await this.get(changesetId);
     if (cs.status !== "approved") throw new ConflictException("Only approved changesets can be scheduled");
     if (Number.isNaN(at.getTime()) || at.getTime() < Date.now() + 60_000) throw new BadRequestException("Pick a time at least one minute from now");
     if (!(await this.perms.canAll(actorId, "publish", await this.scopesOf(await this.items(changesetId))))) {
       throw new ForbiddenException("Publish permission is required on every preference in the changeset");
     }
-    const [u] = await this.db.update(changesets).set({ scheduledAt: at, scheduledBy: actorId, scheduleError: null })
+    const targets = [...new Set(environmentIds)];
+    await this.requirePushTargets(targets);
+    const [u] = await this.db.update(changesets).set({ scheduledAt: at, scheduledBy: actorId, scheduleError: null, pushEnvironmentIds: targets, pushErrors: null, releaseTag: null })
       .where(eq(changesets.id, changesetId)).returning();
-    await this.audit.record({ actorId, action: "changeset.scheduled", target: changesetId, details: { at: at.toISOString() } });
+    await this.audit.record({ actorId, action: "changeset.scheduled", target: changesetId, details: { at: at.toISOString(), environmentIds: targets } });
     return u!;
   }
 
   async unschedule(actorId: string, changesetId: string): Promise<Changeset> {
     const cs = await this.get(changesetId);
-    if (!cs.scheduledAt) throw new ConflictException("Changeset is not scheduled");
+    if (!cs.scheduledAt && !cs.releaseTag) throw new ConflictException("Changeset is not scheduled");
     if (cs.scheduledBy !== actorId && !(await this.perms.can(actorId, "admin"))) {
       throw new ForbiddenException("Only who scheduled it, or an admin, can cancel");
     }
-    const [u] = await this.db.update(changesets).set({ scheduledAt: null, scheduledBy: null }).where(eq(changesets.id, changesetId)).returning();
+    const [u] = await this.db.update(changesets).set({ scheduledAt: null, scheduledBy: null, pushEnvironmentIds: [], releaseTag: null }).where(eq(changesets.id, changesetId)).returning();
     await this.audit.record({ actorId, action: "changeset.unscheduled", target: changesetId });
     return u!;
   }
@@ -336,30 +354,98 @@ export class ChangesetsService {
    * or a permission revoked after scheduling is not published: the error is kept on
    * the changeset and the schedule is cleared.
    */
-  async runDue(now = new Date(), beforePublish?: (changesetId: string, actorId: string) => Promise<void>) {
+  async runDue(now = new Date(), beforePublish?: BeforePublish, sendToSfcc?: SendToSfcc) {
     const due = await this.db.select().from(changesets)
       .where(and(isNotNull(changesets.scheduledAt), lte(changesets.scheduledAt, now)));
-    const results: { id: string; ok: boolean; error?: string }[] = [];
+    const results: ScheduledRun[] = [];
     for (const cs of due) {
-      const actor = cs.scheduledBy!;
       // Claim it first so two runs can't both publish.
-      const claimed = await this.db.update(changesets).set({ scheduledAt: null })
+      let claimed = await this.db.update(changesets).set({ scheduledAt: null })
         .where(and(eq(changesets.id, cs.id), isNotNull(changesets.scheduledAt))).returning({ id: changesets.id });
       if (!claimed.length) continue;
-      try {
-        await beforePublish?.(cs.id, actor);
-        await this.publish(actor, cs.id);
-        await this.db.update(changesets).set({ scheduledBy: null, scheduleError: null }).where(eq(changesets.id, cs.id));
-        await this.audit.record({ actorId: actor, action: "changeset.scheduled_published", target: cs.id });
-        results.push({ id: cs.id, ok: true });
-      } catch (e) {
-        const error = (e as Error).message;
-        await this.db.update(changesets).set({ scheduledBy: null, scheduleError: error }).where(eq(changesets.id, cs.id));
-        await this.audit.record({ actorId: actor, action: "changeset.scheduled_failed", target: cs.id, details: { error } });
-        results.push({ id: cs.id, ok: false, error });
-      }
+      results.push(await this.publishScheduled(cs, beforePublish, sendToSfcc));
     }
     return results;
+  }
+
+  /**
+   * Instead of a time: publishes when a release with this tag is deployed to this SFCC connection, then sends it there.
+   * Refused while another changeset waits for the same release and changes one of the same values.
+   */
+  async waitForRelease(actorId: string, changesetId: string, releaseTag: string, environmentId: string): Promise<Changeset> {
+    const cs = await this.get(changesetId);
+    if (cs.status !== "approved") throw new ConflictException("Only approved changesets can wait for a release");
+    const items = await this.items(changesetId);
+    if (!(await this.perms.canAll(actorId, "publish", await this.scopesOf(items)))) {
+      throw new ForbiddenException("Publish permission is required on every preference in the changeset");
+    }
+    await this.requirePushTargets([environmentId]);
+    const keys = new Set(items.map(valueKeyOf));
+    const waiting = await this.db.select({ title: changesets.title, item: changesetItems }).from(changesets)
+      .innerJoin(changesetItems, eq(changesetItems.changesetId, changesets.id))
+      .where(and(eq(changesets.releaseTag, releaseTag), arrayContains(changesets.pushEnvironmentIds, [environmentId]), ne(changesets.id, changesetId)));
+    const clash = waiting.find((row) => keys.has(valueKeyOf(row.item)));
+    if (clash) throw new ConflictException(`"${clash.title}" already waits for ${releaseTag} on this connection and changes the same preference`);
+    const [u] = await this.db.update(changesets).set({
+      releaseTag, pushEnvironmentIds: [environmentId], scheduledBy: actorId, scheduledAt: null, scheduleError: null, pushErrors: null,
+    }).where(eq(changesets.id, changesetId)).returning();
+    await this.audit.record({ actorId, action: "changeset.waiting_for_release", target: changesetId, details: { releaseTag, environmentId } });
+    return u!;
+  }
+
+  /**
+   * The release signal: publishes every changeset waiting for this tag on this connection, in approval order, each as
+   * who set the wait and with the same checks as a scheduled run. The signal itself authorizes nothing.
+   */
+  async publishReleased(releaseTag: string, environmentId: string, beforePublish?: BeforePublish, sendToSfcc?: SendToSfcc) {
+    // Changesets that needed no approval have no approval row: their creation time stands in.
+    const approvedAt = sql`coalesce((select max(${approvals.createdAt}) from ${approvals} where ${approvals.changesetId} = ${changesets.id} and ${approvals.decision} = 'approved'), ${changesets.createdAt})`;
+    const waiting = await this.db.select().from(changesets)
+      .where(and(eq(changesets.releaseTag, releaseTag), arrayContains(changesets.pushEnvironmentIds, [environmentId])))
+      .orderBy(approvedAt);
+    const results: ScheduledRun[] = [];
+    for (let cs of waiting) {
+      let claimed = await this.db.update(changesets).set({ releaseTag: null })
+        .where(and(eq(changesets.id, cs.id), eq(changesets.releaseTag, releaseTag))).returning({ id: changesets.id });
+      if (!claimed.length) continue;
+      results.push(await this.publishScheduled(cs, beforePublish, sendToSfcc));
+    }
+    return results;
+  }
+
+  /** Publishes a claimed changeset as who scheduled it, then sends it to the connections they chose. */
+  private async publishScheduled(cs: Changeset, beforePublish?: BeforePublish, sendToSfcc?: SendToSfcc): Promise<ScheduledRun> {
+    const actor = cs.scheduledBy!;
+    try {
+      await beforePublish?.(cs.id, actor);
+      await this.publish(actor, cs.id);
+    } catch (e) {
+      const error = (e as Error).message;
+      await this.db.update(changesets).set({ scheduledBy: null, scheduleError: error }).where(eq(changesets.id, cs.id));
+      await this.audit.record({ actorId: actor, action: "changeset.scheduled_failed", target: cs.id, details: { error } });
+      return { id: cs.id, ok: false, error };
+    }
+    await this.db.update(changesets).set({ scheduledBy: null, scheduleError: null, pushErrors: null }).where(eq(changesets.id, cs.id));
+    await this.audit.record({ actorId: actor, action: "changeset.scheduled_published", target: cs.id, details: cs.releaseTag ? { releaseTag: cs.releaseTag } : undefined });
+    if (!sendToSfcc || !cs.pushEnvironmentIds.length) return { id: cs.id, ok: true };
+    const pushes = await sendToSfcc(cs.id, actor, cs.pushEnvironmentIds);
+    const pushErrors = pushes.filter((p) => !p.ok).map((p) => ({ environment: p.environment, error: p.error ?? "" }));
+    if (pushErrors.length) {
+      await this.db.update(changesets).set({ pushErrors }).where(eq(changesets.id, cs.id));
+      await this.audit.record({ actorId: actor, action: "changeset.scheduled_failed", target: cs.id, details: {
+        error: `Published, but sending to SFCC failed on ${pushErrors.map((p) => p.environment).join(", ")}`, pushes,
+      } });
+    }
+    return { id: cs.id, ok: true, pushes };
+  }
+
+  /** The connections a changeset can be sent to once published: they must exist and accept writes. */
+  private async requirePushTargets(environmentIds: string[]) {
+    if (!environmentIds.length) return;
+    const found = await this.db.select().from(environments).where(inArray(environments.id, environmentIds));
+    if (found.length !== environmentIds.length) throw new BadRequestException("Unknown SFCC connection");
+    const readOnly = found.find((e) => !e.writable || !e.credentialsSecretId);
+    if (readOnly) throw new BadRequestException(`${readOnly.name} can't be written to`);
   }
 
   async list(limit = 100) {

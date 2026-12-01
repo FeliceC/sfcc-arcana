@@ -157,6 +157,19 @@ server follows your value but the UI hint does not yet.
 An approved changeset can be scheduled for a time at least one minute ahead. Every 30 seconds the scheduler publishes what
 is due, **as the person who scheduled it**, and checks everything again first.
 
+Scheduling can also pick SFCC connections: once published, the changeset is sent to each of them in turn, still as the
+person who scheduled it and with the same checks as a manual send. A connection that fails does not stop the others: the
+failures stay on the changeset and are recorded as `changeset.push_failed` and `changeset.scheduled_failed`.
+
+### Waiting for a release
+
+Instead of a time, an approved changeset can wait for a release: a version tag (for example `v24.3.0`) and the one SFCC
+connection it goes to. It needs the same publish permission as scheduling. When a release pipeline calls the
+`release.deployed` incoming webhook with that tag and the connection's name, every changeset waiting for that pair is
+published and sent there, in approval order, as the person who set the wait and with the same checks as a scheduled
+publication (see [Webhooks](webhooks.md)). Two changesets waiting for the same tag and connection can't change the same
+value: the second one is refused, with the name of the first.
+
 ```mermaid
 flowchart LR
   A[approved] -->|schedule at T<br/>needs publish| B[scheduled]

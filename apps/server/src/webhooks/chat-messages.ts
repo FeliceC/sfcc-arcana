@@ -37,7 +37,10 @@ const SENTENCES: Record<WebhookEvent, Sentence> & Partial<Record<string, Sentenc
   "changeset.scheduled": ({ actor, changeset, data }) => [`${actor} scheduled `, changeset, ` for ${text(data.at).replace("T", " ").slice(0, 16)} UTC`],
   "changeset.unscheduled": ({ actor, changeset }) => [`${actor} cancelled the scheduled publication of `, changeset],
   "changeset.published": ({ actor, changeset, values }) => [`${actor} published `, changeset, values],
-  "changeset.scheduled_published": ({ changeset, values }) => [changeset, ` was published as scheduled${values}`],
+  "changeset.waiting_for_release": ({ actor, changeset, data }) => [`${actor} set `, changeset, ` to publish on release ${text(data.releaseTag)}`],
+  "changeset.scheduled_published": ({ changeset, values, data }) => data.releaseTag
+    ? [changeset, ` was published on release ${text(data.releaseTag)}${values}`]
+    : [changeset, ` was published as scheduled${values}`],
   "changeset.scheduled_failed": ({ changeset }) => ["The scheduled publication of ", changeset, " failed"],
   "changeset.rolled_back": ({ actor, changeset }) => [`${actor} rolled back `, changeset, " by publishing its revert"],
   "changeset.revert_created": ({ actor, changeset, values }) => [`${actor} created `, changeset, ` to undo a published changeset${values}`],

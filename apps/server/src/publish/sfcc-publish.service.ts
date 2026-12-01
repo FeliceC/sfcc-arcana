@@ -5,7 +5,7 @@ import type { Database, InstanceType } from "../db/types";
 import { changesetItems, environments, preferenceDefinitions, publications, secretBlobs, sites } from "../db/schema";
 import { KEYRING } from "../crypto/tokens";
 import { decryptSecret, type Keyring, type SecretBlob } from "../crypto/secrets";
-import { ChangesetsService, secretAad } from "../changesets/changesets.service";
+import { ChangesetsService, secretAad, type PushOutcome } from "../changesets/changesets.service";
 import { EnvironmentsService } from "../environments/environments.service";
 import { PermissionsService } from "../permissions/permissions.service";
 import { AuditService } from "../audit/audit.service";
@@ -95,6 +95,25 @@ export class SfccPublishService {
     await this.audit.record({ actorId, action: failed ? "changeset.push_failed" : "changeset.pushed", target: changesetId,
       details: { environmentId, publicationId: done!.id, groups: log.length, failed, skippedLocalized } });
     return done!;
+  }
+
+  /** Sends a just-published changeset to each connection in turn: a failure on one does not stop the others. */
+  async pushToEach(actorId: string, changesetId: string, environmentIds: string[]): Promise<PushOutcome[]> {
+    const nameById = new Map((await this.db.select({ id: environments.id, name: environments.name }).from(environments)).map((e) => [e.id, e.name]));
+    const outcomes: PushOutcome[] = [];
+    for (let environmentId of environmentIds) {
+      let environment = nameById.get(environmentId) ?? environmentId;
+      try {
+        let publication = await this.push(actorId, changesetId, environmentId);
+        outcomes.push(publication.status === "succeeded" ? { environment, ok: true }
+          : { environment, ok: false, error: "Some preference groups were not written, or did not read back as sent" });
+      } catch (e) {
+        let error = (e as Error).message;
+        await this.audit.record({ actorId, action: "changeset.push_failed", target: changesetId, details: { environmentId, error } });
+        outcomes.push({ environment, ok: false, error });
+      }
+    }
+    return outcomes;
   }
 
   private async groupByPreferenceGroup(items: (typeof changesetItems.$inferSelect)[], definitionById: Map<string, typeof preferenceDefinitions.$inferSelect>) {

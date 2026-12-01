@@ -111,6 +111,15 @@ audit log. Requiring two-factor for admins is not available yet.
 Password changes, two-factor on and off, admin resets and the use of recovery codes are in the audit log; none of them is
 ever sent to outgoing webhooks.
 
+## Incoming webhooks
+
+An incoming webhook acts as the person who created it, with their permissions at the time of the call, and never beyond
+proposing. `release.deployed` is the one action that leads to a publication, and it authorizes nothing: it publishes only
+changesets that someone with publish permission set to wait for that tag on that SFCC connection, as that person. Status,
+contents and permission are checked again at that moment, as for a scheduled publication; a changeset edited after the
+wait was set stops waiting. Whoever holds the URL can choose *when* a waiting changeset goes out, not *what*. See
+[Webhooks](webhooks.md).
+
 ## Audit log
 
 Writes are recorded with actor, time, IP and details: sign-ins (also failed ones), changeset steps, approvals,

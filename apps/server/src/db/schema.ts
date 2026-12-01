@@ -106,6 +106,9 @@ export const preferenceDefinitions = pgTable("preference_definitions", {
 
 // ---------- values & history ----------
 
+/** One SFCC connection a scheduled send failed on, by name: the stored error never holds values. */
+export interface PushError { environment: string; error: string }
+
 export const changesets = pgTable("changesets", {
   id: id(),
   title: text("title").notNull(),
@@ -117,6 +120,12 @@ export const changesets = pgTable("changesets", {
   scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
   scheduledBy: uuid("scheduled_by").references(() => users.id),
   scheduleError: text("schedule_error"),
+  /** SFCC connections a scheduled publication is then sent to, as the person who scheduled it. */
+  pushEnvironmentIds: uuid("push_environment_ids").array().notNull().default([]),
+  /** The connections the last scheduled send failed on, and why. */
+  pushErrors: jsonb("push_errors").$type<PushError[]>(),
+  /** Publishes when this release tag is deployed to its one push connection, instead of at a time. */
+  releaseTag: text("release_tag"),
   /** Set when an assistant (an MCP client or the built-in assistant) created it, e.g. "mcp:Claude Code". */
   proposedVia: text("proposed_via"),
   /** The published changeset this one undoes; publishing this one marks that one rolled back. */
@@ -336,7 +345,7 @@ export const webhookDeliveries = pgTable("webhook_deliveries", {
   deliveredAt: timestamp("delivered_at", { withTimezone: true }),
 }, (t) => [index("webhook_deliveries_due_idx").on(t.status, t.nextAttemptAt), index("webhook_deliveries_endpoint_idx").on(t.endpointId, t.createdAt)]);
 
-/** Incoming: a secret URL that runs one action as the person who created it, never beyond proposing. */
+/** Incoming: a secret URL that runs one action as the person who created it, never beyond proposing (a release signal publishes only what was set to wait for it). */
 export const inboundWebhooks = pgTable("inbound_webhooks", {
   id: id(),
   name: text("name").notNull(),

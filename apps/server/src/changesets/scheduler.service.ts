@@ -3,6 +3,7 @@ import { ChangesetsService } from "./changesets.service";
 import { BackupService } from "../backup/backup.service";
 import { LiveService } from "../live/live.service";
 import { DriftService } from "../drift/drift.service";
+import { SfccPublishService } from "../publish/sfcc-publish.service";
 
 /** Checks every 30 seconds for scheduled changesets and a scheduled drift check that are due. */
 @Injectable()
@@ -14,7 +15,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly changesets: ChangesetsService, private readonly backups: BackupService, private readonly live: LiveService,
-    private readonly drift: DriftService,
+    private readonly drift: DriftService, private readonly sfccPublish: SfccPublishService,
   ) {}
 
   onModuleInit() {
@@ -35,9 +36,12 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     try {
       const results = await this.changesets.runDue(new Date(), async (id, actor) => {
         await this.backups.create("pre_publish", actor);
-      });
+      }, (id, actor, environmentIds) => this.sfccPublish.pushToEach(actor, id, environmentIds));
       if (results.length) this.live.changed(["changesets", "values"]);
       for (const r of results) {
+        for (let failure of (r.pushes ?? []).filter((push) => !push.ok)) {
+          this.log.warn(`Scheduled changeset ${r.id} not sent to ${failure.environment}: ${failure.error}`);
+        }
         if (r.ok) this.log.log(`Scheduled changeset ${r.id} published`);
         else this.log.warn(`Scheduled changeset ${r.id} not published: ${r.error}`);
       }

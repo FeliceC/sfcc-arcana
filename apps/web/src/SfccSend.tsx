@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type SfccSendState } from "./api";
+import { api, type Changeset, type SfccSendState } from "./api";
 import { formatDate, useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/en";
 import { Chip } from "./ui";
@@ -8,8 +8,10 @@ function loadSendState(changesetId: string, onState: (state: SfccSendState) => v
   return api.sfccSends(changesetId).then(onState).catch((e) => onError((e as Error).message));
 }
 
-/** Sending a published changeset to SFCC, and what each send did. */
-export function SfccSend({ changesetId, mayPublish, toast }: { changesetId: string; mayPublish: boolean; toast: (m: string) => void }) {
+/** Sending a published changeset to SFCC, what each send did, and the connections a scheduled send failed on. */
+export function SfccSend({ changesetId, pushErrors, mayPublish, toast }: {
+  changesetId: string; pushErrors: NonNullable<Changeset["pushErrors"]>; mayPublish: boolean; toast: (m: string) => void;
+}) {
   const { t, locale } = useI18n();
   const [state, setState] = useState<SfccSendState | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -30,6 +32,9 @@ export function SfccSend({ changesetId, mayPublish, toast }: { changesetId: stri
       <h2>{t("send.title")}</h2>
       <p className="hint">{t("send.intro")}</p>
       {error && <p className="error">{error}</p>}
+      {pushErrors.length > 0 && (
+        <p className="note bad">{t("cs.pushFailed", { list: pushErrors.map((failure) => `${failure.environment}: ${failure.error}`).join("; ") })}</p>
+      )}
       {state.targets.length === 0 ? <p className="note">{t("send.noTargets")}</p> : mayPublish && (
         <div className="row" style={{ justifyContent: "flex-start", gap: 8, flexWrap: "wrap" }}>
           {state.targets.map((target) => (
