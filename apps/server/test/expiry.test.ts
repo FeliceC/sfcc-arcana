@@ -2,7 +2,8 @@ import { describe, it, expect } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { makeApp } from "./helpers";
 import { auditLog, changesets, grants, preferenceDefinitions, roles, sites, userRoles } from "../src/db/schema";
-import { hashItems, type ItemInput } from "../src/changesets/changesets.service";
+import type { ItemInput } from "../src/changesets/changesets.service";
+import { hashItems } from "../src/changesets/approval-rules";
 import { BackupService } from "../src/backup/backup.service";
 import { RestoreService } from "../src/restore/restore.service";
 
