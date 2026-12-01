@@ -219,6 +219,8 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
       await tx.execute(sql.raw(`TRUNCATE ${names} CASCADE`));
       for (const t of order) {
         const rows = tables[getTableConfig(t).name] ?? [];
+        // A revert references the changeset it undoes, which is always older: parents first across insert batches.
+        if (t === schema.changesets) rows.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
         const cols = Object.entries(getTableColumns(t));
         const revived = rows.map((r) => {
           const o: Record<string, unknown> = {};

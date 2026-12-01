@@ -1,0 +1,2 @@
+ALTER TABLE "changesets" ADD COLUMN "reverts_changeset_id" uuid;--> statement-breakpoint
+ALTER TABLE "changesets" ADD CONSTRAINT "changesets_reverts_changeset_id_changesets_id_fk" FOREIGN KEY ("reverts_changeset_id") REFERENCES "public"."changesets"("id") ON DELETE no action ON UPDATE no action;

@@ -287,9 +287,16 @@ export class ChangesetsService {
         });
       }
       const [u] = await tx.update(changesets).set({ status: "published" }).where(eq(changesets.id, changesetId)).returning();
+      if (cs.revertsChangesetId) {
+        await tx.update(changesets).set({ status: "rolled_back" })
+          .where(and(eq(changesets.id, cs.revertsChangesetId), eq(changesets.status, "published")));
+      }
       return u!;
     });
     await this.audit.record({ actorId, action: "changeset.published", target: changesetId, details: { items: items.length } });
+    if (cs.revertsChangesetId) {
+      await this.audit.record({ actorId, action: "changeset.rolled_back", target: cs.revertsChangesetId, details: { revertChangesetId: changesetId } });
+    }
     return updated;
   }
 
