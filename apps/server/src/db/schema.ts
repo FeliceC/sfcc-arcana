@@ -130,6 +130,10 @@ export const changesets = pgTable("changesets", {
   proposedVia: text("proposed_via"),
   /** The published changeset this one undoes; publishing this one marks that one rolled back. */
   revertsChangesetId: uuid("reverts_changeset_id").references((): AnyPgColumn => changesets.id),
+  /** Once published, a revert draft is created at this time. Part of the content hash, so reviewers approve it. */
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  /** When the scheduler acted on the expiry, whether or not it could create the revert. */
+  expiryHandledAt: timestamp("expiry_handled_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
 
