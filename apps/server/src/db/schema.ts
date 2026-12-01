@@ -1,5 +1,5 @@
 import {
-  pgTable, pgEnum, text, integer, boolean, timestamp, jsonb, uuid, uniqueIndex, index,
+  pgTable, pgEnum, text, integer, boolean, timestamp, jsonb, uuid, uniqueIndex, index, type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 export const instanceType = pgEnum("instance_type", ["sandbox", "development", "staging", "production"]);
@@ -119,6 +119,8 @@ export const changesets = pgTable("changesets", {
   scheduleError: text("schedule_error"),
   /** Set when an assistant (an MCP client or the built-in assistant) created it, e.g. "mcp:Claude Code". */
   proposedVia: text("proposed_via"),
+  /** The published changeset this one undoes; publishing this one marks that one rolled back. */
+  revertsChangesetId: uuid("reverts_changeset_id").references((): AnyPgColumn => changesets.id),
   createdAt: createdAt(),
 });
 

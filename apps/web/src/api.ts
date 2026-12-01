@@ -21,6 +21,11 @@ export interface Changeset {
   scheduledAt?: string | null; scheduledBy?: string | null; scheduleError?: string | null;
   /** Set when an assistant created it, e.g. "mcp:Claude Code". */
   proposedVia?: string | null;
+  revertsChangesetId?: string | null;
+  /** The latest changeset that reverts this one; only on the detail. */
+  revertedBy?: { id: string; title: string } | null;
+  /** The changeset this one reverts; only on the detail. */
+  reverts?: { id: string; title: string } | null;
 }
 export interface ChangesetItem {
   id: string; siteId: string; definitionId: string; instanceType: InstanceType;
@@ -75,6 +80,11 @@ export interface CopyInstancePlan {
   skippedSecrets: { count: number; items: { siteId: string; definitionId: string; attributeId: string; locale: string }[] }; changesetId: string | null;
 }
 export interface RestoreRequest { siteId?: string; dryRun: boolean; title?: string }
+/** A later value that a revert replaces; a secret never carries its value. */
+export interface OverwrittenValue {
+  siteId: string; definitionId: string; instanceType: InstanceType; locale: string;
+  changesetId: string | null; changesetTitle: string | null; isSecret: boolean; lostValue: unknown;
+}
 
 export interface ImportChange { site: string; attributeId: string; groupId: string; instanceType: InstanceType; locale: string; from: unknown; to: unknown; secret: boolean; allowed: boolean; baseline: boolean }
 export interface ImportReport {
@@ -257,6 +267,8 @@ export const api = {
   deleteBackup: (id: string) => call<{ ok: boolean }>("DELETE", `/backups/${id}`),
   restoreBackup: (id: string, body: RestoreRequest) => call<RestorePlan>("POST", `/backups/${id}/restore`, body),
   pointInTime: (body: RestoreRequest & { at: string }) => call<RestorePlan>("POST", "/restore/point-in-time", body),
+  revertChangeset: (id: string, dryRun: boolean) => call<RestorePlan & { overwritten: OverwrittenValue[] }>("POST", `/restore/changeset/${id}`, { dryRun }),
+  revertOverwrites: (id: string) => call<OverwrittenValue[]>("GET", `/restore/changeset/${id}/overwrites`),
 };
 
 export function can(grants: Grant[], action: string, scope: { siteId?: string; groupId?: string; instanceType?: InstanceType } = {}) {

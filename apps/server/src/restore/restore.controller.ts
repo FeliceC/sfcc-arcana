@@ -1,4 +1,4 @@
-import { Body, Controller, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, Post, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 import { CurrentUser, parse, SessionGuard } from "../common/http";
 import type { SessionUser } from "../auth/auth.service";
@@ -17,5 +17,18 @@ export class RestoreController {
       dryRun: z.boolean().default(true), title: z.string().min(1).max(200).optional(),
     }), body);
     return this.svc.pointInTime(u.id, new Date(b.at), { siteId: b.siteId, dryRun: b.dryRun, title: b.title ?? `Back to ${b.at}` });
+  }
+
+  /** A draft changeset that undoes a published one. */
+  @Post("changeset/:id")
+  revert(@CurrentUser() u: SessionUser, @Param("id") id: string, @Body() body: unknown) {
+    const b = parse(z.object({ dryRun: z.boolean().default(true) }), body ?? {});
+    return this.svc.revert(u.id, parse(z.string().uuid(), id), { dryRun: b.dryRun });
+  }
+
+  /** Later values that reverting the changeset would replace. */
+  @Get("changeset/:id/overwrites")
+  overwrites(@CurrentUser() u: SessionUser, @Param("id") id: string) {
+    return this.svc.revertOverwrites(u.id, parse(z.string().uuid(), id));
   }
 }

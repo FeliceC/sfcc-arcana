@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useChanged } from "./live";
 import {
   api, can, type Changeset, type ChangesetItem, type CurrentValue,
@@ -9,6 +9,7 @@ import { Avatar, Chip, SideItem, Win, ago, type ChipKind } from "./ui";
 import { ReviewList } from "./ReviewList";
 import { SfccSend } from "./SfccSend";
 import { ItemSuggestions, OpenSuggestionsChip, valueKey } from "./Suggestions";
+import { RevertAction, RevertLinks } from "./Revert";
 
 
 type CsFilter = "open" | "mine" | "approved" | "scheduled" | "published" | "all";
@@ -154,12 +155,14 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
       </div>
 
       {cs.scheduleError && <p className="note bad">{t("cs.schedFailed", { error: cs.scheduleError })}</p>}
+      <RevertLinks changeset={cs} defs={defs} sites={sites} />
       {error && <p className="error" style={{ marginTop: 14 }}>{error}</p>}
       <ReviewBar changeset={cs} itemCount={items.length} me={me} grants={grants} permissions={permissions} busy={busy} act={act}
-        comment={comment} setComment={setComment} when={when} setWhen={setWhen} onDiscard={discard} />
+        comment={comment} setComment={setComment} when={when} setWhen={setWhen} onDiscard={discard}
+        revertAction={<RevertAction changesetId={cs.id} defs={defs} sites={sites} toast={toast} />} />
       {cs.status === "published" && <SfccSend changesetId={cs.id} mayPublish={permissions.mayPublish} toast={toast} />}
       <ReviewList csId={cs.id} contentHash={cs.contentHash ?? null} items={items} current={current} defs={defs} sites={sites}
-        canEdit={mine && cs.status !== "published"}
+        canEdit={mine && !isFinal(cs)}
         onRemove={(ids) => act(() => api.removeItems(id, ids), t("rl.removed", { n: ids.length }))}
         rowFooter={(item, definition) => (
           <ItemSuggestions item={item} definition={definition} changeset={cs} me={me} grants={grants} busy={busy} act={act}
@@ -173,10 +176,12 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
   );
 }
 
-function ReviewBar({ changeset, itemCount, me, grants, permissions, busy, act, comment, setComment, when, setWhen, onDiscard }: {
+const isFinal = (changeset: Changeset) => changeset.status === "published" || changeset.status === "rolled_back";
+
+function ReviewBar({ changeset, itemCount, me, grants, permissions, busy, act, comment, setComment, when, setWhen, onDiscard, revertAction }: {
   changeset: Changeset; itemCount: number; me: User; grants: Grant[]; permissions: ReturnType<typeof reviewPermissions>;
   busy: boolean; act: RunAction; comment: string; setComment: (comment: string) => void;
-  when: string; setWhen: (when: string) => void; onDiscard: () => void;
+  when: string; setWhen: (when: string) => void; onDiscard: () => void; revertAction: ReactNode;
 }) {
   const { t } = useI18n();
   const mine = changeset.authorId === me.id;
@@ -188,7 +193,8 @@ function ReviewBar({ changeset, itemCount, me, grants, permissions, busy, act, c
       {changeset.status === "in_review" && <InReviewActions id={changeset.id} permissions={permissions} busy={busy} act={act} comment={comment} setComment={setComment} />}
       {changeset.status === "approved" && <ApprovedActions changeset={changeset} me={me} grants={grants} mayPublish={permissions.mayPublish} busy={busy} act={act} when={when} setWhen={setWhen} />}
       {changeset.status === "published" && <span className="muted">{t("cs.publishedNote")}</span>}
-      {changeset.status !== "published" && (mine || can(grants, "admin")) && (
+      {changeset.status === "published" && !changeset.revertedBy && can(grants, "restore") && revertAction}
+      {!isFinal(changeset) && (mine || can(grants, "admin")) && (
         <button className="btn ghost danger-text push-right" disabled={busy} onClick={onDiscard}>{t("rl.discard")}</button>
       )}
     </div>
