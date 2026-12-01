@@ -127,7 +127,7 @@ export interface AssistantTurn { conversationId: string; reply: string; tools: {
 export interface AssistantSettings { enabled: boolean; effort: "low" | "medium" | "high"; maxLevel: "read" | "propose"; model: string; hasApiKey: boolean }
 export interface ApiToken { id: string; name: string; level: "read" | "propose"; expiresAt: string; lastUsedAt: string | null; revokedAt: string | null; createdAt: string }
 export interface SfccSendState {
-  targets: { id: string; name: string; kind: InstanceType; receives: InstanceType[] }[];
+  targets: { id: string; name: string; kind: InstanceType; receives: InstanceType[]; lastTestOk: boolean | null }[];
   publications: { id: string; environmentId: string; status: "pending" | "running" | "succeeded" | "failed"; startedAt: string | null; finishedAt: string | null;
     log: { skippedLocalized: number; groups: { site: string; groupId: string; instanceType: InstanceType; attributes: string[]; verified?: boolean; mismatched?: string[]; error?: string }[] } | null }[];
 }
