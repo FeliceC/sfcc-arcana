@@ -114,8 +114,8 @@ export class ChangesetsController {
 
   @Post(":id/schedule")
   schedule(@CurrentUser() u: SessionUser, @Param("id") id: string, @Body() body: unknown) {
-    const b = parse(z.object({ at: z.string().datetime({ offset: true }) }), body);
-    return this.svc.schedule(u.id, id, new Date(b.at));
+    const b = parse(z.object({ at: z.string().datetime({ offset: true }), environmentIds: z.array(z.string().uuid()).max(20).default([]) }), body);
+    return this.svc.schedule(u.id, id, new Date(b.at), b.environmentIds);
   }
 
   @Post(":id/unschedule")

@@ -106,6 +106,9 @@ export const preferenceDefinitions = pgTable("preference_definitions", {
 
 // ---------- values & history ----------
 
+/** One SFCC connection a scheduled send failed on, by name: the stored error never holds values. */
+export interface PushError { environment: string; error: string }
+
 export const changesets = pgTable("changesets", {
   id: id(),
   title: text("title").notNull(),
@@ -117,6 +120,10 @@ export const changesets = pgTable("changesets", {
   scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
   scheduledBy: uuid("scheduled_by").references(() => users.id),
   scheduleError: text("schedule_error"),
+  /** SFCC connections a scheduled publication is then sent to, as the person who scheduled it. */
+  pushEnvironmentIds: uuid("push_environment_ids").array().notNull().default([]),
+  /** The connections the last scheduled send failed on, and why. */
+  pushErrors: jsonb("push_errors").$type<PushError[]>(),
   /** Set when an assistant (an MCP client or the built-in assistant) created it, e.g. "mcp:Claude Code". */
   proposedVia: text("proposed_via"),
   /** The published changeset this one undoes; publishing this one marks that one rolled back. */

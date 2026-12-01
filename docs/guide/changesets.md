@@ -157,6 +157,10 @@ server follows your value but the UI hint does not yet.
 An approved changeset can be scheduled for a time at least one minute ahead. Every 30 seconds the scheduler publishes what
 is due, **as the person who scheduled it**, and checks everything again first.
 
+Scheduling can also pick SFCC connections: once published, the changeset is sent to each of them in turn, still as the
+person who scheduled it and with the same checks as a manual send. A connection that fails does not stop the others: the
+failures stay on the changeset and are recorded as `changeset.push_failed` and `changeset.scheduled_failed`.
+
 ```mermaid
 flowchart LR
   A[approved] -->|schedule at T<br/>needs publish| B[scheduled]
