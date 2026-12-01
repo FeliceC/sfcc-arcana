@@ -15,6 +15,7 @@ import { PermissionsService } from "./permissions/permissions.service";
 import { ChangesetsService } from "./changesets/changesets.service";
 import { ChangesetsController } from "./changesets/changesets.controller";
 import { SuggestionsService } from "./changesets/suggestions.service";
+import { ChangesetRecordService } from "./changesets/changeset-record.service";
 import { CopyInstanceService } from "./changesets/copy-instance.service";
 import { ValuesService } from "./values/values.service";
 import { CatalogController } from "./catalog/catalog.controller";
@@ -55,7 +56,7 @@ import { InboundWebhooksService } from "./webhooks/inbound.service";
   imports: [CryptoModule, DatabaseModule],
   controllers: [HealthController, AuthController, AccountController, CatalogController, ChangesetsController, BackupController, AdminController, EnvironmentsController, ExportController, SitesController, ImportController, RestoreController, SsoController, DriftController, SfccPublishController, ApiTokensController, McpController, AssistantSettingsController, AssistantController, WebhooksController, InboundWebhooksAdminController, InboundWebhooksController],
   providers: [
-    AuditService, AuthService, PermissionsService, TwoFactorService, ChangesetsService, SuggestionsService, CopyInstanceService, ValuesService,
+    AuditService, AuthService, PermissionsService, TwoFactorService, ChangesetsService, SuggestionsService, ChangesetRecordService, CopyInstanceService, ValuesService,
     BackupService, DemoService, SessionGuard, AdminService, EnvironmentsService, ExportService, SchedulerService, SitesService, ImportService, LiveService, OidcService, RestoreService, DriftService, SfccPublishService, ApiTokensService, ArcanaTools, AssistantSettingsService, AssistantService, WebhooksService, InboundWebhooksService,
   ],
 })

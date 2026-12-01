@@ -112,6 +112,8 @@ export interface PushError { environment: string; error: string }
 export const changesets = pgTable("changesets", {
   id: id(),
   title: text("title").notNull(),
+  /** The author's intent, for reviewers and the record; not part of what is approved. */
+  description: text("description"),
   authorId: uuid("author_id").notNull().references(() => users.id),
   status: changesetStatus("status").notNull().default("draft"),
   /** Hash of the changeset contents; approvals bind to it and lapse when it changes. */

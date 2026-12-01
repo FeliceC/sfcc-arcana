@@ -28,6 +28,7 @@ export interface Changeset {
   /** Set when an assistant created it, e.g. "mcp:Claude Code". */
   proposedVia?: string | null;
   revertsChangesetId?: string | null;
+  description?: string | null;
   /** The latest changeset that reverts this one; only on the detail. */
   revertedBy?: { id: string; title: string; status: Status } | null;
   /** The changeset this one reverts; only on the detail. */
@@ -280,6 +281,8 @@ export const api = {
   pointInTime: (body: RestoreRequest & { at: string }) => call<RestorePlan>("POST", "/restore/point-in-time", body),
   revertChangeset: (id: string, dryRun: boolean) => call<RestorePlan & { overwritten: OverwrittenValue[] }>("POST", `/restore/changeset/${id}`, { dryRun }),
   revertOverwrites: (id: string) => call<OverwrittenValue[]>("GET", `/restore/changeset/${id}/overwrites`),
+  setChangesetDetails: (id: string, details: { title: string; description: string | null }) => call<Changeset>("PUT", `/changesets/${id}/details`, details),
+  changesetActivity: (id: string) => call<{ action: string; actor: string | null; createdAt: string; comment?: string; at?: string; releaseTag?: string; error?: string }[]>("GET", `/changesets/${id}/activity`),
   valuesBefore: (id: string) => call<{ siteId: string; definitionId: string; instanceType: InstanceType; locale: string; value: unknown; secret: boolean }[]>("GET", `/restore/changeset/${id}/before`),
 };
 

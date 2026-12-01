@@ -12,13 +12,15 @@ import { ItemSuggestions, OpenSuggestionsChip, valueKey } from "./Suggestions";
 import { RevertAction, RevertLinks } from "./Revert";
 import { ApprovedActions, toLocalInput } from "./PublishActions";
 import { beforeKey, type BeforeValue } from "./ReviewList";
+import { ChangesetActivity, ChangesetDetails } from "./ChangesetRecord";
 
 
-type CsFilter = "open" | "mine" | "approved" | "scheduled" | "published" | "all";
-const CS_FILTERS: CsFilter[] = ["open", "mine", "approved", "scheduled", "published", "all"];
+type CsFilter = "review" | "open" | "mine" | "approved" | "scheduled" | "published" | "all";
+const CS_FILTERS: CsFilter[] = ["review", "open", "mine", "approved", "scheduled", "published", "all"];
 
 function csMatches(c: Changeset, f: CsFilter, me: User) {
   switch (f) {
+    case "review": return c.status === "in_review" && c.authorId !== me.id;
     case "open": return c.status === "draft" || c.status === "in_review" || c.status === "rejected";
     case "mine": return c.authorId === me.id;
     case "approved": return c.status === "approved";
@@ -163,6 +165,7 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
           <OpenSuggestionsChip suggestions={suggestions} items={items} />
           <h1 style={{ marginTop: 10 }}>{cs.title}</h1>
           <p>{t("cs.by", { name: cs.author ?? "", date: formatDate(cs.createdAt, locale) })}</p>
+          <ChangesetDetails changeset={cs} mine={mine} busy={busy} act={act} />
         </div>
       </div>
 
@@ -185,6 +188,7 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
       {touchesProd && <p className="note">{t("cs.prodNote")}</p>}
 
       {mine && cs.status === "draft" && <p className="hint" style={{ marginTop: 10 }}>{t("cs.editHint")}</p>}
+      <ChangesetActivity changesetId={cs.id} version={`${cs.status}|${cs.contentHash}|${cs.scheduledAt}|${cs.releaseTag}`} />
     </div>
   );
 }

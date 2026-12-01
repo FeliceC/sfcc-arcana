@@ -7,6 +7,7 @@ import { CurrentUser, parse, SessionGuard } from "../common/http";
 import type { SessionUser } from "../auth/auth.service";
 import { BackupService } from "../backup/backup.service";
 import { CopyInstanceService } from "./copy-instance.service";
+import { ChangesetRecordService } from "./changeset-record.service";
 import { instanceType } from "../db/schema";
 
 const Item = ValueKeyBody.extend({ value: z.unknown() });
@@ -16,7 +17,7 @@ const Item = ValueKeyBody.extend({ value: z.unknown() });
 export class ChangesetsController {
   constructor(
     private readonly svc: ChangesetsService, private readonly backups: BackupService, private readonly perms: PermissionsService,
-    private readonly suggestions: SuggestionsService, private readonly copyInstances: CopyInstanceService,
+    private readonly suggestions: SuggestionsService, private readonly copyInstances: CopyInstanceService, private readonly record: ChangesetRecordService,
   ) {}
 
   /** Values of a site you can't see stay hidden, as everywhere else. */
@@ -56,6 +57,18 @@ export class ChangesetsController {
       changeset: await this.svc.getWithAuthor(id),
       items: items.map((i) => ({ ...i, valuePlain: i.valueSecretId ? null : i.valuePlain, secret: !!i.valueSecretId, valueSecretId: undefined })),
     };
+  }
+
+  @Put(":id/details")
+  setDetails(@CurrentUser() u: SessionUser, @Param("id") id: string, @Body() body: unknown) {
+    const b = parse(z.object({ title: z.string().trim().min(1).max(200), description: z.string().trim().max(2000).nullable() }), body);
+    return this.record.setDetails(u.id, id, { title: b.title, description: b.description || null });
+  }
+
+  @Get(":id/activity")
+  async activity(@CurrentUser() u: SessionUser, @Param("id") id: string) {
+    await this.requireVisibleSites(u.id, (await this.svc.items(id)).map((i) => i.siteId));
+    return this.record.activity(id);
   }
 
   @Get(":id/suggestions")
