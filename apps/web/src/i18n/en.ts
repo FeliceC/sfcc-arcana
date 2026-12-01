@@ -710,6 +710,7 @@ export const en = {
   "cs.expiredOn": "Expired on {at}.",
   "cs.expiredNoRevert": "Expired on {at}, but no revert draft was created: the reason is in the activity log.",
   "audit.ev.changeset.expiry_set": "Set the expiry of {target}",
+  "audit.ev.changeset.details_set": "Changed the title or description of {target}",
   "audit.ev.changeset.expired": "{target} expired",
   "cs.pushFailed": "Published, but not sent to every SFCC connection: {list}",
   "nav.import": "Import",

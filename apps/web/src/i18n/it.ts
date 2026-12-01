@@ -712,6 +712,7 @@ export const it: Messages = {
   "cs.expiredOn": "Scaduto il {at}.",
   "cs.expiredNoRevert": "Scaduto il {at}, ma la bozza di annullamento non è stata creata: il motivo è nel registro delle attività.",
   "audit.ev.changeset.expiry_set": "Ha impostato la scadenza di {target}",
+  "audit.ev.changeset.details_set": "Ha cambiato titolo o descrizione di {target}",
   "audit.ev.changeset.expired": "{target} è scaduto",
   "cs.pushFailed": "Pubblicato, ma non inviato a tutte le connessioni SFCC: {list}",
   "nav.import": "Importa",
