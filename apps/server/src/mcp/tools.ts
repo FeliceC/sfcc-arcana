@@ -96,7 +96,7 @@ export class ArcanaTools {
     },
     list_changesets: {
       description: "Recent changesets with their status (draft, in_review, approved, published, rejected).",
-      input: { status: z.enum(["draft", "in_review", "approved", "published", "rejected"]).optional() },
+      input: { status: z.enum(["draft", "in_review", "approved", "published", "rejected", "rolled_back"]).optional() },
       run: async (_caller: ToolCaller, a: { status?: string }) =>
         (await this.changesets.list()).filter((c) => !a.status || c.status === a.status)
           .map((c) => ({ id: c.id, title: c.title, status: c.status, author: (c as { author?: string }).author, createdAt: c.createdAt })),

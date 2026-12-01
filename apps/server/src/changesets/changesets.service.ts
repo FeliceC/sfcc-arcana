@@ -84,7 +84,12 @@ export class ChangesetsService {
     const [row] = await this.db.select({ c: changesets, author: users.displayName }).from(changesets)
       .innerJoin(users, eq(users.id, changesets.authorId)).where(eq(changesets.id, id));
     if (!row) throw new NotFoundException("Changeset not found");
-    return { ...row.c, author: row.author };
+    const [revert] = await this.db.select({ id: changesets.id, title: changesets.title }).from(changesets)
+      .where(eq(changesets.revertsChangesetId, id)).orderBy(desc(changesets.createdAt)).limit(1);
+    const [reverted] = row.c.revertsChangesetId
+      ? await this.db.select({ id: changesets.id, title: changesets.title }).from(changesets).where(eq(changesets.id, row.c.revertsChangesetId))
+      : [];
+    return { ...row.c, author: row.author, revertedBy: revert ?? null, reverts: reverted ?? null };
   }
 
   async items(id: string): Promise<Item[]> {

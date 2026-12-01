@@ -61,6 +61,8 @@ describe("reverting a changeset", () => {
     await app.changesets.submit(admin.id, revert.id);
     await app.changesets.publish(admin.id, revert.id);
     expect((await app.changesets.get(original.id)).status).toBe("rolled_back");
+    expect((await app.changesets.getWithAuthor(original.id)).revertedBy).toEqual({ id: revert.id, title: "Revert: Winter promo" });
+    expect((await app.changesets.getWithAuthor(revert.id)).reverts).toEqual({ id: original.id, title: "Winter promo" });
     await expect(restore.revert(admin.id, original.id, { dryRun: true })).rejects.toThrow(/Only a published/);
     await app.close();
   });
