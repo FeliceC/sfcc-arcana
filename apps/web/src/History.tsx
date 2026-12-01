@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useI18n, formatDate } from "./i18n";
 import { api, can, formatValue, INSTANCES, type Definition, type Grant, type HistoryEntry, type InstanceType, type Site } from "./api";
 
@@ -10,12 +10,19 @@ export function History({ site, def, grants, initial, onClose }: {
   const [revealed, setRevealed] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const { t, locale } = useI18n();
+  const closeButton = useRef<HTMLButtonElement>(null);
   const mayReveal = can(grants, "reveal_secret", { siteId: site.id, groupId: def.groupId, instanceType: tab });
 
   useEffect(() => {
     setRows(null);
     api.history(site.id, def.id, tab).then(setRows).catch((e) => setError(e.message));
   }, [site.id, def.id, tab]);
+
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeButton.current?.focus();
+    return () => opener?.focus();
+  }, []);
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -36,13 +43,13 @@ export function History({ site, def, grants, initial, onClose }: {
   return (
     <>
       <div className="scrim" onClick={onClose} />
-      <aside className="drawer" role="dialog" aria-label={t("history.title", { attr: def.attributeId })}>
+      <aside className="drawer" role="dialog" aria-modal="true" aria-label={t("history.title", { attr: def.attributeId })}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start" }}>
           <div>
             <h2>{def.attributeId}</h2>
             <span className="mono muted">{def.groupId} · {def.valueType}</span>
           </div>
-          <button className="btn ghost" onClick={onClose} aria-label={t("common.close")}>{t("common.close")}</button>
+          <button ref={closeButton} className="btn ghost" onClick={onClose} aria-label={t("common.close")}>{t("common.close")}</button>
         </div>
         <div className="tabs" role="tablist">
           {INSTANCES.map((i) => (

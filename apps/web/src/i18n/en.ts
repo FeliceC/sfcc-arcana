@@ -27,6 +27,7 @@ export const en = {
   "nav.toReview": "{n} to review",
   "nav.backups": "Backups",
   "nav.admin": "Administration",
+  "nav.skipToContent": "Skip to main content",
   "nav.access": "Users and roles",
   "nav.rules": "Approval rules",
   "nav.audit": "Audit log",
