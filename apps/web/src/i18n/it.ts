@@ -30,6 +30,7 @@ export const it: Messages = {
   "nav.backups": "Backup",
   "nav.admin": "Amministrazione",
   "nav.skipToContent": "Vai al contenuto principale",
+  "nav.menu": "Menu",
   "nav.access": "Utenti e ruoli",
   "nav.rules": "Regole di approvazione",
   "nav.audit": "Registro attività",

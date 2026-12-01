@@ -24,6 +24,8 @@ const I = {
   logout: <><path d="M6 13.5H3.5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1H6" /><path d="M10 11l3-3-3-3M13 8H6" /></>,
   chevron: <path d="m4.5 6.25 3.5 3.5 3.5-3.5" />,
   check: <path d="m4 8.4 2.6 2.6L12 5.4" />,
+  menu: <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />,
+  close: <path d="m4 4 8 8M12 4l-8 8" />,
 };
 const Icon = ({ d }: { d: ReactNode }) => <svg className="ico" viewBox="0 0 16 16" aria-hidden="true">{d}</svg>;
 
@@ -33,6 +35,8 @@ export function Sidebar({ hash, navigate, me, grants, sites, currentSite, inRevi
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const go = (h: string) => { setMenuOpen(false); navigate(h); };
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -47,67 +51,80 @@ export function Sidebar({ hash, navigate, me, grants, sites, currentSite, inRevi
     const active = opts.active ?? (hash === h || hash.startsWith(h + "/"));
     return (
       <a href={h} className={`nav-item${active ? " is-on" : ""}`} aria-current={active ? "page" : undefined}
-        onClick={(e) => { e.preventDefault(); navigate(h); }}>
+        onClick={(e) => { e.preventDefault(); go(h); }}>
         <Icon d={I[icon]} /><span>{label}</span>{opts.badge}
       </a>
     );
   };
 
   return (
-    <aside className="rail">
-      <div className="brand"><Seal />sfcc-arcana</div>
+    <aside className="rail" data-menu-open={menuOpen}>
+      <div className="rail-top">
+        <div className="brand"><Seal />sfcc-arcana</div>
+        <MenuButton open={menuOpen} onToggle={() => setMenuOpen(!menuOpen)} />
+      </div>
+      <div className="rail-body" id="rail-body">
+        {sites.length > 0 && (
+          <SiteSwitch sites={sites} currentSite={currentSite} open={open} setOpen={setOpen} boxRef={box}
+            canManageSites={can(grants, "manage_sites")} navigate={go} />
+        )}
 
-      {sites.length > 0 && (
-        <SiteSwitch sites={sites} currentSite={currentSite} open={open} setOpen={setOpen} boxRef={box}
-          canManageSites={can(grants, "manage_sites")} navigate={navigate} />
-      )}
-
-      <nav className="nav-group" aria-label={t("side.work")}>
-        {currentSite && item(`#/sites/${currentSite.id}`, "prefs", t("side.prefs" as MessageKey), { active: hash.startsWith("#/sites/") })}
-        {grants.length > 0 && item("#/changesets", "changesets", t("nav.changesets"), {
-          active: hash.startsWith("#/changesets"),
-          badge: inReview > 0 ? <em className="nav-badge" title={t("nav.toReview", { n: inReview })}>{inReview}</em> : null,
-        })}
-        {can(grants, "edit") && item("#/import", "import", t("nav.import"))}
-        {can(grants, "read") && item("#/drift", "drift", t("nav.drift"), {
-          badge: driftAlerts > 0 ? <em className="nav-badge" title={t("nav.driftAlerts", { n: driftAlerts })}>{driftAlerts}</em> : null,
-        })}
-        {grants.length > 0 && item("#/tokens", "tokens", t("nav.tokens"))}
-        {(can(grants, "backup") || can(grants, "restore")) && item("#/backups", "backups", t("nav.backups"))}
-      </nav>
-
-      {isAdmin && (
-        <nav className="nav-group" aria-label={t("nav.admin")}>
-          <div className="nav-label">{t("nav.admin")}</div>
-          {item("#/manage-sites", "sites", t("nav.manageSites"))}
-          {item("#/connections", "connections", t("nav.connections"))}
-          {item("#/access", "access", t("nav.access"))}
-          {item("#/sso", "sso", t("nav.sso"))}
-          {item("#/assistant-settings", "assistant", t("nav.assistantSettings"))}
-          {item("#/rules", "rules", t("nav.rules"))}
-          {item("#/webhooks", "webhooks", t("nav.webhooks"))}
-          {item("#/audit", "audit", t("nav.audit"))}
+        <nav className="nav-group" aria-label={t("side.work")}>
+          {currentSite && item(`#/sites/${currentSite.id}`, "prefs", t("side.prefs" as MessageKey), { active: hash.startsWith("#/sites/") })}
+          {grants.length > 0 && item("#/changesets", "changesets", t("nav.changesets"), {
+            active: hash.startsWith("#/changesets"),
+            badge: inReview > 0 ? <em className="nav-badge" title={t("nav.toReview", { n: inReview })}>{inReview}</em> : null,
+          })}
+          {can(grants, "edit") && item("#/import", "import", t("nav.import"))}
+          {can(grants, "read") && item("#/drift", "drift", t("nav.drift"), {
+            badge: driftAlerts > 0 ? <em className="nav-badge" title={t("nav.driftAlerts", { n: driftAlerts })}>{driftAlerts}</em> : null,
+          })}
+          {grants.length > 0 && item("#/tokens", "tokens", t("nav.tokens"))}
+          {(can(grants, "backup") || can(grants, "restore")) && item("#/backups", "backups", t("nav.backups"))}
         </nav>
-      )}
-      {!isAdmin && can(grants, "manage_sites") && (
-        <nav className="nav-group" aria-label={t("nav.admin")}>
-          <div className="nav-label">{t("nav.admin")}</div>
-          {item("#/manage-sites", "sites", t("nav.manageSites"))}
-        </nav>
-      )}
 
-      <div className="rail-foot">
-        {demo && <div className="demo" title={t("nav.demo")}><span className="dot" />{t("nav.demo")}</div>}
-        <div className="me-card">
-          <Avatar name={me.displayName} />
-          <a href="#/account" className="me-text" title={t("account.title")} style={{ color: "inherit", textDecoration: "none", flex: 1 }}><b>{me.displayName}</b><small className="mono">{me.email}</small></a>
-          <button type="button" className="icon-btn" onClick={onLogout} aria-label={t("auth.signOut")} title={t("auth.signOut")}><Icon d={I.logout} /></button>
+        {isAdmin && (
+          <nav className="nav-group" aria-label={t("nav.admin")}>
+            <div className="nav-label">{t("nav.admin")}</div>
+            {item("#/manage-sites", "sites", t("nav.manageSites"))}
+            {item("#/connections", "connections", t("nav.connections"))}
+            {item("#/access", "access", t("nav.access"))}
+            {item("#/sso", "sso", t("nav.sso"))}
+            {item("#/assistant-settings", "assistant", t("nav.assistantSettings"))}
+            {item("#/rules", "rules", t("nav.rules"))}
+            {item("#/webhooks", "webhooks", t("nav.webhooks"))}
+            {item("#/audit", "audit", t("nav.audit"))}
+          </nav>
+        )}
+        {!isAdmin && can(grants, "manage_sites") && (
+          <nav className="nav-group" aria-label={t("nav.admin")}>
+            <div className="nav-label">{t("nav.admin")}</div>
+            {item("#/manage-sites", "sites", t("nav.manageSites"))}
+          </nav>
+        )}
+
+        <div className="rail-foot">
+          {demo && <div className="demo" title={t("nav.demo")}><span className="dot" />{t("nav.demo")}</div>}
+          <div className="me-card">
+            <Avatar name={me.displayName} />
+            <a href="#/account" className="me-text" onClick={() => setMenuOpen(false)} title={t("account.title")} style={{ color: "inherit", textDecoration: "none", flex: 1 }}><b>{me.displayName}</b><small className="mono">{me.email}</small></a>
+            <button type="button" className="icon-btn" onClick={onLogout} aria-label={t("auth.signOut")} title={t("auth.signOut")}><Icon d={I.logout} /></button>
+          </div>
+          <LangSwitch />
         </div>
-        <LangSwitch />
       </div>
     </aside>
   );
 }
+/** Shown only on narrow screens, where the sidebar folds away behind it. */
+function MenuButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const { t } = useI18n();
+  return (
+    <button type="button" className="icon-btn rail-menu" aria-expanded={open} aria-controls="rail-body"
+      aria-label={t("nav.menu")} onClick={onToggle}><Icon d={open ? I.close : I.menu} /></button>
+  );
+}
+
 function SiteSwitch({ sites, currentSite, open, setOpen, boxRef, canManageSites, navigate }: {
   sites: Site[]; currentSite: Site | undefined; open: boolean; setOpen: (open: boolean) => void;
   boxRef: RefObject<HTMLDivElement | null>; canManageSites: boolean; navigate: (h: string) => void;
