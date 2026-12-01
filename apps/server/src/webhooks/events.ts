@@ -22,6 +22,7 @@ export const WEBHOOK_EVENTS = {
   "changeset.scheduled_published": { group: "changesets", fields: ["releaseTag"] },
   "changeset.scheduled_failed": { group: "changesets", fields: ["error", "pushes"] },
   "changeset.rolled_back": { group: "changesets", fields: ["revertChangesetId"] },
+  "changeset.expired": { group: "changesets", fields: ["revertChangesetId", "error"] },
   "changeset.revert_created": { group: "changesets", fields: ["revertsChangesetId", "changes", "cleared", "overwritten"] },
   "changeset.pushed": { group: "sfcc", fields: ["environmentId", "publicationId", "groups", "failed", "skippedLocalized"] },
   "changeset.push_failed": { group: "sfcc", fields: ["environmentId", "error"] },

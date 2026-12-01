@@ -4,8 +4,9 @@ import { BackupService } from "../backup/backup.service";
 import { LiveService } from "../live/live.service";
 import { DriftService } from "../drift/drift.service";
 import { SfccPublishService } from "../publish/sfcc-publish.service";
+import { RestoreService } from "../restore/restore.service";
 
-/** Checks every 30 seconds for scheduled changesets and a scheduled drift check that are due. */
+/** Checks every 30 seconds for scheduled changesets, expired ones and a scheduled drift check that are due. */
 @Injectable()
 export class SchedulerService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger("Scheduler");
@@ -15,7 +16,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly changesets: ChangesetsService, private readonly backups: BackupService, private readonly live: LiveService,
-    private readonly drift: DriftService, private readonly sfccPublish: SfccPublishService,
+    private readonly drift: DriftService, private readonly sfccPublish: SfccPublishService, private readonly restore: RestoreService,
   ) {}
 
   onModuleInit() {
@@ -47,6 +48,16 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       }
     } catch (e) {
       this.log.error(`Scheduler run failed: ${e}`);
+    }
+    try {
+      const expired = await this.restore.revertExpired(new Date());
+      if (expired.length) this.live.changed(["changesets"]);
+      for (let run of expired) {
+        if (run.revertChangesetId) this.log.log(`Changeset ${run.id} expired: revert draft ${run.revertChangesetId} created`);
+        else this.log.warn(`Changeset ${run.id} expired, no revert draft: ${run.error}`);
+      }
+    } catch (e) {
+      this.log.error(`Expiry run failed: ${e}`);
     } finally {
       this.running = false;
     }

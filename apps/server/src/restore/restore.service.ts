@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable } from "@nestjs/common";
-import { and, desc, eq, inArray, lte } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lte } from "drizzle-orm";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/types";
 import { changesets, preferenceDefinitions, preferenceValueVersions, secretBlobs, sites } from "../db/schema";
@@ -39,6 +39,9 @@ export interface OverwrittenValue {
   isSecret: boolean;
   lostValue: unknown;
 }
+
+/** What the scheduler did with an expired changeset: the revert draft it created, or why there is none. */
+export interface ExpiryRun { id: string; revertChangesetId: string | null; error?: string }
 
 const OPEN_STATUSES = ["draft", "in_review", "approved"] as const;
 const TEXT_TYPES = new Set(["string", "text", "html", "password", "email", "image"]);
@@ -229,6 +232,37 @@ export class RestoreService {
     if (uncovered) throw new ForbiddenException(`${uncovered} values of this changeset are outside what you can edit, or no longer exist: it can't be reverted in full`);
     const result = opts.dryRun ? preview : await this.plan(actorId, { ...request, dryRun: false });
     return { ...result, overwritten };
+  }
+
+  /**
+   * Published changesets whose expiry has come: each gets a revert draft, created as its author with the usual checks,
+   * that is then approved like any other. Claimed first so two runs can't both act; handled once, even when it fails.
+   */
+  async revertExpired(now = new Date()): Promise<ExpiryRun[]> {
+    const due = await this.db.select().from(changesets).where(and(
+      inArray(changesets.status, ["published", "rolled_back"]), lte(changesets.expiresAt, now), isNull(changesets.expiryHandledAt),
+    ));
+    const runs: ExpiryRun[] = [];
+    for (let expired of due) {
+      let claimed = await this.db.update(changesets).set({ expiryHandledAt: now })
+        .where(and(eq(changesets.id, expired.id), isNull(changesets.expiryHandledAt))).returning({ id: changesets.id });
+      if (!claimed.length) continue;
+      let run = await this.revertOnExpiry(expired);
+      await this.audit.record({ actorId: expired.authorId, action: "changeset.expired", target: expired.id, details: { revertChangesetId: run.revertChangesetId, error: run.error } });
+      runs.push(run);
+    }
+    return runs;
+  }
+
+  private async revertOnExpiry({ id, authorId, status }: typeof changesets.$inferSelect): Promise<ExpiryRun> {
+    if (status === "rolled_back") return { id, revertChangesetId: null, error: "Already rolled back: nothing to revert" };
+    try {
+      const plan = await this.revert(authorId, id, { dryRun: false });
+      if (!plan.changesetId) return { id, revertChangesetId: null, error: "The values are already as they were before it: nothing to revert" };
+      return { id, revertChangesetId: plan.changesetId };
+    } catch (error) {
+      return { id, revertChangesetId: null, error: (error as Error).message };
+    }
   }
 
   /** The values held in a backup file. */

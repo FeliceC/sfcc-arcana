@@ -43,6 +43,9 @@ const SENTENCES: Record<WebhookEvent, Sentence> & Partial<Record<string, Sentenc
     : [changeset, ` was published as scheduled${values}`],
   "changeset.scheduled_failed": ({ changeset }) => ["The scheduled publication of ", changeset, " failed"],
   "changeset.rolled_back": ({ actor, changeset }) => [`${actor} rolled back `, changeset, " by publishing its revert"],
+  "changeset.expired": ({ changeset, data }) => data.revertChangesetId
+    ? [changeset, " expired: a draft that reverts it was created, for its author to submit"]
+    : [changeset, ` expired, but no revert draft was created: ${text(data.error)}`],
   "changeset.revert_created": ({ actor, changeset, values }) => [`${actor} created `, changeset, ` to undo a published changeset${values}`],
   "changeset.pushed": ({ actor, changeset, values }) => [`${actor} sent `, changeset, ` to SFCC${values}`],
   "changeset.push_failed": ({ actor, changeset }) => [`${actor} could not send `, changeset, " to SFCC"],
