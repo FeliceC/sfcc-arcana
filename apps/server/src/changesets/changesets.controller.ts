@@ -118,6 +118,12 @@ export class ChangesetsController {
     return this.svc.schedule(u.id, id, new Date(b.at), b.environmentIds);
   }
 
+  @Put(":id/expiry")
+  setExpiry(@CurrentUser() u: SessionUser, @Param("id") id: string, @Body() body: unknown) {
+    const b = parse(z.object({ expiresAt: z.string().datetime({ offset: true }).nullable() }), body);
+    return this.svc.setExpiry(u.id, id, b.expiresAt ? new Date(b.expiresAt) : null);
+  }
+
   @Post(":id/wait-for-release")
   waitForRelease(@CurrentUser() u: SessionUser, @Param("id") id: string, @Body() body: unknown) {
     const b = parse(z.object({ tag: ReleaseTag, environmentId: z.string().uuid() }), body);

@@ -23,6 +23,8 @@ export interface Changeset {
   pushEnvironmentIds?: string[]; pushErrors?: { environment: string; error: string }[] | null;
   /** Waits for this release tag on its one push connection instead of a time. */
   releaseTag?: string | null;
+  /** Once published, a revert draft is created at this time; expiryHandledAt is when that ran. */
+  expiresAt?: string | null; expiryHandledAt?: string | null;
   /** Set when an assistant created it, e.g. "mcp:Claude Code". */
   proposedVia?: string | null;
   revertsChangesetId?: string | null;
@@ -195,6 +197,7 @@ export const api = {
   publish: (id: string) => call<Changeset>("POST", `/changesets/${id}/publish`),
   schedule: (id: string, at: string, environmentIds: string[]) => call<Changeset>("POST", `/changesets/${id}/schedule`, { at, environmentIds }),
   waitForRelease: (id: string, tag: string, environmentId: string) => call<Changeset>("POST", `/changesets/${id}/wait-for-release`, { tag, environmentId }),
+  setExpiry: (id: string, expiresAt: string | null) => call<Changeset>("PUT", `/changesets/${id}/expiry`, { expiresAt }),
   unschedule: (id: string) => call<Changeset>("POST", `/changesets/${id}/unschedule`),
   suggestions: (id: string) => call<Suggestion[]>("GET", `/changesets/${id}/suggestions`),
   suggest: (id: string, body: SuggestionInput) => call<Suggestion>("POST", `/changesets/${id}/suggestions`, body),

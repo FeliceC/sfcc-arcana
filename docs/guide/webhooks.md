@@ -9,7 +9,7 @@ When something happens in sfcc-arcana, every outgoing webhook subscribed to that
 
 | Group | Events |
 | --- | --- |
-| Changesets | `changeset.created`, `changeset.item_set`, `changeset.items_set`, `changeset.items_imported`, `changeset.items_removed`, `changeset.submitted`, `changeset.approved`, `changeset.rejected`, `changeset.discarded`, `changeset.suggested`, `changeset.suggestion_applied`, `changeset.suggestion_dismissed`, `changeset.scheduled`, `changeset.waiting_for_release`, `changeset.unscheduled`, `changeset.published`, `changeset.scheduled_published`, `changeset.scheduled_failed` |
+| Changesets | `changeset.created`, `changeset.item_set`, `changeset.items_set`, `changeset.items_imported`, `changeset.items_removed`, `changeset.submitted`, `changeset.approved`, `changeset.rejected`, `changeset.discarded`, `changeset.suggested`, `changeset.suggestion_applied`, `changeset.suggestion_dismissed`, `changeset.scheduled`, `changeset.waiting_for_release`, `changeset.unscheduled`, `changeset.published`, `changeset.scheduled_published`, `changeset.scheduled_failed`, `changeset.expired` |
 | SFCC | `changeset.pushed`, `changeset.push_failed`, `drift.checked`, `drift.detected` (differences found: connection and counts, never values) |
 | Import | `import.analyzed` (an analysis someone asked for), `import.xml` (an import), `import.baseline` |
 | Backups | `backup.created`, `backup.restored`, `backup.deleted`, `restore.changeset_created` |

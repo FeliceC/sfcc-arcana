@@ -1,7 +1,7 @@
 import {
   BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException,
 } from "@nestjs/common";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { and, arrayContains, count, desc, eq, inArray, isNotNull, lte, max, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { batches } from "../db/batch";
@@ -11,11 +11,12 @@ import {
   approvalPolicies, approvals, changesetItems, changesets, environments, preferenceDefinitions,
   preferenceValueVersions, secretBlobs, users,
 } from "../db/schema";
-import { grantAllows, PermissionsService, type Scope } from "../permissions/permissions.service";
+import { grantAllows, PermissionsService } from "../permissions/permissions.service";
 import { AuditService } from "../audit/audit.service";
 import { KEYRING } from "../crypto/tokens";
 import { encryptSecret, type Keyring } from "../crypto/secrets";
 import { invalidValuesMessage, valueProblem } from "../values/validate-value";
+import { effectivePolicy, hashItems } from "./approval-rules";
 
 export interface ItemInput {
   siteId: string;
@@ -27,7 +28,6 @@ export interface ItemInput {
 
 type Changeset = typeof changesets.$inferSelect;
 type Item = typeof changesetItems.$inferSelect;
-type Policy = typeof approvalPolicies.$inferSelect;
 
 /** What sending a published changeset to one SFCC connection gave, by connection name. */
 export interface PushOutcome { environment: string; ok: boolean; error?: string }
@@ -46,31 +46,6 @@ const valueKeyOf = (item: Pick<Item, "siteId" | "definitionId" | "instanceType" 
 
 export const secretAad = (siteId: string, definitionId: string, instanceType: string, locale: string) =>
   `pref:${siteId}:${definitionId}:${instanceType}:${locale}`;
-
-const DEFAULT_REQUIRED = Number(process.env.ARCANA_DEFAULT_REQUIRED_APPROVALS ?? "1");
-
-export function policyMatches(p: Policy, s: Required<Pick<Scope, "siteId" | "groupId" | "instanceType">>): boolean {
-  return (!p.siteId || p.siteId === s.siteId)
-    && (!p.groupId || p.groupId === s.groupId)
-    && (!p.instanceType || p.instanceType === s.instanceType);
-}
-
-/** Most restrictive rule wins: highest approval count, self-approval only if every matching policy allows it. */
-export function effectivePolicy(policies: Policy[], scopes: Required<Pick<Scope, "siteId" | "groupId" | "instanceType">>[]) {
-  const matching = policies.filter((p) => scopes.some((s) => policyMatches(p, s)));
-  if (matching.length === 0) return { required: DEFAULT_REQUIRED, allowSelf: false };
-  return {
-    required: Math.max(...matching.map((p) => p.requiredApprovals)),
-    allowSelf: matching.every((p) => p.allowSelfApproval),
-  };
-}
-
-export function hashItems(items: Item[]): string {
-  const norm = items
-    .map((i) => [i.siteId, i.definitionId, i.instanceType, i.locale, i.valueSecretId ?? null, i.valuePlain ?? null])
-    .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
-  return createHash("sha256").update(JSON.stringify(norm)).digest("hex");
-}
 
 @Injectable()
 export class ChangesetsService {
@@ -228,6 +203,17 @@ export class ChangesetsService {
     return n;
   }
 
+  /** When the published values are undone: a revert draft is created then. Null clears it. Same effect as an edit: back to draft. */
+  async setExpiry(actorId: string, changesetId: string, expiresAt: Date | null): Promise<Changeset> {
+    const cs = await this.get(changesetId);
+    if (cs.authorId !== actorId) throw new ForbiddenException("Only the author can set the expiry");
+    if (cs.status !== "draft" && cs.status !== "rejected") throw new ConflictException("The expiry can only change on a draft or a rejected changeset");
+    if (expiresAt && expiresAt.getTime() <= Date.now()) throw new BadRequestException("The expiry must be in the future");
+    const [updated] = await this.db.update(changesets).set({ ...BACK_TO_DRAFT, expiresAt }).where(eq(changesets.id, changesetId)).returning();
+    await this.audit.record({ actorId, action: "changeset.expiry_set", target: changesetId, details: { expiresAt: expiresAt?.toISOString() ?? null } });
+    return updated!;
+  }
+
   /** Throws away an unpublished changeset: its items, their encrypted values and its approvals. */
   async discard(actorId: string, changesetId: string): Promise<void> {
     const cs = await this.get(changesetId);
@@ -252,7 +238,7 @@ export class ChangesetsService {
     const policy = effectivePolicy(await this.db.select().from(approvalPolicies), await this.scopesOf(items));
     const status = policy.required === 0 ? "approved" : "in_review";
     const [updated] = await this.db.update(changesets)
-      .set({ status, contentHash: hashItems(items) })
+      .set({ status, contentHash: hashItems(items, cs.expiresAt) })
       .where(eq(changesets.id, changesetId)).returning();
     await this.audit.record({ actorId, action: "changeset.submitted", target: changesetId, details: { status } });
     return updated!;
@@ -262,7 +248,7 @@ export class ChangesetsService {
     const cs = await this.get(changesetId);
     if (cs.status !== "in_review") throw new ConflictException(`Changeset is ${cs.status}`);
     const items = await this.items(changesetId);
-    const hash = hashItems(items);
+    const hash = hashItems(items, cs.expiresAt);
     if (hash !== cs.contentHash) throw new ConflictException("Changeset changed since submission");
     const scopes = await this.scopesOf(items);
     if (!(await this.perms.canAll(actorId, "approve", scopes))) {
@@ -291,7 +277,8 @@ export class ChangesetsService {
     const cs = await this.get(changesetId);
     if (cs.status !== "approved") throw new ConflictException(`Changeset is ${cs.status}`);
     const items = await this.items(changesetId);
-    if (hashItems(items) !== cs.contentHash) throw new ConflictException("Changeset changed since approval");
+    if (hashItems(items, cs.expiresAt) !== cs.contentHash) throw new ConflictException("Changeset changed since approval");
+    if (cs.expiresAt && cs.expiresAt.getTime() <= Date.now()) throw new ConflictException("This changeset expired before it was published");
     if (!(await this.perms.canAll(actorId, "publish", await this.scopesOf(items)))) {
       throw new ForbiddenException("Publish permission is required on every preference in the changeset");
     }
@@ -328,6 +315,7 @@ export class ChangesetsService {
     const cs = await this.get(changesetId);
     if (cs.status !== "approved") throw new ConflictException("Only approved changesets can be scheduled");
     if (Number.isNaN(at.getTime()) || at.getTime() < Date.now() + 60_000) throw new BadRequestException("Pick a time at least one minute from now");
+    if (cs.expiresAt && at.getTime() >= cs.expiresAt.getTime()) throw new BadRequestException("Pick a time before the changeset expires");
     if (!(await this.perms.canAll(actorId, "publish", await this.scopesOf(await this.items(changesetId))))) {
       throw new ForbiddenException("Publish permission is required on every preference in the changeset");
     }
