@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useChanged } from "./live";
 import {
   api, can, type Changeset, type ChangesetItem, type CurrentValue,
-  type Definition, type Grant, type Policy, type Site, type Suggestion, type User,
+  type Definition, type Grant, type Policy, type SfccSendState, type Site, type Suggestion, type User,
 } from "./api";
 import { useI18n, formatDate } from "./i18n";
 import { Avatar, Chip, SideItem, Win, ago, type ChipKind } from "./ui";
@@ -160,7 +160,7 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
       <ReviewBar changeset={cs} itemCount={items.length} me={me} grants={grants} permissions={permissions} busy={busy} act={act}
         comment={comment} setComment={setComment} when={when} setWhen={setWhen} onDiscard={discard}
         revertAction={<RevertAction changesetId={cs.id} defs={defs} sites={sites} toast={toast} />} />
-      {cs.status === "published" && <SfccSend changesetId={cs.id} mayPublish={permissions.mayPublish} toast={toast} />}
+      {cs.status === "published" && <SfccSend changesetId={cs.id} pushErrors={cs.pushErrors ?? []} mayPublish={permissions.mayPublish} toast={toast} />}
       <ReviewList csId={cs.id} contentHash={cs.contentHash ?? null} items={items} current={current} defs={defs} sites={sites}
         canEdit={mine && !isFinal(cs)}
         onRemove={(ids) => act(() => api.removeItems(id, ids), t("rl.removed", { n: ids.length }))}
@@ -229,6 +229,11 @@ function ApprovedActions({ changeset, me, grants, mayPublish, busy, act, when, s
   const { t, locale } = useI18n();
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [earliestSchedule] = useState(() => toLocalInput(new Date(Date.now() + 2 * 60_000)));
+  const [targets, setTargets] = useState<SfccSendState["targets"]>([]);
+  const [chosenTargets, setChosenTargets] = useState<string[]>([]);
+  useEffect(() => { api.sfccSends(changeset.id).then((state) => setTargets(state.targets)).catch(() => undefined); }, [changeset.id]);
+  const toggleTarget = (id: string) => setChosenTargets((chosen) => chosen.includes(id) ? chosen.filter((other) => other !== id) : [...chosen, id]);
+  const scheduledTargets = targets.filter((target) => changeset.pushEnvironmentIds?.includes(target.id)).map((target) => target.name);
   return (
     <>
       {mayPublish && !changeset.scheduledAt && (
@@ -240,7 +245,17 @@ function ApprovedActions({ changeset, me, grants, mayPublish, busy, act, when, s
             <input className="input" type="datetime-local" value={when} min={earliestSchedule}
               onChange={(e) => setWhen(e.target.value)} />
           </label>
-          <button className="btn" disabled={busy || !when} onClick={() => act(() => api.schedule(changeset.id, new Date(when).toISOString()), t("cs.schedToast"))}>{t("cs.schedule")}</button>
+          {targets.length > 0 && (
+            <span className="checks" title={t("cs.schedTargetsHint")}>
+              <span className="muted">{t("cs.schedTargets")}</span>
+              {targets.map((target) => (
+                <label key={target.id} className="check">
+                  <input type="checkbox" checked={chosenTargets.includes(target.id)} onChange={() => toggleTarget(target.id)} />{target.name}
+                </label>
+              ))}
+            </span>
+          )}
+          <button className="btn" disabled={busy || !when} onClick={() => act(() => api.schedule(changeset.id, new Date(when).toISOString(), chosenTargets), t("cs.schedToast"))}>{t("cs.schedule")}</button>
           <span className="hint">{t("cs.schedTz", { tz: timeZone })}</span>
         </>
       )}
@@ -249,6 +264,7 @@ function ApprovedActions({ changeset, me, grants, mayPublish, busy, act, when, s
           <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3l2 1.5" /></svg>
           <div>
             <strong>{t("cs.schedFor", { at: formatDate(changeset.scheduledAt, locale) })}</strong>
+            {scheduledTargets.length > 0 && <div>{t("cs.schedSendsTo", { list: scheduledTargets.join(", ") })}</div>}
             <div className="hint">{t("cs.schedHow", { tz: timeZone })}</div>
           </div>
           {(changeset.scheduledBy === me.id || can(grants, "admin")) && (

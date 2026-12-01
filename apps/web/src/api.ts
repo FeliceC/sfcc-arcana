@@ -19,6 +19,8 @@ export interface Changeset {
   id: string; title: string; authorId: string; author?: string; status: Status;
   contentHash: string | null; createdAt: string; itemCount?: number;
   scheduledAt?: string | null; scheduledBy?: string | null; scheduleError?: string | null;
+  /** SFCC connections a scheduled publication is then sent to, and the ones the last scheduled send failed on. */
+  pushEnvironmentIds?: string[]; pushErrors?: { environment: string; error: string }[] | null;
   /** Set when an assistant created it, e.g. "mcp:Claude Code". */
   proposedVia?: string | null;
   revertsChangesetId?: string | null;
@@ -189,7 +191,7 @@ export const api = {
   review: (id: string, decision: "approved" | "rejected", comment?: string) =>
     call<Changeset>("POST", `/changesets/${id}/review`, { decision, comment }),
   publish: (id: string) => call<Changeset>("POST", `/changesets/${id}/publish`),
-  schedule: (id: string, at: string) => call<Changeset>("POST", `/changesets/${id}/schedule`, { at }),
+  schedule: (id: string, at: string, environmentIds: string[]) => call<Changeset>("POST", `/changesets/${id}/schedule`, { at, environmentIds }),
   unschedule: (id: string) => call<Changeset>("POST", `/changesets/${id}/unschedule`),
   suggestions: (id: string) => call<Suggestion[]>("GET", `/changesets/${id}/suggestions`),
   suggest: (id: string, body: SuggestionInput) => call<Suggestion>("POST", `/changesets/${id}/suggestions`, body),
