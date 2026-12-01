@@ -62,6 +62,7 @@ export function App() {
 }
 
 function Shell() {
+  const { t } = useI18n();
   const [phase, setPhase] = useState<"loading" | "setup" | "login" | "ready">("loading");
   const [me, setMe] = useState<User | null>(null);
   const [grants, setGrants] = useState<Grant[]>([]);
@@ -132,9 +133,10 @@ function Shell() {
 
   return (
     <div className="shell">
+      <a className="skip-link" href="#main-content" onClick={(e) => { e.preventDefault(); document.getElementById("main-content")?.focus(); }}>{t("nav.skipToContent")}</a>
       <Sidebar hash={hash} navigate={navigate} me={me} grants={grants} sites={sites} currentSite={currentSite}
         inReview={inReview} driftAlerts={driftAlerts} demo={demo} onLogout={async () => { await api.logout(); live.stop(); setMe(null); setPhase("login"); }} />
-      <main className="main">
+      <main className="main" id="main-content" tabIndex={-1}>
         <BulkOperationBanner />
         <Presence sites={sites} defs={defs} hash={hash} navigate={navigate} />
         <SectionView section={section} id={id} site={site} me={me} grants={grants} sites={sites} defs={defs} draft={draft}

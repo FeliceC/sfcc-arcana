@@ -98,7 +98,7 @@ function Outgoing({ run }: { run: Run }) {
       <section className="panel" style={{ marginTop: 22 }}>
         <b>{t("wh.networks")}</b>
         <p className="hint">{t("wh.networksHint")}</p>
-        <textarea className="input mono" rows={3} value={networks} placeholder={"n8n.internal\n10.0.4.0/24"} onChange={(e) => setNetworks(e.target.value)} />
+        <textarea className="input mono" rows={3} aria-label={t("wh.networks")} value={networks} placeholder={"n8n.internal\n10.0.4.0/24"} onChange={(e) => setNetworks(e.target.value)} />
         <div className="row"><button className="btn" onClick={() => run(async () => { await api.saveWebhookNetworks(networks.split("\n")); await load(); }, t("wh.networksSaved"))}>{t("common.save")}</button></div>
       </section>
       <p className="note">{t("wh.signature")}</p>
