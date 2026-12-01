@@ -101,28 +101,30 @@ export function Preferences({ site, sites, defs, me, grants, draft, onDraftChang
       {values === null ? <p className="muted">{t("common.loading")}</p> : groups.map(([group, list]) => (
         <section className="group" key={group}>
           <header><h2>{group}</h2><span className="mono muted">{list.length}</span></header>
-          <table className="matrix">
-            <thead><tr><th className="attr">{t("prefs.preference")}</th>{INSTANCES.map((i) => <th key={i}>{t(`inst.${i}`)}</th>)}</tr></thead>
-            <tbody>
-              {list.map((d) => (
-                <tr key={d.id}>
-                  <td className="attr-cell">
-                    <button onClick={() => setHistory({ def: d, instance: "production" })} title={t("prefs.showHistory")}>{d.attributeId}</button>
-                    {d.displayName && d.displayName !== d.attributeId && <span className="attr-label" title={d.description ?? undefined}>{d.displayName}</span>}
-                    <span className="type">{d.valueType}{d.isSecret ? ` · ${t("prefs.secret")}` : ""}</span>
-                  </td>
-                  {INSTANCES.map((i) => {
-                    const k = keyOf(d.id, i);
-                    return (
-                      <PreferenceCell key={i} definition={d} instanceLabel={t(`inst.${i}`)} current={current.get(k)} pending={pending.get(k)} peers={peersAt.get(k) ?? []}
-                        editable={can(grants, "edit", { siteId: site.id, groupId: d.groupId, instanceType: i })} isEditing={editing === k}
-                        onEdit={() => setEditing(k)} onCancel={() => setEditing(null)} onSave={(v) => save(d, i, v)} />
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="matrix-scroll">
+            <table className="matrix">
+              <thead><tr><th className="attr">{t("prefs.preference")}</th>{INSTANCES.map((i) => <th key={i}>{t(`inst.${i}`)}</th>)}</tr></thead>
+              <tbody>
+                {list.map((d) => (
+                  <tr key={d.id}>
+                    <td className="attr-cell">
+                      <button onClick={() => setHistory({ def: d, instance: "production" })} title={t("prefs.showHistory")}>{d.attributeId}</button>
+                      {d.displayName && d.displayName !== d.attributeId && <span className="attr-label" title={d.description ?? undefined}>{d.displayName}</span>}
+                      <span className="type">{d.valueType}{d.isSecret ? ` · ${t("prefs.secret")}` : ""}</span>
+                    </td>
+                    {INSTANCES.map((i) => {
+                      const k = keyOf(d.id, i);
+                      return (
+                        <PreferenceCell key={i} definition={d} instanceLabel={t(`inst.${i}`)} current={current.get(k)} pending={pending.get(k)} peers={peersAt.get(k) ?? []}
+                          editable={can(grants, "edit", { siteId: site.id, groupId: d.groupId, instanceType: i })} isEditing={editing === k}
+                          onEdit={() => setEditing(k)} onCancel={() => setEditing(null)} onSave={(v) => save(d, i, v)} />
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       ))}
       {draft && draft.items.length > 0 && (

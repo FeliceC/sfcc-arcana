@@ -616,6 +616,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .rail-menu { display: grid; }
   .rail-body { display: none; }
   .rail[data-menu-open="true"] .rail-body { display: flex; flex-direction: column; gap: 18px; padding: 14px 0 6px; }
+  .matrix-scroll { overflow-x: auto; border-radius: 14px; }
+  .matrix { overflow: visible; min-width: 600px; }
+  .matrix th.attr { width: 180px; }
+  .matrix th.attr, .matrix td.attr-cell { position: sticky; left: 0; z-index: 1; box-shadow: 1px 0 0 var(--line); }
+  .matrix td.attr-cell { background: var(--surface); }
+  .attr-cell button { overflow-wrap: anywhere; }
 }
 
 /* approval rules: same tree as permissions, environments as branches, a gate of approvers on each */
