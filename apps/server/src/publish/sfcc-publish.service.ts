@@ -145,7 +145,7 @@ export class SfccPublishService {
     const sent = await this.db.select().from(publications).where(eq(publications.changesetId, changesetId)).orderBy(desc(publications.startedAt));
     const targets = (await this.db.select().from(environments))
       .filter((e) => e.writable && e.credentialsSecretId && WRITTEN_ON[e.kind].length)
-      .map((e) => ({ id: e.id, name: e.name, kind: e.kind, receives: WRITTEN_ON[e.kind] }));
+      .map((e) => ({ id: e.id, name: e.name, kind: e.kind, receives: WRITTEN_ON[e.kind], lastTestOk: e.lastTestOk }));
     return { publications: sent, targets };
   }
 }

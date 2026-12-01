@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useChanged } from "./live";
 import {
   api, can, type Changeset, type ChangesetItem, type CurrentValue,
-  type Definition, type Grant, type Policy, type SfccSendState, type Site, type Suggestion, type User,
+  type Definition, type Grant, type Policy, type Site, type Suggestion, type User,
 } from "./api";
 import { useI18n, formatDate } from "./i18n";
 import { Avatar, Chip, SideItem, Win, ago, type ChipKind } from "./ui";
@@ -10,6 +10,7 @@ import { ReviewList } from "./ReviewList";
 import { SfccSend } from "./SfccSend";
 import { ItemSuggestions, OpenSuggestionsChip, valueKey } from "./Suggestions";
 import { RevertAction, RevertLinks } from "./Revert";
+import { ApprovedActions, toLocalInput } from "./PublishActions";
 
 
 type CsFilter = "open" | "mine" | "approved" | "scheduled" | "published" | "all";
@@ -29,7 +30,8 @@ function csMatches(c: Changeset, f: CsFilter, me: User) {
 export function statusChip(c: Changeset): ChipKind {
   if (c.scheduledAt || c.releaseTag) return "work";
   if (c.status === "in_review") return "you";
-  if (c.status === "approved" || c.status === "published") return "done";
+  if (c.status === "approved") return "work";
+  if (c.status === "published") return "done";
   if (c.status === "rejected") return "bad";
   return "plain";
 }
@@ -118,7 +120,6 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [comment, setComment] = useState("");
-  const [when, setWhen] = useState(() => toLocalInput(nextHour()));
   const { t, locale } = useI18n();
   const [policies, setPolicies] = useState<Policy[]>([]);
   useEffect(() => { api.policies().then(setPolicies).catch(() => {}); }, []);
@@ -163,8 +164,8 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
       <ExpiryNote changeset={cs} mine={mine} />
       <RevertLinks changeset={cs} defs={defs} sites={sites} />
       {error && <p className="error" style={{ marginTop: 14 }}>{error}</p>}
-      <ReviewBar changeset={cs} itemCount={items.length} me={me} grants={grants} permissions={permissions} busy={busy} act={act}
-        comment={comment} setComment={setComment} when={when} setWhen={setWhen} onDiscard={discard}
+      <ReviewBar changeset={cs} items={items} me={me} grants={grants} permissions={permissions} busy={busy} act={act}
+        comment={comment} setComment={setComment} onDiscard={discard}
         revertAction={<RevertAction changesetId={cs.id} defs={defs} sites={sites} toast={toast} />} />
       {cs.status === "published" && <SfccSend changesetId={cs.id} pushErrors={cs.pushErrors ?? []} mayPublish={permissions.mayPublish} toast={toast} />}
       <ReviewList csId={cs.id} contentHash={cs.contentHash ?? null} items={items} current={current} defs={defs} sites={sites}
@@ -211,10 +212,9 @@ function ExpiryNote({ changeset, mine }: { changeset: Changeset; mine: boolean }
   return <p className="note bad">{t("cs.expiredNoRevert", { at })}</p>;
 }
 
-function ReviewBar({ changeset, itemCount, me, grants, permissions, busy, act, comment, setComment, when, setWhen, onDiscard, revertAction }: {
-  changeset: Changeset; itemCount: number; me: User; grants: Grant[]; permissions: ReturnType<typeof reviewPermissions>;
-  busy: boolean; act: RunAction; comment: string; setComment: (comment: string) => void;
-  when: string; setWhen: (when: string) => void; onDiscard: () => void; revertAction: ReactNode;
+function ReviewBar({ changeset, items, me, grants, permissions, busy, act, comment, setComment, onDiscard, revertAction }: {
+  changeset: Changeset; items: ChangesetItem[]; me: User; grants: Grant[]; permissions: ReturnType<typeof reviewPermissions>;
+  busy: boolean; act: RunAction; comment: string; setComment: (comment: string) => void; onDiscard: () => void; revertAction: ReactNode;
 }) {
   const { t } = useI18n();
   const mine = changeset.authorId === me.id;
@@ -222,15 +222,15 @@ function ReviewBar({ changeset, itemCount, me, grants, permissions, busy, act, c
     <div className="actions review-bar">
       {mine && isEditable(changeset) && (
         <>
-          <button className="btn primary" disabled={busy || itemCount === 0} onClick={() => act(() => api.submit(changeset.id), t("cs.submitted"))}>{t("cs.submit")}</button>
+          <button className="btn primary" disabled={busy || items.length === 0} onClick={() => act(() => api.submit(changeset.id), t("cs.submitted"))}>{t("cs.submit")}</button>
           <ExpiryField changeset={changeset} busy={busy} act={act} />
         </>
       )}
       {changeset.status === "in_review" && <InReviewActions id={changeset.id} permissions={permissions} busy={busy} act={act} comment={comment} setComment={setComment} />}
-      {changeset.status === "approved" && <ApprovedActions changeset={changeset} me={me} grants={grants} mayPublish={permissions.mayPublish} busy={busy} act={act} when={when} setWhen={setWhen} />}
+      {changeset.status === "approved" && <ApprovedActions changeset={changeset} items={items} me={me} grants={grants} mayPublish={permissions.mayPublish} busy={busy} act={act} />}
       {changeset.status === "published" && <span className="muted">{t("cs.publishedNote")}</span>}
       {changeset.status === "published" && !changeset.revertedBy && can(grants, "restore") && revertAction}
-      {!isFinal(changeset) && (mine || can(grants, "admin")) && (
+      {!isFinal(changeset) && !changeset.scheduledAt && !changeset.releaseTag && (mine || can(grants, "admin")) && (
         <button className="btn ghost danger-text push-right" disabled={busy} onClick={onDiscard}>{t("rl.discard")}</button>
       )}
     </div>
@@ -257,103 +257,4 @@ function InReviewActions({ id, permissions, busy, act, comment, setComment }: {
       {!mayApproveScope && <span className="muted">{t("cs.waitingApprover")}</span>}
     </>
   );
-}
-
-function ApprovedActions({ changeset, me, grants, mayPublish, busy, act, when, setWhen }: {
-  changeset: Changeset; me: User; grants: Grant[]; mayPublish: boolean; busy: boolean; act: RunAction; when: string; setWhen: (when: string) => void;
-}) {
-  const { t, locale } = useI18n();
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const [earliestSchedule] = useState(() => toLocalInput(new Date(Date.now() + 2 * 60_000)));
-  const [targets, setTargets] = useState<SfccSendState["targets"]>([]);
-  const [chosenTargets, setChosenTargets] = useState<string[]>([]);
-  useEffect(() => { api.sfccSends(changeset.id).then((state) => setTargets(state.targets)).catch(() => undefined); }, [changeset.id]);
-  const toggleTarget = (id: string) => setChosenTargets((chosen) => chosen.includes(id) ? chosen.filter((other) => other !== id) : [...chosen, id]);
-  const scheduledTargets = targets.filter((target) => changeset.pushEnvironmentIds?.includes(target.id)).map((target) => target.name);
-  return (
-    <>
-      {mayPublish && !changeset.scheduledAt && !changeset.releaseTag && (
-        <>
-          <button className="btn primary" disabled={busy} onClick={() => act(() => api.publish(changeset.id), t("cs.publishedToast"))}>{t("cs.publish")}</button>
-          <span className="actions-sep" aria-hidden="true" />
-          <label className="sched">
-            <span>{t("cs.schedLabel")}</span>
-            <input className="input" type="datetime-local" value={when} min={earliestSchedule}
-              onChange={(e) => setWhen(e.target.value)} />
-          </label>
-          {targets.length > 0 && (
-            <span className="checks" title={t("cs.schedTargetsHint")}>
-              <span className="muted">{t("cs.schedTargets")}</span>
-              {targets.map((target) => (
-                <label key={target.id} className="check">
-                  <input type="checkbox" checked={chosenTargets.includes(target.id)} onChange={() => toggleTarget(target.id)} />{target.name}
-                </label>
-              ))}
-            </span>
-          )}
-          <button className="btn" disabled={busy || !when} onClick={() => act(() => api.schedule(changeset.id, new Date(when).toISOString(), chosenTargets), t("cs.schedToast"))}>{t("cs.schedule")}</button>
-          <span className="hint">{t("cs.schedTz", { tz: timeZone })}</span>
-        </>
-      )}
-      {changeset.scheduledAt && (
-        <div className="sched-box">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3l2 1.5" /></svg>
-          <div>
-            <strong>{t("cs.schedFor", { at: formatDate(changeset.scheduledAt, locale) })}</strong>
-            {scheduledTargets.length > 0 && <div>{t("cs.schedSendsTo", { list: scheduledTargets.join(", ") })}</div>}
-            <div className="hint">{t("cs.schedHow", { tz: timeZone })}</div>
-          </div>
-          {(changeset.scheduledBy === me.id || can(grants, "admin")) && (
-            <button className="btn" disabled={busy} onClick={() => act(() => api.unschedule(changeset.id), t("cs.unschedToast"))}>{t("cs.unschedule")}</button>
-          )}
-        </div>
-      )}
-      <ReleaseWait changeset={changeset} targets={targets} mayPublish={mayPublish} mayCancel={changeset.scheduledBy === me.id || can(grants, "admin")} busy={busy} act={act} />
-      {!mayPublish && <span className="muted">{t("cs.waitingPublisher")}</span>}
-    </>
-  );
-}
-
-/** Instead of a time: publish and send when a release with this tag is deployed on one SFCC connection. */
-function ReleaseWait({ changeset, targets, mayPublish, mayCancel, busy, act }: {
-  changeset: Changeset; targets: SfccSendState["targets"]; mayPublish: boolean; mayCancel: boolean; busy: boolean; act: RunAction;
-}) {
-  const { t } = useI18n();
-  const [tag, setTag] = useState("");
-  const [environmentId, setEnvironmentId] = useState("");
-  if (changeset.releaseTag) {
-    const connection = targets.find((target) => changeset.pushEnvironmentIds?.includes(target.id))?.name ?? "";
-    return (
-      <div className="sched-box">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13V3l10 5z" /></svg>
-        <div>
-          <strong>{t("cs.releaseWaits", { tag: changeset.releaseTag, connection })}</strong>
-          <div className="hint">{t("cs.releaseHow")}</div>
-        </div>
-        {mayCancel && <button className="btn" disabled={busy} onClick={() => act(() => api.unschedule(changeset.id), t("cs.unschedToast"))}>{t("cs.unschedule")}</button>}
-      </div>
-    );
-  }
-  if (!mayPublish || changeset.scheduledAt || targets.length === 0) return null;
-  const chosenConnection = environmentId || targets[0]!.id;
-  return (
-    <>
-      <span className="actions-sep" aria-hidden="true" />
-      <label className="sched">
-        <span>{t("cs.releaseLabel")}</span>
-        <input className="input" value={tag} placeholder="v24.3.0" maxLength={100} onChange={(e) => setTag(e.target.value.trim())} />
-      </label>
-      <select className="input" style={{ width: "auto" }} aria-label={t("cs.releaseConnection")} value={chosenConnection} onChange={(e) => setEnvironmentId(e.target.value)}>
-        {targets.map((target) => <option key={target.id} value={target.id}>{target.name}</option>)}
-      </select>
-      <button className="btn" disabled={busy || !tag} onClick={() => act(() => api.waitForRelease(changeset.id, tag, chosenConnection), t("cs.releaseToast"))}>{t("cs.releaseWait")}</button>
-    </>
-  );
-}
-
-function nextHour() { const d = new Date(Date.now() + 60 * 60_000); d.setMinutes(0, 0, 0); return d; }
-/** A Date as the value of a datetime-local input, in the browser's time zone. */
-function toLocalInput(d: Date) {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
