@@ -75,7 +75,7 @@ export class ChangesetsService {
     const [row] = await this.db.select({ c: changesets, author: users.displayName }).from(changesets)
       .innerJoin(users, eq(users.id, changesets.authorId)).where(eq(changesets.id, id));
     if (!row) throw new NotFoundException("Changeset not found");
-    const [revert] = await this.db.select({ id: changesets.id, title: changesets.title }).from(changesets)
+    const [revert] = await this.db.select({ id: changesets.id, title: changesets.title, status: changesets.status }).from(changesets)
       .where(eq(changesets.revertsChangesetId, id)).orderBy(desc(changesets.createdAt)).limit(1);
     const [reverted] = row.c.revertsChangesetId
       ? await this.db.select({ id: changesets.id, title: changesets.title }).from(changesets).where(eq(changesets.id, row.c.revertsChangesetId))
@@ -208,6 +208,7 @@ export class ChangesetsService {
     const cs = await this.get(changesetId);
     if (cs.authorId !== actorId) throw new ForbiddenException("Only the author can set the expiry");
     if (cs.status !== "draft" && cs.status !== "rejected") throw new ConflictException("The expiry can only change on a draft or a rejected changeset");
+    if (cs.revertsChangesetId) throw new ConflictException("A revert has no expiry: it would revert the revert");
     if (expiresAt && expiresAt.getTime() <= Date.now()) throw new BadRequestException("The expiry must be in the future");
     const [updated] = await this.db.update(changesets).set({ ...BACK_TO_DRAFT, expiresAt }).where(eq(changesets.id, changesetId)).returning();
     await this.audit.record({ actorId, action: "changeset.expiry_set", target: changesetId, details: { expiresAt: expiresAt?.toISOString() ?? null } });

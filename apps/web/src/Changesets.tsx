@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useChanged } from "./live";
 import {
-  api, can, type Changeset, type ChangesetItem, type CurrentValue,
+  api, can, type Changeset, type ChangesetItem,
   type Definition, type Grant, type Policy, type Site, type Suggestion, type User,
 } from "./api";
 import { useI18n, formatDate } from "./i18n";
@@ -11,6 +11,7 @@ import { SfccSend } from "./SfccSend";
 import { ItemSuggestions, OpenSuggestionsChip, valueKey } from "./Suggestions";
 import { RevertAction, RevertLinks } from "./Revert";
 import { ApprovedActions, toLocalInput } from "./PublishActions";
+import { beforeKey, type BeforeValue } from "./ReviewList";
 
 
 type CsFilter = "open" | "mine" | "approved" | "scheduled" | "published" | "all";
@@ -85,12 +86,17 @@ export type RunAction = (fn: () => Promise<unknown>, message: string) => Promise
 
 type ChangesetData = { changeset: Changeset; items: ChangesetItem[]; suggestions: Suggestion[] };
 
-async function loadChangeset(id: string, onData: (data: ChangesetData) => void, onCurrent: (current: Map<string, CurrentValue>) => void) {
+async function loadChangeset(id: string, onData: (data: ChangesetData) => void, onBefore: (before: Map<string, BeforeValue>) => void) {
   const [detail, suggestions] = await Promise.all([api.changeset(id), api.suggestions(id)]);
   onData({ ...detail, suggestions });
+  // Once published, "now" is the changeset itself: compare with what it replaced instead.
+  if (isFinal(detail.changeset)) {
+    onBefore(new Map((await api.valuesBefore(id)).map((v) => [beforeKey(v.siteId, v), v])));
+    return;
+  }
   const siteIds = [...new Set(detail.items.map((item) => item.siteId))];
-  const all = (await Promise.all(siteIds.map((s) => api.values(s)))).flat();
-  onCurrent(new Map(all.map((v) => [`${v.definitionId}|${v.instanceType}|${v.locale}`, v])));
+  const bySite = await Promise.all(siteIds.map(async (siteId) => (await api.values(siteId)).map((v) => [beforeKey(siteId, v), v] as const)));
+  onBefore(new Map(bySite.flat()));
 }
 
 function reviewPermissions({ items, defs, grants, policies, mine }: {
@@ -116,7 +122,7 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
   onChange: () => Promise<void>; toast: (m: string) => void;
 }) {
   const [data, setData] = useState<ChangesetData | null>(null);
-  const [current, setCurrent] = useState<Map<string, CurrentValue>>(new Map());
+  const [current, setCurrent] = useState<Map<string, BeforeValue>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [comment, setComment] = useState("");
@@ -168,7 +174,7 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
         comment={comment} setComment={setComment} onDiscard={discard}
         revertAction={<RevertAction changesetId={cs.id} defs={defs} sites={sites} toast={toast} />} />
       {cs.status === "published" && <SfccSend changesetId={cs.id} pushErrors={cs.pushErrors ?? []} mayPublish={permissions.mayPublish} toast={toast} />}
-      <ReviewList csId={cs.id} contentHash={cs.contentHash ?? null} items={items} current={current} defs={defs} sites={sites}
+      <ReviewList csId={cs.id} contentHash={cs.contentHash ?? null} items={items} before={current} beforeLabel={isFinal(cs) ? t("rl.beforePublished") : t("rl.before")} defs={defs} sites={sites}
         canEdit={mine && !isFinal(cs)}
         onRemove={(ids) => act(() => api.removeItems(id, ids), t("rl.removed", { n: ids.length }))}
         rowFooter={(item, definition) => (
@@ -212,6 +218,12 @@ function ExpiryNote({ changeset, mine }: { changeset: Changeset; mine: boolean }
   return <p className="note bad">{t("cs.expiredNoRevert", { at })}</p>;
 }
 
+const mayRevert = (changeset: Changeset, grants: Grant[]) =>
+  changeset.status === "published" && (!changeset.revertedBy || changeset.revertedBy.status === "rejected") && can(grants, "restore");
+// A scheduled or waiting changeset is cancelled first, then discarded.
+const mayDiscard = (changeset: Changeset, mine: boolean, grants: Grant[]) =>
+  !isFinal(changeset) && !changeset.scheduledAt && !changeset.releaseTag && (mine || can(grants, "admin"));
+
 function ReviewBar({ changeset, items, me, grants, permissions, busy, act, comment, setComment, onDiscard, revertAction }: {
   changeset: Changeset; items: ChangesetItem[]; me: User; grants: Grant[]; permissions: ReturnType<typeof reviewPermissions>;
   busy: boolean; act: RunAction; comment: string; setComment: (comment: string) => void; onDiscard: () => void; revertAction: ReactNode;
@@ -223,14 +235,14 @@ function ReviewBar({ changeset, items, me, grants, permissions, busy, act, comme
       {mine && isEditable(changeset) && (
         <>
           <button className="btn primary" disabled={busy || items.length === 0} onClick={() => act(() => api.submit(changeset.id), t("cs.submitted"))}>{t("cs.submit")}</button>
-          <ExpiryField changeset={changeset} busy={busy} act={act} />
+          {!changeset.revertsChangesetId && <ExpiryField changeset={changeset} busy={busy} act={act} />}
         </>
       )}
       {changeset.status === "in_review" && <InReviewActions id={changeset.id} permissions={permissions} busy={busy} act={act} comment={comment} setComment={setComment} />}
       {changeset.status === "approved" && <ApprovedActions changeset={changeset} items={items} me={me} grants={grants} mayPublish={permissions.mayPublish} busy={busy} act={act} />}
       {changeset.status === "published" && <span className="muted">{t("cs.publishedNote")}</span>}
-      {changeset.status === "published" && !changeset.revertedBy && can(grants, "restore") && revertAction}
-      {!isFinal(changeset) && !changeset.scheduledAt && !changeset.releaseTag && (mine || can(grants, "admin")) && (
+      {mayRevert(changeset, grants) && revertAction}
+      {mayDiscard(changeset, mine, grants) && (
         <button className="btn ghost danger-text push-right" disabled={busy} onClick={onDiscard}>{t("rl.discard")}</button>
       )}
     </div>

@@ -58,10 +58,16 @@ describe("reverting a changeset", () => {
     expect(decryptSecret(blob as SecretBlob, app.keyring, secretAad(site.id, apiKey.id, "development", ""))).toBe("old-key");
 
     await expect(restore.revert(admin.id, original.id, { dryRun: true })).rejects.toThrow(/already open/);
+    expect((await app.changesets.getWithAuthor(original.id)).revertedBy).toMatchObject({ id: revert.id, status: "draft" });
+    await expect(app.changesets.setExpiry(admin.id, revert.id, new Date(Date.now() + 3_600_000))).rejects.toThrow(/revert has no expiry/);
+    const before = await restore.valuesBefore(admin.id, original.id);
+    expect(before.find((v) => v.definitionId === threshold.id)).toMatchObject({ value: 40, secret: false });
+    expect(before.find((v) => v.definitionId === apiKey.id)).toMatchObject({ value: null, secret: true });
+    expect(before.some((v) => v.definitionId === fresh.id)).toBe(false);
     await app.changesets.submit(admin.id, revert.id);
     await app.changesets.publish(admin.id, revert.id);
     expect((await app.changesets.get(original.id)).status).toBe("rolled_back");
-    expect((await app.changesets.getWithAuthor(original.id)).revertedBy).toEqual({ id: revert.id, title: "Revert: Winter promo" });
+    expect((await app.changesets.getWithAuthor(original.id)).revertedBy).toEqual({ id: revert.id, title: "Revert: Winter promo", status: "published" });
     expect((await app.changesets.getWithAuthor(revert.id)).reverts).toEqual({ id: original.id, title: "Winter promo" });
     await expect(restore.revert(admin.id, original.id, { dryRun: true })).rejects.toThrow(/Only a published/);
     await app.close();

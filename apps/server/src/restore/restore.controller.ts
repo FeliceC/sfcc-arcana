@@ -26,6 +26,12 @@ export class RestoreController {
     return this.svc.revert(u.id, parse(z.string().uuid(), id), { dryRun: b.dryRun });
   }
 
+  /** The values a published changeset replaced. */
+  @Get("changeset/:id/before")
+  valuesBefore(@CurrentUser() u: SessionUser, @Param("id") id: string) {
+    return this.svc.valuesBefore(u.id, parse(z.string().uuid(), id));
+  }
+
   /** Later values that reverting the changeset would replace. */
   @Get("changeset/:id/overwrites")
   overwrites(@CurrentUser() u: SessionUser, @Param("id") id: string) {

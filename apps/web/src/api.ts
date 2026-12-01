@@ -29,7 +29,7 @@ export interface Changeset {
   proposedVia?: string | null;
   revertsChangesetId?: string | null;
   /** The latest changeset that reverts this one; only on the detail. */
-  revertedBy?: { id: string; title: string } | null;
+  revertedBy?: { id: string; title: string; status: Status } | null;
   /** The changeset this one reverts; only on the detail. */
   reverts?: { id: string; title: string } | null;
 }
@@ -280,6 +280,7 @@ export const api = {
   pointInTime: (body: RestoreRequest & { at: string }) => call<RestorePlan>("POST", "/restore/point-in-time", body),
   revertChangeset: (id: string, dryRun: boolean) => call<RestorePlan & { overwritten: OverwrittenValue[] }>("POST", `/restore/changeset/${id}`, { dryRun }),
   revertOverwrites: (id: string) => call<OverwrittenValue[]>("GET", `/restore/changeset/${id}/overwrites`),
+  valuesBefore: (id: string) => call<{ siteId: string; definitionId: string; instanceType: InstanceType; locale: string; value: unknown; secret: boolean }[]>("GET", `/restore/changeset/${id}/before`),
 };
 
 export function can(grants: Grant[], action: string, scope: { siteId?: string; groupId?: string; instanceType?: InstanceType } = {}) {

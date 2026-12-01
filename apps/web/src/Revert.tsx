@@ -47,7 +47,10 @@ export function RevertLinks({ changeset, defs, sites }: { changeset: Changeset; 
         <p className="note">{t("rv.reverts")} <a href={`#/changesets/${changeset.reverts.id}`}>{changeset.reverts.title}</a>.</p>
       )}
       {changeset.revertedBy && (
-        <p className="note">{t("rv.revertedBy")} <a href={`#/changesets/${changeset.revertedBy.id}`}>{changeset.revertedBy.title}</a>.</p>
+        <p className="note">
+          {changeset.revertedBy.status === "published" ? t("rv.revertedBy") : t("rv.revertPending", { status: t(`status.${changeset.revertedBy.status}` as MessageKey) })}{" "}
+          <a href={`#/changesets/${changeset.revertedBy.id}`}>{changeset.revertedBy.title}</a>.
+        </p>
       )}
       {pending && <OverwrittenList overwritten={overwritten} defs={defs} sites={sites} />}
     </>
