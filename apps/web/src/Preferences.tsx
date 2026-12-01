@@ -6,7 +6,7 @@ import {
 import { ValueEditor } from "./ValueEditor";
 import { History } from "./History";
 import { CopyInstances } from "./CopyInstances";
-import { useI18n } from "./i18n";
+import { useI18n, formatDate } from "./i18n";
 import { live, useChanged, usePeers, type Peer } from "./live";
 import { initials, tone } from "./ui";
 
@@ -74,7 +74,7 @@ export function Preferences({ site, sites, defs, me, grants, draft, onDraftChang
   async function save(def: Definition, instance: InstanceType, value: unknown) {
     try {
       let id = draft?.changeset.id;
-      if (!id) id = (await api.createChangeset(t("prefs.draftTitle", { name: me.displayName, date: new Date().toLocaleDateString(locale) }))).id;
+      if (!id) id = (await api.createChangeset(t("prefs.draftTitle", { name: me.displayName, date: formatDate(new Date(), locale) }))).id;
       await api.setItem(id, { siteId: site.id, definitionId: def.id, instanceType: instance, value });
       setEditing(null);
       await onDraftChange();
@@ -89,7 +89,7 @@ export function Preferences({ site, sites, defs, me, grants, draft, onDraftChang
       <div className="page-head">
         <div>
           <h1>{site.name}</h1>
-          <p className="mono">{site.sfccSiteId}</p>
+          {site.sfccSiteId !== site.name && <p className="mono">{site.sfccSiteId}</p>}
         </div>
         <div className="head-actions">
           <input className="input search" placeholder={t("prefs.filter")} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={t("prefs.filter")} />
