@@ -59,12 +59,14 @@ export interface SfccEnv {
 }
 /** The instance type is derived from the organization ID on the server. */
 export interface SfccEnvInput { name: string; shortCode: string; organizationId: string; clientId?: string | null; clientSecret?: string | null }
+export const WEBHOOK_FORMATS = ["generic", "slack", "teams", "google_chat"] as const;
+export type WebhookFormat = (typeof WEBHOOK_FORMATS)[number];
 export interface WebhookEndpoint {
-  id: string; name: string; url: string; events: string[]; enabled: boolean; hasHeaders: boolean;
+  id: string; name: string; url: string; format: WebhookFormat; events: string[]; enabled: boolean; hasHeaders: boolean;
   consecutiveFailures: number; disabledReason: string | null; createdAt: string; deliveries: Partial<Record<"pending" | "delivered" | "failed", number>>;
 }
 /** `headers` left out keeps the stored ones, null removes them. */
-export interface WebhookInput { name: string; url: string; events: string[]; enabled?: boolean; headers?: Record<string, string> | null }
+export interface WebhookInput { name: string; url: string; format: WebhookFormat; events: string[]; enabled?: boolean; headers?: Record<string, string> | null }
 export interface WebhookDelivery {
   id: string; event: string; status: "pending" | "delivered" | "failed"; attempts: number; lastStatusCode: number | null;
   lastError: string | null; responseSnippet: string | null; durationMs: number | null; createdAt: string; nextAttemptAt: string;
@@ -222,6 +224,7 @@ export const api = {
   testWebhook: (id: string) => call<WebhookDelivery>("POST", `/admin/webhooks/${id}/test`),
   webhookDeliveries: (id: string) => call<WebhookDelivery[]>("GET", `/admin/webhooks/${id}/deliveries`),
   retryWebhookDelivery: (id: string) => call<{ ok: true }>("POST", `/admin/webhooks/deliveries/${id}/retry`),
+  webhookPreview: (format: WebhookFormat) => call<{ sentence: string; body: unknown }>("GET", `/admin/webhooks/preview?format=${format}`),
   saveWebhookNetworks: (entries: string[]) => call<string[]>("PUT", "/admin/webhooks/networks", { entries }),
   inboundWebhooks: () => call<{ hooks: InboundWebhook[]; actions: { action: string; description: string; kind: "read" | "propose" }[] }>("GET", "/admin/inbound-webhooks"),
   createInboundWebhook: (b: { name: string; action: string }) => call<{ id: string; token: string }>("POST", "/admin/inbound-webhooks", b),
