@@ -160,7 +160,7 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
       </div>
 
       {cs.scheduleError && <p className="note bad">{t("cs.schedFailed", { error: cs.scheduleError })}</p>}
-      {cs.expiresAt && !(mine && isEditable(cs)) && <ExpiryNote changeset={cs} />}
+      <ExpiryNote changeset={cs} mine={mine} />
       <RevertLinks changeset={cs} defs={defs} sites={sites} />
       {error && <p className="error" style={{ marginTop: 14 }}>{error}</p>}
       <ReviewBar changeset={cs} itemCount={items.length} me={me} grants={grants} permissions={permissions} busy={busy} act={act}
@@ -202,9 +202,10 @@ function ExpiryField({ changeset, busy, act }: { changeset: Changeset; busy: boo
   );
 }
 
-function ExpiryNote({ changeset }: { changeset: Changeset }) {
+function ExpiryNote({ changeset, mine }: { changeset: Changeset; mine: boolean }) {
   const { t, locale } = useI18n();
-  const at = formatDate(changeset.expiresAt!, locale);
+  if (!changeset.expiresAt || (mine && isEditable(changeset))) return null;
+  const at = formatDate(changeset.expiresAt, locale);
   if (!changeset.expiryHandledAt) return <p className="note">{t("cs.expiresOn", { at })}</p>;
   if (changeset.revertedBy) return <p className="note">{t("cs.expiredOn", { at })}</p>;
   return <p className="note bad">{t("cs.expiredNoRevert", { at })}</p>;
