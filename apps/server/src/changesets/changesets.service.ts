@@ -307,7 +307,9 @@ export class ChangesetsService {
           changesetId, createdBy: cs.authorId, reason: cs.title,
         });
       }
-      const [u] = await tx.update(changesets).set({ status: "published" }).where(eq(changesets.id, changesetId)).returning();
+      // Published by hand: a pending time or release wait would otherwise fail later and block the release clash check.
+      const [u] = await tx.update(changesets).set({ status: "published", scheduledAt: null, releaseTag: null })
+        .where(eq(changesets.id, changesetId)).returning();
       if (cs.revertsChangesetId) {
         await tx.update(changesets).set({ status: "rolled_back" })
           .where(and(eq(changesets.id, cs.revertsChangesetId), eq(changesets.status, "published")));

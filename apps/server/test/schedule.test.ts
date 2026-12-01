@@ -168,6 +168,19 @@ describe("waiting for a release", () => {
     expect((await app.changesets.waitForRelease(admin.id, second.id, "v24.3.0", staging.id)).releaseTag).toBe("v24.3.0");
   });
 
+  it("stops waiting when published by hand, so the release no longer blocks or fails", async () => {
+    const { app, admin, site, def, cs } = await setup();
+    const { connection } = fakeSfcc(app, admin.id);
+    const dev = await connection("Dev", "f_ecom_zzxx_dev");
+    await app.changesets.waitForRelease(admin.id, cs.id, "v5", dev.id);
+    expect(await app.changesets.publish(admin.id, cs.id)).toMatchObject({ status: "published", releaseTag: null, scheduledAt: null });
+    const second = await app.changesets.create(admin.id, "Cyber Monday");
+    await app.changesets.setItem(admin.id, second.id, { siteId: site.id, definitionId: def.id, instanceType: "development", value: 10 });
+    await app.changesets.submit(admin.id, second.id);
+    await app.changesets.waitForRelease(admin.id, second.id, "v5", dev.id);
+    expect((await app.changesets.publishReleased("v5", dev.id)).map((run) => run.id)).toEqual([second.id]);
+  });
+
   it("stops waiting when edited, and does not publish once the permission is gone", async () => {
     const { app, admin, site, def, cs } = await setup();
     const { connection } = fakeSfcc(app, admin.id);
