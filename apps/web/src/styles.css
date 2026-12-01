@@ -233,7 +233,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   --w-line-2: color-mix(in oklab, var(--ink) 15%, transparent);
   --w-fill: color-mix(in oklab, var(--ink) 3.5%, var(--w-bg));
   --w-fill-2: color-mix(in oklab, var(--ink) 7%, var(--w-bg));
-  --w-soft: color-mix(in oklab, var(--muted) 94%, var(--w-bg));
+  --w-soft: var(--faint);
   --w-tint: color-mix(in oklab, var(--action) 13%, var(--w-bg));
   --w-accent-text: color-mix(in oklab, var(--action) 74%, var(--ink));
   --w-shadow: 0 1px 1px rgb(38 37 30 / .05), 0 2px 4px -1px rgb(38 37 30 / .06), 0 12px 24px -8px rgb(38 37 30 / .12), 0 32px 64px -24px rgb(38 37 30 / .14);
