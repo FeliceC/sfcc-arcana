@@ -160,6 +160,7 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
       </div>
 
       {cs.scheduleError && <p className="note bad">{t("cs.schedFailed", { error: cs.scheduleError })}</p>}
+      {cs.expiresAt && !(mine && isEditable(cs)) && <ExpiryNote changeset={cs} />}
       <RevertLinks changeset={cs} defs={defs} sites={sites} />
       {error && <p className="error" style={{ marginTop: 14 }}>{error}</p>}
       <ReviewBar changeset={cs} itemCount={items.length} me={me} grants={grants} permissions={permissions} busy={busy} act={act}
@@ -182,6 +183,32 @@ export function ChangesetDetail({ id, me, grants, sites, defs, onChange, toast }
 }
 
 const isFinal = (changeset: Changeset) => changeset.status === "published" || changeset.status === "rolled_back";
+const isEditable = (changeset: Changeset) => changeset.status === "draft" || changeset.status === "rejected";
+
+/** The author sets the expiry while the changeset can still change, since reviewers approve it with the values. */
+function ExpiryField({ changeset, busy, act }: { changeset: Changeset; busy: boolean; act: RunAction }) {
+  const { t } = useI18n();
+  const [expiresAt, setExpiresAt] = useState(() => (changeset.expiresAt ? toLocalInput(new Date(changeset.expiresAt)) : ""));
+  return (
+    <>
+      <span className="actions-sep" aria-hidden="true" />
+      <label className="sched" title={t("cs.expiryHint")}>
+        <span>{t("cs.expiryLabel")}</span>
+        <input className="input" type="datetime-local" value={expiresAt} min={toLocalInput(new Date())} onChange={(e) => setExpiresAt(e.target.value)} />
+      </label>
+      <button className="btn" disabled={busy}
+        onClick={() => act(() => api.setExpiry(changeset.id, expiresAt ? new Date(expiresAt).toISOString() : null), t("cs.expirySaved"))}>{t("cs.expirySave")}</button>
+    </>
+  );
+}
+
+function ExpiryNote({ changeset }: { changeset: Changeset }) {
+  const { t, locale } = useI18n();
+  const at = formatDate(changeset.expiresAt!, locale);
+  if (!changeset.expiryHandledAt) return <p className="note">{t("cs.expiresOn", { at })}</p>;
+  if (changeset.revertedBy) return <p className="note">{t("cs.expiredOn", { at })}</p>;
+  return <p className="note bad">{t("cs.expiredNoRevert", { at })}</p>;
+}
 
 function ReviewBar({ changeset, itemCount, me, grants, permissions, busy, act, comment, setComment, when, setWhen, onDiscard, revertAction }: {
   changeset: Changeset; itemCount: number; me: User; grants: Grant[]; permissions: ReturnType<typeof reviewPermissions>;
@@ -192,8 +219,11 @@ function ReviewBar({ changeset, itemCount, me, grants, permissions, busy, act, c
   const mine = changeset.authorId === me.id;
   return (
     <div className="actions review-bar">
-      {mine && (changeset.status === "draft" || changeset.status === "rejected") && (
-        <button className="btn primary" disabled={busy || itemCount === 0} onClick={() => act(() => api.submit(changeset.id), t("cs.submitted"))}>{t("cs.submit")}</button>
+      {mine && isEditable(changeset) && (
+        <>
+          <button className="btn primary" disabled={busy || itemCount === 0} onClick={() => act(() => api.submit(changeset.id), t("cs.submitted"))}>{t("cs.submit")}</button>
+          <ExpiryField changeset={changeset} busy={busy} act={act} />
+        </>
       )}
       {changeset.status === "in_review" && <InReviewActions id={changeset.id} permissions={permissions} busy={busy} act={act} comment={comment} setComment={setComment} />}
       {changeset.status === "approved" && <ApprovedActions changeset={changeset} me={me} grants={grants} mayPublish={permissions.mayPublish} busy={busy} act={act} when={when} setWhen={setWhen} />}
