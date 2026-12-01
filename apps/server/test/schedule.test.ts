@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeApp } from "./helpers";
-import { auditLog, environments as environmentsTable, preferenceDefinitions, sites } from "../src/db/schema";
+import { auditLog, environments as environmentsTable, grants, preferenceDefinitions, roles, sites, userRoles } from "../src/db/schema";
 import { EnvironmentsService } from "../src/environments/environments.service";
 import { SfccPublishService } from "../src/publish/sfcc-publish.service";
 import { BackupService } from "../src/backup/backup.service";
@@ -19,6 +19,27 @@ async function setup() {
   await app.changesets.setItem(admin.id, cs.id, { siteId: site.id, definitionId: def.id, instanceType: "development", value: 0 });
   await app.changesets.submit(admin.id, cs.id);
   return { app, admin, site, def, cs };
+}
+
+/** SFCC connections behind a fake SFCC that keeps what is written; organizations named zzyy never answer. */
+function fakeSfcc(app: Awaited<ReturnType<typeof makeApp>>, adminId: string) {
+  process.env.ARCANA_BACKUP_DIR = mkdtempSync(join(tmpdir(), "arcana-schedule-"));
+  const environments = new EnvironmentsService(app.db, app.keyring, app.audit);
+  const held: Record<string, Record<string, unknown>> = {};
+  environments.fetchImpl = (async (url: string | URL, init?: RequestInit) => {
+    const address = String(url);
+    if (address.includes("access_token")) return new Response(JSON.stringify({ access_token: "t", expires_in: 1800 }));
+    if (address.includes("zzyy")) return new Response("", { status: 503 });
+    const key = address.split("/site-preference-groups/")[1]!.split("?")[0]!;
+    if (init?.method === "PATCH") held[key] = { ...held[key], ...JSON.parse(String(init.body)) };
+    return new Response(JSON.stringify(held[key] ?? {}));
+  }) as typeof fetch;
+  return {
+    held,
+    connection: (name: string, organizationId: string) =>
+      environments.create(adminId, { name, shortCode: "kv7kzm78", organizationId, clientId: "cid", clientSecret: "sec" }),
+    sfccPublish: new SfccPublishService(app.db, app.keyring, app.changesets, environments, app.perms, app.audit, new BackupService(app.db, app.audit, app.keyring)),
+  };
 }
 
 describe("scheduled publication", () => {
@@ -59,25 +80,12 @@ describe("scheduled publication", () => {
   });
 
   it("then sends to the chosen connections, keeping what failed on each", async () => {
-    process.env.ARCANA_BACKUP_DIR = mkdtempSync(join(tmpdir(), "arcana-schedule-"));
     const { app, admin, cs } = await setup();
-    const environments = new EnvironmentsService(app.db, app.keyring, app.audit);
-    const connection = (name: string, organizationId: string) =>
-      environments.create(admin.id, { name, shortCode: "kv7kzm78", organizationId, clientId: "cid", clientSecret: "sec" });
+    const { connection, held, sfccPublish } = fakeSfcc(app, admin.id);
     const dev = await connection("Dev", "f_ecom_zzxx_dev");
     const staging = await connection("Staging", "f_ecom_zzxx_stg");
     const unreachable = await connection("Dev 2", "f_ecom_zzyy_dev");
     const production = await connection("Prod", "f_ecom_zzxx_prd");
-    const held: Record<string, Record<string, unknown>> = {};
-    environments.fetchImpl = (async (url: string | URL, init?: RequestInit) => {
-      const address = String(url);
-      if (address.includes("access_token")) return new Response(JSON.stringify({ access_token: "t", expires_in: 1800 }));
-      if (address.includes("zzyy")) return new Response("", { status: 503 });
-      const key = address.split("/site-preference-groups/")[1]!.split("?")[0]!;
-      if (init?.method === "PATCH") held[key] = { ...held[key], ...JSON.parse(String(init.body)) };
-      return new Response(JSON.stringify(held[key] ?? {}));
-    }) as typeof fetch;
-    const sfccPublish = new SfccPublishService(app.db, app.keyring, app.changesets, environments, app.perms, app.audit, new BackupService(app.db, app.audit, app.keyring));
 
     const at = new Date(Date.now() + 120_000);
     await expect(app.changesets.schedule(admin.id, cs.id, at, [production.id])).rejects.toThrow(/can't be written/);
@@ -102,5 +110,57 @@ describe("scheduled publication", () => {
     const { app, admin, cs } = await setup();
     await app.changesets.schedule(admin.id, cs.id, new Date(Date.now() + 120_000));
     expect((await app.changesets.unschedule(admin.id, cs.id)).scheduledAt).toBeNull();
+  });
+});
+
+describe("waiting for a release", () => {
+  it("publishes and sends only on its tag and connection, once", async () => {
+    const { app, admin, cs } = await setup();
+    const { connection, held, sfccPublish } = fakeSfcc(app, admin.id);
+    const dev = await connection("Dev", "f_ecom_zzxx_dev");
+    const staging = await connection("Staging", "f_ecom_zzxx_stg");
+    const send = (id: string, actor: string, environmentIds: string[]) => sfccPublish.pushToEach(actor, id, environmentIds);
+    await expect(app.changesets.waitForRelease(admin.id, cs.id, "v24.3.0", (await connection("Prod", "f_ecom_zzxx_prd")).id)).rejects.toThrow(/can't be written/);
+    await app.changesets.waitForRelease(admin.id, cs.id, "v24.3.0", dev.id);
+    expect(await app.changesets.runDue(new Date(Date.now() + 86_400_000))).toEqual([]);
+    expect(await app.changesets.publishReleased("v24.3.1", dev.id, undefined, send)).toEqual([]);
+    expect(await app.changesets.publishReleased("v24.3.0", staging.id, undefined, send)).toEqual([]);
+    expect(await app.changesets.publishReleased("v24.3.0", dev.id, undefined, send)).toEqual([{ id: cs.id, ok: true, pushes: [{ environment: "Dev", ok: true }] }]);
+    expect((await app.changesets.get(cs.id)).status).toBe("published");
+    expect(Object.values(held)).toContainEqual({ c_freeShippingThreshold: 0 });
+    expect(await app.changesets.publishReleased("v24.3.0", dev.id, undefined, send)).toEqual([]);
+  });
+
+  it("refuses a second changeset waiting for the same release that changes the same value", async () => {
+    const { app, admin, site, def, cs } = await setup();
+    const { connection } = fakeSfcc(app, admin.id);
+    const dev = await connection("Dev", "f_ecom_zzxx_dev");
+    const staging = await connection("Staging", "f_ecom_zzxx_stg");
+    await app.changesets.waitForRelease(admin.id, cs.id, "v24.3.0", dev.id);
+    const second = await app.changesets.create(admin.id, "Cyber Monday");
+    await app.changesets.setItem(admin.id, second.id, { siteId: site.id, definitionId: def.id, instanceType: "development", value: 10 });
+    await app.changesets.submit(admin.id, second.id);
+    await expect(app.changesets.waitForRelease(admin.id, second.id, "v24.3.0", dev.id)).rejects.toThrow(/"Black Friday" already waits for v24.3.0/);
+    expect((await app.changesets.waitForRelease(admin.id, second.id, "v24.3.0", staging.id)).releaseTag).toBe("v24.3.0");
+  });
+
+  it("stops waiting when edited, and does not publish once the permission is gone", async () => {
+    const { app, admin, site, def, cs } = await setup();
+    const { connection } = fakeSfcc(app, admin.id);
+    const dev = await connection("Dev", "f_ecom_zzxx_dev");
+    await app.changesets.waitForRelease(admin.id, cs.id, "v1", dev.id);
+    await app.changesets.setItem(admin.id, cs.id, { siteId: site.id, definitionId: def.id, instanceType: "development", value: 5 });
+    expect(await app.changesets.get(cs.id)).toMatchObject({ status: "draft", releaseTag: null, pushEnvironmentIds: [] });
+
+    await app.changesets.submit(admin.id, cs.id);
+    const publisher = await app.auth.createUser(admin.id, "pub@example.com", "Publisher", "publisher password 1");
+    const [role] = await app.db.insert(roles).values({ name: "publisher" }).returning();
+    await app.db.insert(grants).values({ roleId: role!.id, action: "publish" });
+    await app.db.insert(userRoles).values({ userId: publisher.id, roleId: role!.id });
+    await app.changesets.waitForRelease(publisher.id, cs.id, "v2", dev.id);
+    await app.db.delete(userRoles).where(eq(userRoles.userId, publisher.id));
+    const [run] = await app.changesets.publishReleased("v2", dev.id);
+    expect(run).toMatchObject({ ok: false, error: expect.stringMatching(/Publish permission/) });
+    expect(await app.changesets.get(cs.id)).toMatchObject({ status: "approved", releaseTag: null, scheduleError: expect.stringMatching(/Publish permission/) });
   });
 });

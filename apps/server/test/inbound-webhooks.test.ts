@@ -12,22 +12,28 @@ import { EnvironmentsService } from "../src/environments/environments.service";
 import { LiveService } from "../src/live/live.service";
 import { ImportService } from "../src/import/import.service";
 import { BackupService } from "../src/backup/backup.service";
+import { SfccPublishService } from "../src/publish/sfcc-publish.service";
+import { approvalPolicies } from "../src/db/schema";
 
 describe("incoming webhooks", () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let svc: InboundWebhooksService;
   let admin: string;
   let imports: ImportService;
+  let environments: EnvironmentsService;
 
   beforeAll(async () => {
     process.env.ARCANA_BACKUP_DIR = mkdtempSync(join(tmpdir(), "arcana-hooks-"));
     app = await makeApp();
     admin = (await app.auth.setup("admin@example.com", "Admin", "correct horse battery")).id;
-    const drift = new DriftService(app.db, app.keyring, new EnvironmentsService(app.db, app.keyring, app.audit), app.perms, app.audit, app.changesets);
+    environments = new EnvironmentsService(app.db, app.keyring, app.audit);
+    const drift = new DriftService(app.db, app.keyring, environments, app.perms, app.audit, app.changesets);
     const live = new LiveService(app.auth, app.perms);
     const tools = new ArcanaTools(app.db, app.perms, app.values, app.changesets, drift, live, app.audit);
     imports = new ImportService(app.db, app.keyring, app.perms, app.audit, app.changesets);
-    svc = new InboundWebhooksService(app.db, app.audit, app.perms, tools, imports, new BackupService(app.db, app.audit, app.keyring), drift, live);
+    const backups = new BackupService(app.db, app.audit, app.keyring);
+    const sfccPublish = new SfccPublishService(app.db, app.keyring, app.changesets, environments, app.perms, app.audit, backups);
+    svc = new InboundWebhooksService(app.db, app.audit, app.perms, tools, imports, backups, drift, live, app.changesets, sfccPublish);
     await imports.run(admin, exportZip(), { dryRun: false, baseline: true });
   });
 
@@ -60,7 +66,32 @@ describe("incoming webhooks", () => {
     expect(report.changesetId).toBeTruthy();
   });
 
+  it("publishes on a release signal only what was set to wait for that release on that connection", async () => {
+    await app.db.insert(approvalPolicies).values({ requiredApprovals: 0 });
+    const { id: connectionId } = await environments.create(admin, { name: "Staging", shortCode: "kv7kzm78", organizationId: "f_ecom_zzxx_stg", clientId: "cid", clientSecret: "sec" });
+    environments.fetchImpl = (async (url: string | URL, init?: RequestInit) => {
+      if (String(url).includes("access_token")) return new Response(JSON.stringify({ access_token: "t", expires_in: 1800 }));
+      return new Response(init?.method === "PATCH" ? "{}" : JSON.stringify({ c_maxItems: 70 }));
+    }) as typeof fetch;
+    const [site] = await app.db.query.sites.findMany();
+    const definition = (await app.db.query.preferenceDefinitions.findMany()).find((d) => d.attributeId === "maxItems")!;
+    const cs = await app.changesets.create(admin, "Release 24.3");
+    await app.changesets.setItem(admin, cs.id, { siteId: site!.id, definitionId: definition.id, instanceType: "staging", value: 70 });
+    await app.changesets.submit(admin, cs.id);
+    await app.changesets.waitForRelease(admin, cs.id, "v24.3.0", connectionId);
+
+    const { token } = await svc.create(admin, { name: "pipeline", action: InboundJob.ReleaseDeployed });
+    await expect(svc.call(token, { body: { tag: "v24.3.0", environment: "Nowhere" }, query: {} })).rejects.toThrow(/No SFCC connection/);
+    await expect(svc.call(token, { body: { tag: "v24 3" }, query: {} })).rejects.toThrow();
+    expect(await svc.call(token, { body: { tag: "v24.3.0", environment: "Staging" }, query: {} })).toEqual({
+      tag: "v24.3.0", environment: "Staging", changesets: [{ id: cs.id, ok: true, pushes: [{ environment: "Staging", ok: true }] }],
+    });
+    expect((await app.changesets.get(cs.id)).status).toBe("published");
+    expect(await svc.call(token, { body: { tag: "v24.3.0", environment: "Staging" }, query: {} })).toMatchObject({ changesets: [] });
+  });
+
   it("limits heavy actions and refuses unknown ones", async () => {
+    // Publishing on demand stays out of reach: only a release someone set a changeset to wait for publishes it.
     await expect(svc.create(admin, { name: "x", action: "publish_changeset" })).rejects.toThrow(/Unknown action/);
     const backup = await svc.create(admin, { name: "backup", action: InboundJob.BackupCreate });
     await svc.call(backup.token, { body: {}, query: {} });

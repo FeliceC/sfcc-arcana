@@ -4,7 +4,7 @@ import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/types";
-import { inboundWebhooks, users } from "../db/schema";
+import { environments, inboundWebhooks, users } from "../db/schema";
 import { sha256 } from "../auth/auth.service";
 import { AuditService } from "../audit/audit.service";
 import { PermissionsService } from "../permissions/permissions.service";
@@ -13,16 +13,23 @@ import { analyzedDetails, ImportService } from "../import/import.service";
 import { BackupService } from "../backup/backup.service";
 import { DriftService } from "../drift/drift.service";
 import { LiveService } from "../live/live.service";
+import { ChangesetsService, ReleaseTag } from "../changesets/changesets.service";
+import { SfccPublishService } from "../publish/sfcc-publish.service";
+import { parse } from "../common/http";
 
 const TOKEN_PREFIX = "arh_";
 const CALLS_PER_MINUTE = 30;
 
-/** Actions besides the assistant's tools; none of them approves, publishes or creates sites and definitions. */
+/**
+ * Actions besides the assistant's tools; none of them approves or creates sites and definitions. The release signal
+ * publishes only what someone with publish permission set to wait for that release, as them.
+ */
 export enum InboundJob {
   ImportAnalyze = "import.analyze",
   ImportToChangeset = "import.to_changeset",
   DriftCheck = "drift.check",
   BackupCreate = "backup.create",
+  ReleaseDeployed = "release.deployed",
 }
 
 /** Seconds between two runs of the heavy actions, per webhook: they read SFCC or write to disk. */
@@ -32,7 +39,8 @@ export interface InboundCall { body: unknown; query: Record<string, string | und
 
 /**
  * Incoming webhooks: a secret URL bound to one action, run as the person who created it with their permissions
- * at call time, never beyond proposing. Only a hash of the URL's token is kept.
+ * at call time, never beyond proposing. The one exception, release.deployed, is only a signal: the authorization to
+ * publish was given in advance by whoever set a changeset to wait for the release. Only a hash of the URL's token is kept.
  */
 @Injectable()
 export class InboundWebhooksService {
@@ -48,6 +56,8 @@ export class InboundWebhooksService {
     private readonly backups: BackupService,
     private readonly drift: DriftService,
     private readonly live: LiveService,
+    private readonly changesets: ChangesetsService,
+    private readonly sfccPublish: SfccPublishService,
   ) {}
 
   actions() {
@@ -58,6 +68,7 @@ export class InboundWebhooksService {
       { action: InboundJob.ImportToChangeset, description: "Import a site export into a draft changeset, after a backup. Refused if it would create sites or preference definitions.", kind: "propose" },
       { action: InboundJob.DriftCheck, description: "Compare an SFCC connection with sfcc-arcana. Body: { \"environmentId\": \"…\" }. At most every 5 minutes.", kind: "read" },
       { action: InboundJob.BackupCreate, description: "Take an encrypted backup now. At most every 10 minutes.", kind: "propose" },
+      { action: InboundJob.ReleaseDeployed, description: "A release was deployed. Body: { \"tag\": \"v24.3.0\", \"environment\": \"<SFCC connection name>\" }. Publishes and sends the changesets waiting for that tag on that connection, as who set each wait.", kind: "signal" },
     ];
   }
 
@@ -141,9 +152,21 @@ export class InboundWebhooksService {
         if (!(await this.perms.can(actorId, "backup"))) throw new ForbiddenException("Taking a backup needs the backup permission");
         return this.backups.create("manual", actorId);
       }
+      case InboundJob.ReleaseDeployed:
+        return this.publishReleased(parse(z.object({ tag: ReleaseTag, environment: z.string().min(1).max(200) }), input.body ?? {}));
       default:
         throw new NotFoundException();
     }
+  }
+
+  private async publishReleased(signal: { tag: string; environment: string }) {
+    const [connection] = await this.db.select().from(environments).where(eq(environments.name, signal.environment));
+    if (!connection) throw new BadRequestException(`No SFCC connection is named ${signal.environment}`);
+    const changesets = await this.changesets.publishReleased(signal.tag, connection.id,
+      async (changesetId, actorId) => { await this.backups.create("pre_publish", actorId); },
+      (changesetId, actorId, environmentIds) => this.sfccPublish.pushToEach(actorId, changesetId, environmentIds));
+    if (changesets.length) this.live.changed(["changesets", "values"]);
+    return { tag: signal.tag, environment: connection.name, changesets };
   }
 
   private async importToChangeset(caller: ToolCaller, body: Buffer, options: { site?: string; fileName?: string; ip?: string }) {

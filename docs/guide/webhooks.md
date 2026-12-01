@@ -9,7 +9,7 @@ When something happens in sfcc-arcana, every outgoing webhook subscribed to that
 
 | Group | Events |
 | --- | --- |
-| Changesets | `changeset.created`, `changeset.item_set`, `changeset.items_set`, `changeset.items_imported`, `changeset.items_removed`, `changeset.submitted`, `changeset.approved`, `changeset.rejected`, `changeset.discarded`, `changeset.suggested`, `changeset.suggestion_applied`, `changeset.suggestion_dismissed`, `changeset.scheduled`, `changeset.unscheduled`, `changeset.published`, `changeset.scheduled_published`, `changeset.scheduled_failed` |
+| Changesets | `changeset.created`, `changeset.item_set`, `changeset.items_set`, `changeset.items_imported`, `changeset.items_removed`, `changeset.submitted`, `changeset.approved`, `changeset.rejected`, `changeset.discarded`, `changeset.suggested`, `changeset.suggestion_applied`, `changeset.suggestion_dismissed`, `changeset.scheduled`, `changeset.waiting_for_release`, `changeset.unscheduled`, `changeset.published`, `changeset.scheduled_published`, `changeset.scheduled_failed` |
 | SFCC | `changeset.pushed`, `changeset.push_failed`, `drift.checked`, `drift.detected` (differences found: connection and counts, never values) |
 | Import | `import.analyzed` (an analysis someone asked for), `import.xml` (an import), `import.baseline` |
 | Backups | `backup.created`, `backup.restored`, `backup.deleted`, `restore.changeset_created` |
@@ -90,7 +90,10 @@ n8n runs on your own network, add it there.
 
 An incoming webhook is a secret URL, `https://<sfcc-arcana>/api/hooks/arh_…`, bound to one action. It runs as the admin
 who created it, with the permissions they have at the time of the call, and never beyond proposing: no incoming webhook
-can approve, publish or send to SFCC. The URL is shown once; only a hash of it is stored.
+can approve, publish or send to SFCC on its own. The one exception is `release.deployed`, and it is only a signal: it
+publishes and sends the changesets someone with publish permission set to wait for that release, as that person and with
+the same checks as a scheduled publication. The authorization was given in advance; the webhook only says when. The URL
+is shown once; only a hash of it is stored.
 
 | Action | Body | Does |
 | --- | --- | --- |
@@ -100,6 +103,7 @@ can approve, publish or send to SFCC. The URL is shown once; only a hash of it i
 | `import.to_changeset` | the export zip or XML | Takes a backup and imports into a draft changeset; refused if it would create sites or definitions |
 | `drift.check` | `{ "environmentId": "…" }` | Compares an SFCC connection, at most every 5 minutes |
 | `backup.create` | none | Takes a backup, at most every 10 minutes |
+| `release.deployed` | `{ "tag": "v24.3.0", "environment": "Staging" }` | Publishes, in approval order, the changesets waiting for that tag on the SFCC connection with that name, and sends them there |
 
 Example, from n8n's HTTP Request node or a shell:
 
@@ -107,6 +111,14 @@ Example, from n8n's HTTP Request node or a shell:
 curl -X POST https://arcana.example.com/api/hooks/arh_… \
   -H 'content-type: application/json' \
   -d '{"site":"RefArch","attributeIds":["enableChat"],"instanceType":"staging"}'
+```
+
+A release pipeline, once a tag is deployed:
+
+```bash
+curl -X POST https://arcana.example.com/api/hooks/arh_… \
+  -H 'content-type: application/json' \
+  -d '{"tag":"v24.3.0","environment":"Staging"}'
 ```
 
 Careful with loops: an outgoing webhook subscribed to `webhook.inbound_called` that triggers a workflow calling the

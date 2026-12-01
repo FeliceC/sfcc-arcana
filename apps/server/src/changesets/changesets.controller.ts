@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, ForbiddenException, Get, Param, Post, Put, UseGuards } from "@nestjs/common";
 import { PermissionsService } from "../permissions/permissions.service";
 import { z } from "zod";
-import { ChangesetsService } from "./changesets.service";
+import { ChangesetsService, ReleaseTag } from "./changesets.service";
 import { parseSuggestion, SuggestionsService, ValueKeyBody } from "./suggestions.service";
 import { CurrentUser, parse, SessionGuard } from "../common/http";
 import type { SessionUser } from "../auth/auth.service";
@@ -116,6 +116,12 @@ export class ChangesetsController {
   schedule(@CurrentUser() u: SessionUser, @Param("id") id: string, @Body() body: unknown) {
     const b = parse(z.object({ at: z.string().datetime({ offset: true }), environmentIds: z.array(z.string().uuid()).max(20).default([]) }), body);
     return this.svc.schedule(u.id, id, new Date(b.at), b.environmentIds);
+  }
+
+  @Post(":id/wait-for-release")
+  waitForRelease(@CurrentUser() u: SessionUser, @Param("id") id: string, @Body() body: unknown) {
+    const b = parse(z.object({ tag: ReleaseTag, environmentId: z.string().uuid() }), body);
+    return this.svc.waitForRelease(u.id, id, b.tag, b.environmentId);
   }
 
   @Post(":id/unschedule")
