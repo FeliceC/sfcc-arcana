@@ -25,7 +25,7 @@ export function ReviewList({ csId, contentHash, items, before: beforeValues, bef
   /** Shown under a row, outside it, so its controls don't open or close the row. */
   rowFooter?: (item: ChangesetItem, definition?: Definition) => ReactNode;
 }) {
-  const { t } = useI18n();
+  const { t, plural } = useI18n();
   const defById = useMemo(() => new Map(defs.map((d) => [d.id, d])), [defs]);
   const siteById = useMemo(() => new Map(sites.map((s) => [s.id, s])), [sites]);
 
@@ -110,7 +110,7 @@ export function ReviewList({ csId, contentHash, items, before: beforeValues, bef
         <label className="rl-check"><input type="checkbox" checked={hideViewed} onChange={(e) => setHideViewed(e.target.checked)} />{t("rl.hideViewed")}</label>
         <span className="spacer" />
         {canEdit && sameIds.length > 0 && (
-          <button className="btn" onClick={() => onRemove(sameIds)}>{t("rl.removeSame", { n: sameIds.length })}</button>
+          <button className="btn" onClick={() => onRemove(sameIds)}>{plural("rl.removeSame", sameIds.length)}</button>
         )}
       </div>
 

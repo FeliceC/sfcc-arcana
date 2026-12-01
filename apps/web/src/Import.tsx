@@ -149,7 +149,7 @@ function AnalyseControls({ file, needsSite, site, setSite, sites, busy, hasRepor
 }
 
 function ImportDone({ done, sites, navigate }: { done: ImportReport; sites: Site[]; navigate: (h: string) => void }) {
-  const { t } = useI18n();
+  const { t, plural } = useI18n();
   return (
     <>
       <div className="imp-done">
@@ -157,8 +157,8 @@ function ImportDone({ done, sites, navigate }: { done: ImportReport; sites: Site
         <ol>
           <li>{t("imp.doneBackup")}</li>
           {done.sitesNew.length > 0 && <li>{t("imp.doneSites", { list: done.sitesNew.join(", ") })}</li>}
-          {done.definitionsNew.length > 0 && <li>{t("imp.doneDefs", { n: done.definitionsNew.length })}</li>}
-          {done.baselined > 0 && <li>{t("imp.doneBaseline", { n: done.baselined })}</li>}
+          {done.definitionsNew.length > 0 && <li>{plural("imp.doneDefs", done.definitionsNew.length)}</li>}
+          {done.baselined > 0 && <li>{plural("imp.doneBaseline", done.baselined)}</li>}
           {done.changesetId && <li>{t("imp.doneChangeset")} <a href={`#/changesets/${done.changesetId}`} onClick={(e) => { e.preventDefault(); navigate(`#/changesets/${done.changesetId}`); }}>{t("imp.openChangeset")}</a></li>}
         </ol>
         {sites[0] && done.baselined > 0 && <button className="btn primary" onClick={() => navigate(`#/sites/${(sites.find((s) => done.sitesNew.concat(done.sitesExisting).includes(s.sfccSiteId)) ?? sites[0]!).id}`)}>{t("imp.seeValues")}</button>}
@@ -173,7 +173,7 @@ function ImportReview({ report, isAdmin, baseline, onBaselineChange, secrets, se
   report: ImportReport; isAdmin: boolean; baseline: boolean; onBaselineChange: (checked: boolean) => void;
   secrets: Set<string>; setSecrets: (secrets: Set<string>) => void; busy: boolean; otherImportRunning: boolean; onConfirm: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, plural } = useI18n();
   const writable = report.changes.length - report.denied - report.baselined;
   return (
     <>
@@ -182,7 +182,7 @@ function ImportReview({ report, isAdmin, baseline, onBaselineChange, secrets, se
       {report.needsMeta && (
         <div className="callout bad">
           <b>{t("imp.metaMissingTitle")}</b>
-          <p>{t("imp.metaMissing", { n: report.unknown.length })}</p>
+          <p>{plural("imp.metaMissing", report.unknown.length)}</p>
         </div>
       )}
       {report.definitionsOnly && <p className="note">{t("imp.metaOnly", { n: report.definitionsNew.length })}</p>}
@@ -250,12 +250,12 @@ function SecretPicks({ suggested, secrets, setSecrets }: { suggested: string[]; 
 function ConfirmImport({ report, writable, busy, otherImportRunning, onConfirm }: {
   report: ImportReport; writable: number; busy: boolean; otherImportRunning: boolean; onConfirm: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, plural } = useI18n();
   const nothingToImport = writable === 0 && report.baselined === 0 && report.sitesNew.length === 0 && report.definitionsNew.length === 0;
   return (
     <div className="actions">
       <button className="btn primary" disabled={busy || otherImportRunning || nothingToImport} onClick={onConfirm}>
-        {busy ? <><span className="spin" aria-hidden="true" /> {t("imp.importing")}</> : report.definitionsOnly ? t("imp.confirmMeta", { n: report.definitionsNew.length })
+        {busy ? <><span className="spin" aria-hidden="true" /> {t("imp.importing")}</> : report.definitionsOnly ? plural("imp.confirmMeta", report.definitionsNew.length)
           : t("imp.confirm2", { b: report.baselined, n: writable })}
       </button>
       <span className="hint">{t("imp.confirmHint2")}</span>

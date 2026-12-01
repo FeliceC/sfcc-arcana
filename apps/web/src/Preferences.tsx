@@ -6,7 +6,7 @@ import {
 import { ValueEditor } from "./ValueEditor";
 import { History } from "./History";
 import { CopyInstances } from "./CopyInstances";
-import { useI18n } from "./i18n";
+import { useI18n, formatDate } from "./i18n";
 import { live, useChanged, usePeers, type Peer } from "./live";
 import { initials, tone } from "./ui";
 
@@ -24,7 +24,7 @@ export function Preferences({ site, sites, defs, me, grants, draft, onDraftChang
   const [error, setError] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
   const mayEditSomewhere = defs.some((definition) => INSTANCES.some((instance) => can(grants, "edit", { siteId: site.id, groupId: definition.groupId, instanceType: instance })));
-  const { t, locale } = useI18n();
+  const { t, plural, locale } = useI18n();
 
   const load = useCallback(() => api.values(site.id).then(setValues).catch((e) => setError(e.message)), [site.id]);
   useEffect(() => { setValues(null); load(); }, [load]);
@@ -63,7 +63,7 @@ export function Preferences({ site, sites, defs, me, grants, draft, onDraftChang
       const a = document.createElement("a");
       a.href = url; a.download = name; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast(omitted ? t("export.omitted", { n: omitted }) : t("export.done"));
+      toast(omitted ? plural("export.omitted", omitted) : t("export.done"));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -74,7 +74,7 @@ export function Preferences({ site, sites, defs, me, grants, draft, onDraftChang
   async function save(def: Definition, instance: InstanceType, value: unknown) {
     try {
       let id = draft?.changeset.id;
-      if (!id) id = (await api.createChangeset(t("prefs.draftTitle", { name: me.displayName, date: new Date().toLocaleDateString(locale) }))).id;
+      if (!id) id = (await api.createChangeset(t("prefs.draftTitle", { name: me.displayName, date: formatDate(new Date(), locale) }))).id;
       await api.setItem(id, { siteId: site.id, definitionId: def.id, instanceType: instance, value });
       setEditing(null);
       await onDraftChange();
@@ -89,7 +89,7 @@ export function Preferences({ site, sites, defs, me, grants, draft, onDraftChang
       <div className="page-head">
         <div>
           <h1>{site.name}</h1>
-          <p className="mono">{site.sfccSiteId}</p>
+          {site.sfccSiteId !== site.name && <p className="mono">{site.sfccSiteId}</p>}
         </div>
         <div className="head-actions">
           <input className="input search" placeholder={t("prefs.filter")} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={t("prefs.filter")} />

@@ -17,7 +17,7 @@ function loadBackups(canBackup: boolean, onRows: (rows: Snapshot[]) => void, onE
 const size = (b: number | null) => b === null ? "" : b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`;
 
 export function Backups({ toast, sites, grants, navigate }: { toast: (m: string) => void; sites: Site[]; grants: Grant[]; navigate: (h: string) => void }) {
-  const { t, locale } = useI18n();
+  const { t, plural, locale } = useI18n();
   const canBackup = can(grants, "backup");
   const canRestore = can(grants, "restore");
   const isAdmin = can(grants, "admin");
@@ -61,7 +61,7 @@ export function Backups({ toast, sites, grants, navigate }: { toast: (m: string)
 
       {canBackup && (
         <section className="bk-list">
-          <h2>{rows ? t("bk.kept", { n: rows.length }) : t("bk.title")}</h2>
+          <h2>{rows ? plural("bk.kept", rows.length) : t("bk.title")}</h2>
           {rows === null ? <p className="muted">{t("common.loading")}</p> : rows.length === 0 ? <p className="note">{t("bk.none")}</p> : (
             <ul>
               {rows.map((b) => (
@@ -169,7 +169,7 @@ function TimeMachine({ sites, navigate }: { sites: Site[]; navigate: (h: string)
 function RestorePanel({ sites, navigate, run, title, intro, flat }: {
   sites: Site[]; navigate: (h: string) => void; run: (r: RestoreRequest) => Promise<RestorePlan>; title: string; intro?: string; flat?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, plural } = useI18n();
   const [site, setSite] = useState("");
   const [plan, setPlan] = useState<RestorePlan | null>(null);
   const [busy, setBusy] = useState(false);
@@ -197,12 +197,12 @@ function RestorePanel({ sites, navigate, run, title, intro, flat }: {
         <button className="btn" disabled={busy} onClick={() => go(true)}>{t("rs.preview")}</button>
       </div>
       {err && <p className="note bad">{err}</p>}
-      {plan && (plan.changes === 0 ? <p className="note">{t("rs.nothing")}{plan.denied ? ` ${t("rs.denied", { n: plan.denied })}` : ""}</p> : (
+      {plan && (plan.changes === 0 ? <p className="note">{t("rs.nothing")}{plan.denied ? ` ${plural("rs.denied", plan.denied)}` : ""}</p> : (
         <div className="rs-plan">
-          <p><b>{t("rs.changes", { n: plan.changes })}</b>{plan.cleared > 0 && <> · {t("rs.cleared", { n: plan.cleared })}</>}</p>
+          <p><b>{plural("rs.changes", plan.changes)}</b>{plan.cleared > 0 && <> · {plural("rs.cleared", plan.cleared)}</>}</p>
           {plan.bySite.length > 1 && <p className="muted small">{plan.bySite.map((x) => `${siteName(x.siteId)} ${x.changes}`).join(" · ")}</p>}
-          {plan.denied > 0 && <p className="muted small">{t("rs.denied", { n: plan.denied })}</p>}
-          {plan.missing > 0 && <p className="muted small">{t("rs.missing", { n: plan.missing })}</p>}
+          {plan.denied > 0 && <p className="muted small">{plural("rs.denied", plan.denied)}</p>}
+          {plan.missing > 0 && <p className="muted small">{plural("rs.missing", plan.missing)}</p>}
           <p className="muted small">{t("rs.approval")}</p>
           <div className="row"><button className="btn primary" disabled={busy} onClick={() => go(false)}>{t("rs.create")}</button></div>
         </div>

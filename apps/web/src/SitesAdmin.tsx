@@ -6,7 +6,7 @@ import { Win } from "./ui";
 export function SitesAdmin({ sites, isAdmin, onChanged, toast, navigate }: {
   sites: Site[]; isAdmin: boolean; onChanged: () => Promise<void>; toast: (m: string) => void; navigate: (h: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, plural } = useI18n();
   const [adding, setAdding] = useState(false);
   const [sfccSiteId, setId] = useState("");
   const [name, setName] = useState("");
@@ -35,7 +35,7 @@ export function SitesAdmin({ sites, isAdmin, onChanged, toast, navigate }: {
     try {
       const r = await api.deleteSite(deleting.id, typed);
       await onChanged();
-      toast(t("sites.deleted", { n: r.values }));
+      toast(plural("sites.deleted", r.values));
       close();
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }

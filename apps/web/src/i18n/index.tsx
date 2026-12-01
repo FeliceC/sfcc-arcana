@@ -16,7 +16,10 @@ function initialLocale(): Locale {
 }
 
 type T = (key: MessageKey, vars?: Record<string, string | number>) => string;
-const Ctx = createContext<{ t: T; locale: Locale; setLocale: (l: Locale) => void } | null>(null);
+/** A message with a "1" and an "N" form, such as cs.values1 and cs.valuesN. */
+type PluralKey = { [K in MessageKey]: K extends `${infer Base}1` ? (`${Base}N` extends MessageKey ? Base : never) : never }[MessageKey];
+type Plural = (key: PluralKey, count: number, vars?: Record<string, string | number>) => string;
+const Ctx = createContext<{ t: T; plural: Plural; locale: Locale; setLocale: (l: Locale) => void } | null>(null);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
@@ -27,11 +30,12 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
       return s;
     };
+    const plural: Plural = (key, count, vars) => t(`${key}${count === 1 ? "1" : "N"}` as MessageKey, { n: count, ...vars });
     const setLocale = (l: Locale) => {
       setLocaleState(l);
       try { localStorage.setItem("arcana.locale", l); } catch { /* ignore */ }
     };
-    return { t, locale, setLocale };
+    return { t, plural, locale, setLocale };
   }, [locale]);
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

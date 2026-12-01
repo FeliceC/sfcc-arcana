@@ -13,7 +13,7 @@ const pickKey = (i: { siteId: string; definitionId: string | null }) => `${i.sit
 export function Drift({ grants, navigate, toast, onAlerts }: {
   grants: Grant[]; navigate: (h: string) => void; toast: (m: string) => void; onAlerts: (count: number) => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t, plural, locale } = useI18n();
   const [overview, setOverview] = useState<DriftOverview[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [report, setReport] = useState<DriftReport | null>(null);
@@ -42,7 +42,7 @@ export function Drift({ grants, navigate, toast, onAlerts }: {
   async function adopt() {
     if (!report) return;
     const picks = report.items.filter((i) => picked.has(pickKey(i))).map((i) => ({ siteId: i.siteId, definitionId: i.definitionId! }));
-    try { const r = await api.adoptDrift(report.id, picks); toast(t("drift.adopted", { n: r.items })); navigate(`#/changesets/${r.changesetId}`); }
+    try { const r = await api.adoptDrift(report.id, picks); toast(plural("drift.adopted", r.items)); navigate(`#/changesets/${r.changesetId}`); }
     catch (e) { setError((e as Error).message); }
   }
 
@@ -59,7 +59,7 @@ export function Drift({ grants, navigate, toast, onAlerts }: {
             <button type="button" className="drift-env__open" onClick={() => open(o.environmentId)}>
               <h3>{o.name}</h3><span className="pill">{t(`inst.${o.kind}` as MessageKey)}</span>
               <span className="muted">{o.lastRunAt ? t("drift.lastRun", { date: formatDate(o.lastRunAt, locale) }) : t("drift.never")}</span>
-              {o.differences !== null && <b className={o.differences ? "bad-text" : "ok-text"}>{o.differences ? t("drift.differences", { n: o.differences }) : t("drift.inSync")}</b>}
+              {o.differences !== null && <b className={o.differences ? "bad-text" : "ok-text"}>{o.differences ? plural("drift.differences", o.differences) : t("drift.inSync")}</b>}
             </button>
             {o.scheduled && <ScheduledResult result={o.scheduled} onReview={() => open(o.environmentId)} />}
             {mayRun && <button className="btn" disabled={!!running || !o.hasSecret} onClick={() => run(o.environmentId)}>
@@ -80,13 +80,13 @@ export function Drift({ grants, navigate, toast, onAlerts }: {
 
 /** What the last scheduled check found on one connection: counts only, and a way to the report. */
 function ScheduledResult({ result, onReview }: { result: ScheduledDriftResult; onReview: () => void }) {
-  const { t, locale } = useI18n();
+  const { t, plural, locale } = useI18n();
   const outcome = result.error ? t("drift.scheduledFailed", { error: result.error })
-    : result.differences ? t("drift.differences", { n: result.differences }) : t("drift.inSync");
+    : result.differences ? plural("drift.differences", result.differences) : t("drift.inSync");
   return (
     <p className="muted small">
       {t("drift.scheduledResult", { date: formatDate(result.runAt, locale), outcome })}
-      {!!result.failedReads && <> · <b className="bad-text">{t("drift.scheduledUnreadable", { n: result.failedReads })}</b></>}
+      {!!result.failedReads && <> · <b className="bad-text">{plural("drift.scheduledUnreadable", result.failedReads)}</b></>}
       {!!result.differences && <> · <button type="button" className="btn ghost small" onClick={onReview}>{t("drift.review")}</button></>}
     </p>
   );
@@ -137,7 +137,7 @@ function DriftReportSection({ report, kind, setKind, query, setQuery, shown, set
   report: DriftReport; kind: string; setKind: (kind: string) => void; query: string; setQuery: (query: string) => void;
   shown: number; setShown: (shown: number) => void; picked: Set<string>; setPicked: (picked: Set<string>) => void; onAdopt: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, plural } = useI18n();
   const q = query.trim().toLowerCase();
   const items = report.items.filter((i) => (kind === "all" || i.kind === kind) && (!q || `${i.attributeId} ${i.site} ${i.groupId}`.toLowerCase().includes(q)));
   const counts = report.items.reduce<Record<string, number>>((acc, i) => ({ ...acc, [i.kind]: (acc[i.kind] ?? 0) + 1 }), {});
@@ -145,7 +145,7 @@ function DriftReportSection({ report, kind, setKind, query, setQuery, shown, set
   return (
     <section className="imp-section">
       <p className="imp-facts"><span>{t("drift.facts", { instance: t(`inst.${report.instanceType}` as MessageKey), reads: report.reads, failed: report.failedReads })}</span>
-        {report.skippedLocalized > 0 && <span>{t("drift.skippedLocalized", { n: report.skippedLocalized })}</span>}</p>
+        {report.skippedLocalized > 0 && <span>{plural("drift.skippedLocalized", report.skippedLocalized)}</span>}</p>
       <div className="drift-filters">
         <select className="input" value={kind} onChange={(e) => { setKind(e.target.value); setShown(PAGE); }}>
           <option value="all">{t("drift.kindAll", { n: report.items.length })}</option>
@@ -153,7 +153,7 @@ function DriftReportSection({ report, kind, setKind, query, setQuery, shown, set
         </select>
         <input className="input search" placeholder={t("imp.searchValues")} value={query} onChange={(e) => { setQuery(e.target.value); setShown(PAGE); }} />
         <span className="spacer" />
-        <button className="btn primary" disabled={!picked.size} onClick={onAdopt}>{picked.size ? t("drift.adopt", { n: picked.size }) : t("drift.adoptPick")}</button>
+        <button className="btn primary" disabled={!picked.size} onClick={onAdopt}>{picked.size ? plural("drift.adopt", picked.size) : t("drift.adoptPick")}</button>
       </div>
       {items.length === 0 ? <p className="note">{report.items.length ? t("imp.noValuesHere") : t("drift.none")}</p> : (
         <table className="imp-table drift-table">
