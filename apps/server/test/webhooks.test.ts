@@ -6,7 +6,8 @@ import { eq } from "drizzle-orm";
 import { makeApp } from "./helpers";
 import { WebhooksService, retryDelayMs } from "../src/webhooks/webhooks.service";
 import { EgressAllowList, assertReachable, EgressBlockedError } from "../src/webhooks/egress";
-import { webhookDeliveries, webhookEndpoints } from "../src/db/schema";
+import { preferenceDefinitions, sites, webhookDeliveries, webhookEndpoints } from "../src/db/schema";
+import { WebhookFormat } from "../src/webhooks/chat-messages";
 
 describe("outgoing webhooks", () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
@@ -95,6 +96,99 @@ describe("outgoing webhooks", () => {
     await expect(svc.create(admin, { name: "x", url: "https://a.example", events: ["auth.login"] })).rejects.toThrow(/Unknown event/);
     await expect(svc.create(admin, { name: "x", url: "https://a.example", events: ["changeset.created"], headers: { "X-Arcana-Signature": "x" } })).rejects.toThrow(/not allowed/);
     expect(JSON.stringify(await svc.list())).not.toMatch(/n8n-key|whsec_/);
+  });
+});
+
+describe("chat formats", () => {
+  let app: Awaited<ReturnType<typeof makeApp>>;
+  let svc: WebhooksService;
+  let server: Server;
+  let base = "";
+  const received = new Map<string, { headers: Record<string, string | string[] | undefined>; body: string }>();
+  const secrets = new Map<string, string>();
+  let ada = "";
+  let link = "";
+
+  beforeAll(async () => {
+    app = await makeApp();
+    await app.demo.seed();
+    ada = (await app.auth.setup("ada@example.com", "Ada", "correct horse battery")).id;
+    svc = new WebhooksService(app.db, app.keyring, app.audit);
+    server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => { received.set(req.url!.slice(1), { headers: req.headers, body }); res.writeHead(200).end("ok"); });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    await svc.saveAllowedNetworks(ada, ["127.0.0.1"]);
+    for (const format of Object.values(WebhookFormat)) {
+      secrets.set(format, (await svc.create(ada, { name: format, url: `${base}/${format}`, format, events: ["changeset.submitted"] })).secret);
+    }
+    const [site] = await app.db.select().from(sites).where(eq(sites.sfccSiteId, "RefArch"));
+    const [threshold] = await app.db.select().from(preferenceDefinitions).where(eq(preferenceDefinitions.attributeId, "freeShippingThreshold"));
+    process.env.ARCANA_PUBLIC_URL = "https://arcana.example.com";
+    const cs = await app.changesets.create(ada, "Promo winter & <!channel>");
+    await app.changesets.setItem(ada, cs.id, { siteId: site!.id, definitionId: threshold!.id, instanceType: "production", value: 10 });
+    await app.changesets.submit(ada, cs.id);
+    delete process.env.ARCANA_PUBLIC_URL;
+    link = `https://arcana.example.com/#/changesets/${cs.id}`;
+    await svc.tick();
+  });
+  afterAll(() => { server.close(); });
+
+  const bodyOf = (format: WebhookFormat) => {
+    const got = received.get(format)!;
+    const expected = createHmac("sha256", secrets.get(format)!).update(`${got.headers["x-arcana-timestamp"]}.${got.body}`).digest("hex");
+    expect(got.headers["x-arcana-signature"]).toBe(`v1=${expected}`);
+    return JSON.parse(got.body);
+  };
+
+  it("generic: the signed payload, with the changeset's title, size and link", () => {
+    expect(bodyOf(WebhookFormat.Generic)).toMatchObject({
+      event: "changeset.submitted", actor: { name: "Ada" },
+      data: { status: "in_review", changeset: { title: "Promo winter & <!channel>", values: 1, url: link } },
+    });
+  });
+
+  it("slack: text and blocks, with the title escaped so it can't mention a channel", () => {
+    const sentence = "Ada submitted *Promo winter &amp; &lt;!channel&gt;* for review (1 value)";
+    expect(bodyOf(WebhookFormat.Slack)).toEqual({
+      text: sentence,
+      blocks: [
+        { type: "section", text: { type: "mrkdwn", text: sentence } },
+        { type: "context", elements: [{ type: "mrkdwn", text: `<${link}|Open the changeset>` }] },
+      ],
+    });
+  });
+
+  it("google chat: text with the link", () => {
+    expect(bodyOf(WebhookFormat.GoogleChat)).toEqual({ text: `Ada submitted *Promo winter & ‹!channel›* for review (1 value)\n<${link}|Open the changeset>` });
+  });
+
+  it("teams: an Adaptive Card for a Workflows webhook, the title as plain text", () => {
+    expect(bodyOf(WebhookFormat.Teams)).toEqual({
+      type: "message",
+      attachments: [{
+        contentType: "application/vnd.microsoft.card.adaptive", contentUrl: null,
+        content: {
+          $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.2",
+          body: [{ type: "RichTextBlock", inlines: [
+            { type: "TextRun", text: "Ada submitted " },
+            { type: "TextRun", text: "Promo winter & <!channel>", weight: "Bolder" },
+            { type: "TextRun", text: " for review (1 value)" },
+          ] }],
+          actions: [{ type: "Action.OpenUrl", title: "Open the changeset", url: link }],
+        },
+      }],
+    });
+  });
+
+  it("previews a sample message and keeps the format on edits that leave it out", async () => {
+    expect(svc.preview(WebhookFormat.GoogleChat).sentence).toBe("Ada submitted Promo winter for review (12 values)");
+    const slack = (await svc.list()).find((e) => e.format === WebhookFormat.Slack)!;
+    await svc.update(ada, slack.id, { name: "slack", url: slack.url, events: slack.events });
+    expect((await svc.list()).find((e) => e.id === slack.id)?.format).toBe(WebhookFormat.Slack);
   });
 });
 

@@ -306,6 +306,8 @@ export const webhookEndpoints = pgTable("webhook_endpoints", {
   id: id(),
   name: text("name").notNull(),
   url: text("url").notNull(),
+  /** generic (the signed payload), slack, teams or google_chat (a ready-made message for that chat). */
+  format: text("format").notNull().default("generic"),
   events: text("events").array().notNull(),
   enabled: boolean("enabled").notNull().default(true),
   signingSecretId: uuid("signing_secret_id").notNull().references(() => secretBlobs.id),

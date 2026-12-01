@@ -8,7 +8,7 @@ export const WEBHOOK_EVENTS = {
   "changeset.items_set": { group: "changesets", fields: ["items", "via", "values"] },
   "changeset.items_imported": { group: "changesets", fields: ["items"] },
   "changeset.items_removed": { group: "changesets", fields: ["items"] },
-  "changeset.submitted": { group: "changesets", fields: ["via"] },
+  "changeset.submitted": { group: "changesets", fields: ["via", "status"] },
   "changeset.approved": { group: "changesets", fields: ["comment"] },
   "changeset.rejected": { group: "changesets", fields: ["comment"] },
   "changeset.discarded": { group: "changesets", fields: [] },

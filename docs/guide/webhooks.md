@@ -35,6 +35,24 @@ same transaction as the activity, so nothing is announced that did not happen.
 with an incoming webhook or the MCP server if a workflow needs them. Changes proposed through an incoming webhook carry
 `via: "webhook:<name>"`, so a workflow can ignore its own changes and avoid loops.
 
+Changeset events also carry `data.changeset`: its `title`, the number of `values` in it and the `url` of its page,
+built from `ARCANA_PUBLIC_URL` (null when that is not set).
+
+### Slack, Teams and Google Chat
+
+Pick a **format** to post a ready-made English message, such as "Ada submitted *Promo winter* for review (12 values)"
+with a link to the changeset, straight into a channel. The webhook page shows a preview.
+
+| Format | Webhook URL from | Body |
+| --- | --- | --- |
+| Generic | your system (n8n, CI…) | the JSON above |
+| Slack | an incoming webhook of a Slack app | `{ text, blocks }` |
+| Teams | the Workflows app, trigger **When a Teams webhook request is received** (the old Office 365 connectors were retired in May 2026) | an Adaptive Card |
+| Google Chat | a space's **Apps & integrations → Webhooks** | `{ text }` |
+
+The signature headers are sent with every format; chats ignore them. A webhook posts to a channel, not to a person.
+Google Chat takes about one message a second per space: a burst of events can fail and be retried.
+
 Headers: `X-Arcana-Event`, `X-Arcana-Event-Id`, `X-Arcana-Delivery`, `X-Arcana-Timestamp` and `X-Arcana-Signature`,
 plus the extra headers you set (for example `Authorization`), which are stored encrypted and never shown again.
 
