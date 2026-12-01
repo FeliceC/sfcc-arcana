@@ -1,10 +1,13 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { DiffValue } from "./DiffValue";
-import { formatValue, INSTANCES, type ChangesetItem, type CurrentValue, type Definition, type InstanceType, type Site } from "./api";
+import { formatValue, INSTANCES, type ChangesetItem, type Definition, type InstanceType, type Site } from "./api";
 import { useI18n } from "./i18n";
 import type { MessageKey } from "./i18n/en";
 
 type Kind = "all" | "changed" | "new" | "same";
+/** The value a change is compared with: the current one, or the one a published changeset replaced. */
+export type BeforeValue = { value: unknown };
+export const beforeKey = (siteId: string, v: { definitionId: string; instanceType: string; locale: string }) => `${siteId}|${v.definitionId}|${v.instanceType}|${v.locale}`;
 const PAGE = 50;
 
 interface Row {
@@ -16,8 +19,8 @@ interface Row {
  * The changes of a changeset, built for hundreds of rows: grouped by site and preference group, filterable,
  * searchable, a dense before → after table, and "viewed" marks (kept in this browser) to track progress.
  */
-export function ReviewList({ csId, contentHash, items, current, defs, sites, canEdit, onRemove, rowFooter }: {
-  csId: string; contentHash: string | null; items: ChangesetItem[]; current: Map<string, CurrentValue>;
+export function ReviewList({ csId, contentHash, items, before: beforeValues, beforeLabel, defs, sites, canEdit, onRemove, rowFooter }: {
+  csId: string; contentHash: string | null; items: ChangesetItem[]; before: Map<string, BeforeValue>; beforeLabel: string;
   defs: Definition[]; sites: Site[]; canEdit: boolean; onRemove: (ids: string[]) => Promise<void>;
   /** Shown under a row, outside it, so its controls don't open or close the row. */
   rowFooter?: (item: ChangesetItem, definition?: Definition) => ReactNode;
@@ -27,7 +30,7 @@ export function ReviewList({ csId, contentHash, items, current, defs, sites, can
   const siteById = useMemo(() => new Map(sites.map((s) => [s.id, s])), [sites]);
 
   const rows: Row[] = useMemo(() => items.map((i) => {
-    const cur = current.get(`${i.definitionId}|${i.instanceType}|${i.locale}`);
+    const cur = beforeValues.get(beforeKey(i.siteId, i));
     const def = defById.get(i.definitionId);
     // A secret being cleared has no encrypted value, so the item alone doesn't say it is a secret: the definition does.
     const secret = i.secret || !!def?.isSecret;
@@ -35,7 +38,7 @@ export function ReviewList({ csId, contentHash, items, current, defs, sites, can
     const after = secret ? (i.secret ? t("cs.newSecretEnc") : "") : formatValue(i.valuePlain);
     const same = !secret && cur !== undefined && JSON.stringify(cur.value ?? null) === JSON.stringify(i.valuePlain ?? null);
     return { item: i, def, site: siteById.get(i.siteId), before, after, kind: same ? "same" : cur === undefined ? "new" : "changed" };
-  }), [items, current, defById, siteById, t]);
+  }), [items, beforeValues, defById, siteById, t]);
 
   // "Viewed" marks live in this browser, per changeset contents: an edit resets them.
   const storeKey = `arcana.viewed.${csId}.${contentHash ?? "draft"}`;
@@ -136,7 +139,7 @@ export function ReviewList({ csId, contentHash, items, current, defs, sites, can
                   <span role="columnheader" aria-label={t("rl.viewedCol")} />
                   <span role="columnheader">{t("prefs.preference")}</span>
                   <span role="columnheader">{t("rl.env")}</span>
-                  <span role="columnheader">{t("rl.before")}</span>
+                  <span role="columnheader">{beforeLabel}</span>
                   <span role="columnheader">{t("rl.after")}</span>
                 </div>
                 {g.rows.slice(0, limit).map((r) => {

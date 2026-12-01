@@ -127,7 +127,7 @@ export function Preferences({ site, sites, defs, me, grants, draft, onDraftChang
       ))}
       {draft && draft.items.length > 0 && (
         <div className="tray" role="status">
-          <span><strong>{draft.items.length === 1 ? t("prefs.trayCountOne") : t("prefs.trayCount", { n: draft.items.length })}</strong> {t("prefs.trayText")}</span>
+          <span><strong>{draft.items.length === 1 ? t("prefs.trayCountOne") : t("prefs.trayCount", { n: draft.items.length })}</strong> {t("prefs.trayText")} <span className="muted">{t("prefs.trayDraft", { title: draft.changeset.title })}</span></span>
           <button className="btn primary" onClick={() => navigate(`#/changesets/${draft.changeset.id}`)}>{t("prefs.reviewSubmit")}</button>
         </div>
       )}

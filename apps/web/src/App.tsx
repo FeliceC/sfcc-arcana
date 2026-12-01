@@ -50,7 +50,8 @@ function routeOf(hash: string, sites: Site[], lastSite: string | null) {
 async function refreshChangesetsFor(user: User, setInReview: (count: number) => void, setDraft: (draft: Draft | null) => void) {
   const list = await api.changesets();
   setInReview(list.filter((c) => c.status === "in_review").length);
-  const mine = list.find((c) => c.authorId === user.id && c.status === "draft");
+  // A revert draft undoes one changeset: new edits never go into it.
+  const mine = list.find((c) => c.authorId === user.id && c.status === "draft" && !c.revertsChangesetId);
   setDraft(mine ? await api.changeset(mine.id) : null);
 }
 

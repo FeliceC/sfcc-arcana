@@ -44,6 +44,8 @@ export interface OverwrittenValue {
 export interface ExpiryRun { id: string; revertChangesetId: string | null; error?: string }
 
 const OPEN_STATUSES = ["draft", "in_review", "approved"] as const;
+/** Versions are sorted newest first, so the first older one is the one just before. */
+const previousVersion = (versions: Version[], written: Version) => versions.find((v) => key(v) === key(written) && v.version < written.version);
 const TEXT_TYPES = new Set(["string", "text", "html", "password", "email", "image"]);
 const key = (v: { siteId: string; definitionId: string; instanceType: string; locale: string }) => `${v.siteId}|${v.definitionId}|${v.instanceType}|${v.locale}`;
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -195,6 +197,13 @@ export class RestoreService {
     }));
   }
 
+  /** What a published changeset replaced, for its before → after record. A secret only says that one was set. */
+  async valuesBefore(actorId: string, changesetId: string) {
+    const { written, versions } = await this.revertSources(actorId, changesetId);
+    return written.map((writtenVersion) => previousVersion(versions, writtenVersion)).filter((v): v is Version => !!v)
+      .map((v) => ({ siteId: v.siteId, definitionId: v.definitionId, instanceType: v.instanceType, locale: v.locale, value: v.valueSecretId ? null : v.valuePlain, secret: !!v.valueSecretId }));
+  }
+
   /** Values written after the changeset that reverting it would replace; read live, so it stays true until the revert is published. */
   async revertOverwrites(actorId: string, changesetId: string): Promise<OverwrittenValue[]> {
     const { written, versions } = await this.revertSources(actorId, changesetId);
@@ -218,7 +227,7 @@ export class RestoreService {
     const target = this.latest(versions, blobs);
     for (const writtenVersion of written) {
       let writtenKey = key(writtenVersion);
-      let previous = versions.find((v) => key(v) === writtenKey && v.version < writtenVersion.version);
+      let previous = previousVersion(versions, writtenVersion);
       if (previous) target.set(writtenKey, this.latest([previous], blobs).get(writtenKey)!);
       else target.delete(writtenKey);
     }
