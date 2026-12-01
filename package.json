@@ -16,6 +16,11 @@
     "node": ">=22"
   },
   "license": "AGPL-3.0-only",
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": ">=0.25.0"
+    }
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.16.0",
