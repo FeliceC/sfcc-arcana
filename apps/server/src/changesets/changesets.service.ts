@@ -329,10 +329,11 @@ export class ChangesetsService {
     if (!(await this.perms.canAll(actorId, "publish", await this.scopesOf(await this.items(changesetId))))) {
       throw new ForbiddenException("Publish permission is required on every preference in the changeset");
     }
-    await this.requirePushTargets(environmentIds);
-    const [u] = await this.db.update(changesets).set({ scheduledAt: at, scheduledBy: actorId, scheduleError: null, pushEnvironmentIds: environmentIds, pushErrors: null, releaseTag: null })
+    const targets = [...new Set(environmentIds)];
+    await this.requirePushTargets(targets);
+    const [u] = await this.db.update(changesets).set({ scheduledAt: at, scheduledBy: actorId, scheduleError: null, pushEnvironmentIds: targets, pushErrors: null, releaseTag: null })
       .where(eq(changesets.id, changesetId)).returning();
-    await this.audit.record({ actorId, action: "changeset.scheduled", target: changesetId, details: { at: at.toISOString(), environmentIds } });
+    await this.audit.record({ actorId, action: "changeset.scheduled", target: changesetId, details: { at: at.toISOString(), environmentIds: targets } });
     return u!;
   }
 
@@ -442,7 +443,7 @@ export class ChangesetsService {
   private async requirePushTargets(environmentIds: string[]) {
     if (!environmentIds.length) return;
     const found = await this.db.select().from(environments).where(inArray(environments.id, environmentIds));
-    if (found.length !== new Set(environmentIds).size) throw new BadRequestException("Unknown SFCC connection");
+    if (found.length !== environmentIds.length) throw new BadRequestException("Unknown SFCC connection");
     const readOnly = found.find((e) => !e.writable || !e.credentialsSecretId);
     if (readOnly) throw new BadRequestException(`${readOnly.name} can't be written to`);
   }

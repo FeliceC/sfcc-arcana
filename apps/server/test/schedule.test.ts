@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeApp } from "./helpers";
-import { auditLog, environments as environmentsTable, grants, preferenceDefinitions, roles, sites, userRoles } from "../src/db/schema";
+import { approvalPolicies, auditLog, environments as environmentsTable, grants, preferenceDefinitions, roles, sites, userRoles } from "../src/db/schema";
 import { EnvironmentsService } from "../src/environments/environments.service";
 import { SfccPublishService } from "../src/publish/sfcc-publish.service";
 import { BackupService } from "../src/backup/backup.service";
@@ -129,6 +129,30 @@ describe("waiting for a release", () => {
     expect((await app.changesets.get(cs.id)).status).toBe("published");
     expect(Object.values(held)).toContainEqual({ c_freeShippingThreshold: 0 });
     expect(await app.changesets.publishReleased("v24.3.0", dev.id, undefined, send)).toEqual([]);
+  });
+
+  it("publishes in approval order", async () => {
+    const { app, admin, site, def } = await setup();
+    const { connection } = fakeSfcc(app, admin.id);
+    const dev = await connection("Dev", "f_ecom_zzxx_dev");
+    await app.db.insert(approvalPolicies).values({ requiredApprovals: 1 });
+    const approver = await app.auth.createUser(admin.id, "ap@example.com", "Approver", "approver password 1");
+    const [role] = await app.db.insert(roles).values({ name: "approver" }).returning();
+    await app.db.insert(grants).values({ roleId: role!.id, action: "approve" });
+    await app.db.insert(userRoles).values({ userId: approver.id, roleId: role!.id });
+    const waitingChangeset = async (title: string, instanceType: "development" | "sandbox") => {
+      const created = await app.changesets.create(admin.id, title);
+      await app.changesets.setItem(admin.id, created.id, { siteId: site.id, definitionId: def.id, instanceType, value: 1 });
+      await app.changesets.submit(admin.id, created.id);
+      return created;
+    };
+    const first = await waitingChangeset("Created first", "development");
+    const second = await waitingChangeset("Created second", "sandbox");
+    await app.changesets.review(approver.id, second.id, "approved");
+    await app.changesets.review(approver.id, first.id, "approved");
+    await app.changesets.waitForRelease(admin.id, first.id, "v3", dev.id);
+    await app.changesets.waitForRelease(admin.id, second.id, "v3", dev.id);
+    expect((await app.changesets.publishReleased("v3", dev.id)).map((run) => run.id)).toEqual([second.id, first.id]);
   });
 
   it("refuses a second changeset waiting for the same release that changes the same value", async () => {
