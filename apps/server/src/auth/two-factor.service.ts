@@ -10,6 +10,7 @@ import { loginChallenges, recoveryCodes, secretBlobs, users } from "../db/schema
 import { readStoredSecret, replaceStoredSecret } from "../crypto/stored-secret";
 import { AuditService } from "../audit/audit.service";
 import { verifyPassword } from "./password";
+import { accountAttempts } from "./account-attempts";
 
 const ISSUER = "sfcc-arcana";
 const RECOVERY_CODE_COUNT = 8;
@@ -43,10 +44,14 @@ export class TwoFactorService {
     };
   }
 
-  /** Starts enrolment with a new pending secret, given back once as an otpauth:// URI for the authenticator app. */
-  async beginSetup(userId: string): Promise<{ secret: string; uri: string }> {
+  /**
+   * Starts enrolment with a new pending secret, given back once as an otpauth:// URI for the authenticator app.
+   * Asks for the password, so a session left open cannot bind someone else's authenticator to the account.
+   */
+  async beginSetup(userId: string, password: string): Promise<{ secret: string; uri: string }> {
     const user = await this.localUser(userId);
     if (user.totpEnabledAt) throw new ConflictException("Two-factor authentication is already on");
+    await this.checkProof(userId, "two_factor_on", () => verifyPassword(password, user.passwordHash!), "The password is not correct");
     const secret = new Secret({ size: 20 });
     const uri = new TOTP({ issuer: ISSUER, label: user.email, secret }).toString();
     await this.db.transaction(async (tx) => {
@@ -79,8 +84,9 @@ export class TwoFactorService {
   async disable(userId: string, proof: { password: string; code: string }): Promise<void> {
     const user = await this.localUser(userId);
     if (!user.totpEnabledAt) throw new BadRequestException("Two-factor authentication is not on");
-    const passwordMatches = await verifyPassword(proof.password, user.passwordHash!);
-    if (!passwordMatches || !(await this.verifyCode(userId, proof.code))) throw new BadRequestException("The password or the code is not correct");
+    await this.checkProof(userId, "two_factor_off",
+      async () => (await verifyPassword(proof.password, user.passwordHash!)) && this.verifyCode(userId, proof.code),
+      "The password or the code is not correct");
     await this.clear(userId);
     await this.audit.record({ actorId: userId, action: "auth.totp_disabled" });
   }
@@ -98,6 +104,17 @@ export class TwoFactorService {
   async verifyCode(userId: string, code: string): Promise<boolean> {
     const trimmed = code.trim();
     return TOTP_CODE.test(trimmed) ? this.acceptTotp(userId, trimmed) : this.acceptRecoveryCode(userId, trimmed);
+  }
+
+  /** Wrong answers count towards the account's attempt limit and are audited; a right one resets the count. */
+  private async checkProof(userId: string, purpose: string, proofHolds: () => Promise<boolean>, wrongMessage: string): Promise<void> {
+    accountAttempts.assertAllowed(userId);
+    if (!(await proofHolds())) {
+      accountAttempts.recordFailure(userId);
+      await this.audit.record({ actorId: userId, action: "auth.account_check_failed", details: { purpose } });
+      throw new BadRequestException(wrongMessage);
+    }
+    accountAttempts.clear(userId);
   }
 
   private async localUser(userId: string) {

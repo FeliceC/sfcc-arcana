@@ -97,7 +97,10 @@ sign-in challenge that lasts 5 minutes and is good for one session only.
   sign-in.
 - The secret is encrypted with the master key, like the other secrets, and bound to its user. Recovery codes are kept
   only as SHA-256 hashes.
-- Turning two-factor off needs the password **and** a code (or a recovery code), so a browser left open is not enough.
+- Setting two-factor up needs the password, and turning it off needs the password **and** a code (or a recovery code), so a
+  browser left open is not enough.
+- Five wrong passwords or codes on the account page (password change, two-factor on or off) within 15 minutes block those
+  actions for 15 minutes; every wrong answer is in the audit log (`auth.account_check_failed`).
 - API tokens and MCP tokens are separate credentials and are not affected. Single sign-on is not affected either: the
   provider does its own multi-factor check.
 

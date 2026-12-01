@@ -23,7 +23,7 @@ async function withUser() {
 
 async function enrolled() {
   const { app, user } = await withUser();
-  const { secret, uri } = await app.twoFactor.beginSetup(user.id);
+  const { secret, uri } = await app.twoFactor.beginSetup(user.id, "first password long");
   const recoveryCodes = await app.twoFactor.confirmSetup(user.id, codeFor(secret));
   return { app, user, secret, uri, recoveryCodes };
 }
@@ -67,7 +67,7 @@ describe("change own password", () => {
     const { token } = await app.auth.startSession(sso!.id, undefined, "oidc");
     await expect(app.auth.changePassword({ userId: sso!.id, currentToken: token, currentPassword: "anything at all", newPassword: "second password long" }))
       .rejects.toThrow(/single sign-on/);
-    await expect(app.twoFactor.beginSetup(sso!.id)).rejects.toThrow(/single sign-on/);
+    await expect(app.twoFactor.beginSetup(sso!.id, "anything at all")).rejects.toThrow(/single sign-on/);
     expect((await app.twoFactor.accountSecurity(sso!.id)).hasPassword).toBe(false);
   });
 });
@@ -76,7 +76,7 @@ describe("two-factor authentication", () => {
   it("enrols with a confirmed code, stores the secret encrypted, and gives 8 recovery codes once", async () => {
     freezeMidStep();
     const { app, user } = await withUser();
-    const { secret, uri } = await app.twoFactor.beginSetup(user.id);
+    const { secret, uri } = await app.twoFactor.beginSetup(user.id, "first password long");
     expect(uri).toMatch(/^otpauth:\/\/totp\/.*secret=/);
     expect(uri).toContain("algorithm=SHA1");
     const wrongCode = codeFor(secret) === "000000" ? "111111" : "000000";
@@ -84,7 +84,7 @@ describe("two-factor authentication", () => {
     const recoveryCodes = await app.twoFactor.confirmSetup(user.id, codeFor(secret));
     expect(recoveryCodes).toHaveLength(8);
     expect(new Set(recoveryCodes).size).toBe(8);
-    await expect(app.twoFactor.beginSetup(user.id)).rejects.toThrow(/already on/);
+    await expect(app.twoFactor.beginSetup(user.id, "first password long")).rejects.toThrow(/already on/);
 
     const [row] = await app.db.select().from(users).where(eq(users.id, user.id));
     const [blob] = await app.db.select().from(secretBlobs).where(eq(secretBlobs.id, row!.totpSecretId!));
@@ -165,7 +165,7 @@ describe("two-factor authentication", () => {
     const { app, user } = await enrolled();
     const admin = adminOf(app);
     const { id: otherId } = await admin.createUser(user.id, "bob@example.com", "Bob", "bob password long", []);
-    const { secret } = await app.twoFactor.beginSetup(otherId);
+    const { secret } = await app.twoFactor.beginSetup(otherId, "bob password long");
     freezeMidStep();
     await app.twoFactor.confirmSetup(otherId, codeFor(secret));
     expect((await admin.listUsers()).find((u) => u.id === otherId)?.twoFactor).toBe(true);
@@ -175,5 +175,29 @@ describe("two-factor authentication", () => {
     await expect(app.twoFactor.reset(user.id, otherId)).rejects.toThrow(/not on/);
     const reset = (await admin.auditLog()).find((a) => a.action === "auth.totp_reset");
     expect(reset?.target).toBe(otherId);
+  });
+});
+describe("wrong answers on the account pages", () => {
+  it("asks for the password before two-factor can be set up", async () => {
+    const { app, user } = await withUser();
+    await expect(app.twoFactor.beginSetup(user.id, "not my password")).rejects.toThrow(/password is not correct/);
+    expect(await actions(app)).toContain("auth.account_check_failed");
+  });
+
+  it("stops after five wrong passwords, even when the sixth is right", async () => {
+    const { app, user } = await withUser();
+    const [session] = await app.db.select().from(sessions).where(eq(sessions.userId, user.id));
+    const change = (currentPassword: string) => app.auth.changePassword({ userId: user.id, currentToken: session?.tokenHash ?? "token", currentPassword, newPassword: "second password long" });
+    for (let attempt = 0; attempt < 5; attempt++) await expect(change("wrong password!!")).rejects.toThrow(/not correct/);
+    await expect(change("first password long")).rejects.toThrow(/Too many wrong attempts/);
+    await expect(app.twoFactor.beginSetup(user.id, "first password long")).rejects.toThrow(/Too many wrong attempts/);
+  });
+
+  it("limits wrong codes when turning two-factor off", async () => {
+    const { app, user } = await enrolled();
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await expect(app.twoFactor.disable(user.id, { password: "first password long", code: "000000" })).rejects.toThrow(/not correct/);
+    }
+    await expect(app.twoFactor.disable(user.id, { password: "first password long", code: "000000" })).rejects.toThrow(/Too many wrong attempts/);
   });
 });
