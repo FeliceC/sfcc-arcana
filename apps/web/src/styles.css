@@ -4,7 +4,7 @@
   --surface-2: #d3d2ce;
   --ink: #26251e;
   --muted: #5a5850;
-  --faint: #8a877d;
+  --faint: #605e56;
   --line: rgba(38, 37, 30, 0.12);
   --line-strong: rgba(38, 37, 30, 0.22);
   --action: #2456d6;
@@ -58,6 +58,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .input { width: 100%; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 10px; }
 .input:focus { border-color: var(--action); outline: none; }
+::placeholder { color: var(--faint); opacity: 1; }
 .search { max-width: 280px; }
 
 /* preference matrix */
@@ -151,6 +152,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .diff .new { font: 400 13px var(--mono); color: var(--action); }
 .actions { display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap; align-items: center; }
 .note { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+.note a, .hint a { color: var(--action); text-underline-offset: 3px; }
 .error { color: var(--danger); font-size: 14px; }
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--ground); padding: 10px 16px; border-radius: 10px; z-index: 20; font-size: 14px; }
 
@@ -199,7 +201,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .grant-row, .rule-row { display: contents; }
 .grant-grid .h, .rule-grid .h { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--faint); }
 .lang { align-self: flex-start; }
-.lang button { padding: 3px 10px; font-size: 12px; }
+.lang button { min-height: 24px; padding: 3px 10px; font-size: 12px; }
 @media (max-width: 860px) {
   .grid2 { grid-template-columns: 1fr; }
   .grant-grid, .rule-grid { grid-template-columns: 1fr; }
@@ -231,7 +233,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   --w-line-2: color-mix(in oklab, var(--ink) 15%, transparent);
   --w-fill: color-mix(in oklab, var(--ink) 3.5%, var(--w-bg));
   --w-fill-2: color-mix(in oklab, var(--ink) 7%, var(--w-bg));
-  --w-soft: color-mix(in oklab, var(--muted) 80%, var(--w-bg));
+  --w-soft: color-mix(in oklab, var(--muted) 94%, var(--w-bg));
   --w-tint: color-mix(in oklab, var(--action) 13%, var(--w-bg));
   --w-accent-text: color-mix(in oklab, var(--action) 74%, var(--ink));
   --w-shadow: 0 1px 1px rgb(38 37 30 / .05), 0 2px 4px -1px rgb(38 37 30 / .06), 0 12px 24px -8px rgb(38 37 30 / .12), 0 32px 64px -24px rgb(38 37 30 / .14);
@@ -600,7 +602,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .icon-btn { margin-left: auto; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; border: 0; background: transparent; color: var(--muted); cursor: pointer; flex: none; }
 .icon-btn:hover { background: var(--w-fill-2); color: var(--ink); }
 .rail-foot .lang { align-self: flex-start; }
-.rail-foot .lang button { background: var(--surface); padding: 3px 10px; font-size: 12px; border: 0; }
+.rail-foot .lang button { min-height: 24px; background: var(--surface); padding: 3px 10px; font-size: 12px; border: 0; }
 .rail-foot .lang button[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
 @media (max-width: 860px) { .rail-foot { margin-top: 0; } }
 
