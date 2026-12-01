@@ -96,7 +96,7 @@ export const it: Messages = {
   "wh.networks": "Reti interne consentite",
   "wh.networksHint": "I webhook non raggiungono mai indirizzi interni (localhost, 10.x, 192.168.x, metadati cloud…) se non sono elencati qui: un nome host, indirizzo o rete (10.0.4.0/24) per riga. Aggiungi il tuo n8n se gira nella tua rete.",
   "wh.networksSaved": "Reti consentite salvate",
-  "wh.signature": "Ogni consegna è un POST JSON { id, event, occurredAt, actor, target, data }, firmato: X-Arcana-Signature è v1= HMAC-SHA256 di “timestamp.body” con il secret, timestamp in X-Arcana-Timestamp. Le consegne fallite vengono ritentate 10 volte in circa quattro ore; dopo 20 errori di fila il webhook si spegne. Lo stesso evento può arrivare due volte: usa il suo id per scartare i doppioni.",
+  "wh.signature": "Con il formato generico ogni consegna è un POST JSON { id, event, occurredAt, actor, target, data }; Slack, Teams e Google Chat ricevono un messaggio già pronto. Ogni consegna è firmata: X-Arcana-Signature è v1= HMAC-SHA256 di “timestamp.body” con il secret, timestamp in X-Arcana-Timestamp. Le consegne fallite vengono ritentate 10 volte in circa quattro ore; dopo 20 errori di fila il webhook si spegne. Lo stesso evento può arrivare due volte: usa il suo id per scartare i doppioni.",
   "wh.action": "Azione",
   "wh.inCreate": "Crea webhook in entrata",
   "wh.inCreatedTitle": "URL del webhook: copialo ora",

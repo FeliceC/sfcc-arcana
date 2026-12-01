@@ -94,7 +94,7 @@ export const en = {
   "wh.networks": "Allowed internal networks",
   "wh.networksHint": "Webhooks never reach internal addresses (localhost, 10.x, 192.168.x, cloud metadata…) unless listed here: one host name, address or network (10.0.4.0/24) per line. Add your n8n if it runs on your network.",
   "wh.networksSaved": "Allowed networks saved",
-  "wh.signature": "Each delivery is a JSON POST { id, event, occurredAt, actor, target, data }, signed: X-Arcana-Signature is v1= HMAC-SHA256 of “timestamp.body” with the secret, timestamp in X-Arcana-Timestamp. Failed deliveries are retried 10 times over about four hours; after 20 failures in a row the webhook turns off. The same event may arrive twice: use its id to skip repeats.",
+  "wh.signature": "With the generic format each delivery is a JSON POST { id, event, occurredAt, actor, target, data }; Slack, Teams and Google Chat get a ready-made message. Every delivery is signed: X-Arcana-Signature is v1= HMAC-SHA256 of “timestamp.body” with the secret, timestamp in X-Arcana-Timestamp. Failed deliveries are retried 10 times over about four hours; after 20 failures in a row the webhook turns off. The same event may arrive twice: use its id to skip repeats.",
   "wh.action": "Action",
   "wh.inCreate": "Create incoming webhook",
   "wh.inCreatedTitle": "Webhook URL: copy it now",

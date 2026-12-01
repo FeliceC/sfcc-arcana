@@ -45,9 +45,9 @@ const SENTENCES: Record<WebhookEvent, Sentence> & Partial<Record<string, Sentenc
   "changeset.push_failed": ({ actor, changeset }) => [`${actor} could not send `, changeset, " to SFCC"],
   "drift.checked": ({ data }) => [`Drift check on ${text(data.instanceType) || "SFCC"}: ${counted(data.differences, "difference")}`],
   "drift.detected": ({ data }) => [`SFCC differs from sfcc-arcana on ${text(data.environment) || "a connection"}: ${counted(data.differences, "difference")}`],
-  "import.analyzed": ({ actor, data }) => [`${actor} analysed the import file ${text(data.file)}: ${counted(data.changes, "change")}`],
-  "import.xml": ({ actor, data }) => [`${actor} imported ${text(data.file)}: ${counted(data.changes, "change")}`],
-  "import.baseline": ({ actor, data }) => [`${actor} took ${counted(data.values, "value")} from ${text(data.file)} as the baseline`],
+  "import.analyzed": ({ actor, data }) => [`${actor} analysed ${text(data.file) || "an import file"}: ${counted(data.changes, "change")}`],
+  "import.xml": ({ actor, data }) => [`${actor} imported ${text(data.file) || "a file"}: ${counted(data.changes, "change")}`],
+  "import.baseline": ({ actor, data }) => [`${actor} took ${counted(data.values, "value")} from ${text(data.file) || "an import"} as the baseline`],
   "restore.changeset_created": ({ actor, changeset, values }) => [`${actor} created `, changeset, ` from a backup${values}`],
   "backup.created": ({ actor }) => [`${actor} created a backup`],
   "backup.restored": ({ actor }) => [`${actor} restored a backup`],
@@ -94,7 +94,7 @@ export const eventSentence = (payload: WebhookPayload) => describeEvent(payload)
  * webhook message, Teams an Adaptive Card for a Workflows "When a Teams webhook request is received" trigger.
  */
 export function webhookBody(format: string, payload: WebhookPayload): string {
-  if (format === WebhookFormat.Generic) return JSON.stringify(payload);
+  if (format !== WebhookFormat.Slack && format !== WebhookFormat.GoogleChat && format !== WebhookFormat.Teams) return JSON.stringify(payload);
   const { segments, url } = describeEvent(payload);
   if (format === WebhookFormat.Slack) {
     const sentence = markup(segments, slackEscape);
