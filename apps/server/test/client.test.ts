@@ -24,6 +24,7 @@ describe("SfccClient (SCAPI Preferences)", () => {
     expect(token.get("scope")).toBe("SALESFORCE_COMMERCE_API:zzte_053 sfcc.preferences");
     expect((log[0]!.init!.headers as Record<string, string>).Authorization).toBe(`Basic ${Buffer.from("id:sec").toString("base64")}`);
     expect(log[1]!.url).toBe("https://kv7kzm78.api.commercecloud.salesforce.com/configuration/preferences/v1/organizations/f_ecom_zzte_053/site-preference-groups/General/development?siteId=RefArch&maskPasswords=true");
+    expect(log.every((call) => call.init?.signal instanceof AbortSignal)).toBe(true);
   });
 
   it("writes with the read-write scope and c_ prefixes", async () => {
