@@ -7,6 +7,7 @@ import { grants, loginChallenges, roles, sessions, userRoles, users } from "../d
 import { hashPassword, verifyPassword } from "./password";
 import { AuditService } from "../audit/audit.service";
 import { TwoFactorService } from "./two-factor.service";
+import { accountAttempts } from "./account-attempts";
 
 export interface SessionUser {
   id: string;
@@ -102,7 +103,13 @@ export class AuthService {
   async changePassword(input: { userId: string; currentToken: string; currentPassword: string; newPassword: string; ip?: string }): Promise<void> {
     const [user] = await this.db.select().from(users).where(eq(users.id, input.userId));
     if (!user?.passwordHash) throw new BadRequestException("This account signs in with single sign-on and has no password here");
-    if (!(await verifyPassword(input.currentPassword, user.passwordHash))) throw new BadRequestException("The current password is not correct");
+    accountAttempts.assertAllowed(user.id);
+    if (!(await verifyPassword(input.currentPassword, user.passwordHash))) {
+      accountAttempts.recordFailure(user.id);
+      await this.audit.record({ actorId: user.id, action: "auth.account_check_failed", ip: input.ip, details: { purpose: "password_change" } });
+      throw new BadRequestException("The current password is not correct");
+    }
+    accountAttempts.clear(user.id);
     const passwordHash = await hashPassword(input.newPassword);
     await this.db.transaction(async (tx) => {
       const t = tx as unknown as Database;

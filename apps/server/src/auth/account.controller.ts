@@ -8,6 +8,7 @@ import { LiveService } from "../live/live.service";
 
 const PasswordChange = z.object({ currentPassword: z.string().min(1), newPassword: z.string().min(12) });
 const Code = z.object({ code: z.string().min(1).max(40) });
+const Password = z.object({ password: z.string().min(1) });
 const Disable = z.object({ password: z.string().min(1), code: z.string().min(1).max(40) });
 
 /** The signed-in person's own account: password and two-factor. */
@@ -33,8 +34,8 @@ export class AccountController {
 
   @Post("two-factor/setup")
   @HttpCode(200)
-  beginTwoFactor(@CurrentUser() user: SessionUser) {
-    return this.twoFactor.beginSetup(user.id);
+  beginTwoFactor(@CurrentUser() user: SessionUser, @Body() body: unknown) {
+    return this.twoFactor.beginSetup(user.id, parse(Password, body).password);
   }
 
   @Post("two-factor/confirm")

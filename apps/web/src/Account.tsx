@@ -75,7 +75,7 @@ function TwoFactor({ security, toast, onChanged }: { security: AccountSecurity; 
     setError(null);
     try { await action(); } catch (err) { setError((err as Error).message); }
   };
-  const start = () => attempt(async () => { setSetup(await api.beginTwoFactor()); setCode(""); });
+  const start = (e: FormEvent) => { e.preventDefault(); return attempt(async () => { setSetup(await api.beginTwoFactor(password)); setPassword(""); setCode(""); }); };
   const confirm = (e: FormEvent) => { e.preventDefault(); return attempt(async () => {
     setRecoveryCodes((await api.confirmTwoFactor(code)).recoveryCodes);
     setSetup(null); setCode(""); toast(t("account.twoFactorOn")); onChanged();
@@ -91,7 +91,12 @@ function TwoFactor({ security, toast, onChanged }: { security: AccountSecurity; 
       <p className="muted">{t(security.twoFactor.enabled ? "account.twoFactorEnabled" : "account.twoFactorDisabled", { n: security.twoFactor.recoveryCodesLeft })}</p>
       {error && <p className="error">{error}</p>}
       {recoveryCodes && <RecoveryCodes codes={recoveryCodes} />}
-      {!security.twoFactor.enabled && !setup && <div className="row"><button type="button" className="btn primary" onClick={start}>{t("account.setUp")}</button></div>}
+      {!security.twoFactor.enabled && !setup && (
+        <form onSubmit={start}>
+          <label>{t("account.currentPassword")}<input className="input" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+          <div className="row"><button className="btn primary">{t("account.setUp")}</button></div>
+        </form>
+      )}
       {setup && (
         <form onSubmit={confirm}>
           <p>{t("account.scan")}</p>
