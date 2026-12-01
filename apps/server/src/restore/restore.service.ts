@@ -1,8 +1,8 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable } from "@nestjs/common";
-import { and, desc, inArray, lte } from "drizzle-orm";
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable } from "@nestjs/common";
+import { and, desc, eq, inArray, lte } from "drizzle-orm";
 import { DB } from "../db/tokens";
 import type { Database } from "../db/types";
-import { preferenceDefinitions, preferenceValueVersions, secretBlobs, sites } from "../db/schema";
+import { changesets, preferenceDefinitions, preferenceValueVersions, secretBlobs, sites } from "../db/schema";
 import { KEYRING } from "../crypto/tokens";
 import { decryptSecret, type Keyring, type SecretBlob } from "../crypto/secrets";
 import { ChangesetsService, secretAad, type ItemInput } from "../changesets/changesets.service";
@@ -28,6 +28,19 @@ export interface RestorePlan {
   changesetId: string | null;
 }
 
+/** A value written after the changeset being reverted, which the revert replaces. Secrets never carry their value. */
+export interface OverwrittenValue {
+  siteId: string;
+  definitionId: string;
+  instanceType: InstanceType;
+  locale: string;
+  changesetId: string | null;
+  changesetTitle: string | null;
+  isSecret: boolean;
+  lostValue: unknown;
+}
+
+const OPEN_STATUSES = ["draft", "in_review", "approved"] as const;
 const TEXT_TYPES = new Set(["string", "text", "html", "password", "email", "image"]);
 const key = (v: { siteId: string; definitionId: string; instanceType: string; locale: string }) => `${v.siteId}|${v.definitionId}|${v.instanceType}|${v.locale}`;
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -86,7 +99,10 @@ export class RestoreService {
   }
 
   /** Compares the target state with now and, unless dry, writes the differences into a new changeset. */
-  private async plan(actorId: string, request: { siteIds: string[]; target: Map<string, Val>; title: string; dryRun: boolean; audit: Record<string, unknown> }): Promise<RestorePlan> {
+  private async plan(actorId: string, request: {
+    siteIds: string[]; target: Map<string, Val>; title: string; dryRun: boolean; audit: Record<string, unknown>;
+    revertsChangesetId?: string; auditAction?: string;
+  }): Promise<RestorePlan> {
     const { siteIds, target, title, dryRun, audit } = request;
     if (!(await this.perms.can(actorId, "restore"))) throw new ForbiddenException("Going back to an earlier state needs the restore permission");
     const nowData = await this.dbVersions(siteIds);
@@ -121,15 +137,22 @@ export class RestoreService {
       consider(cur, null, true);
     }
     r.bySite = [...per.entries()].map(([siteId, changes]) => ({ siteId, changes }));
-    if (!dryRun && items.length) r.changesetId = await this.createChangeset(actorId, { title, items, details: { ...audit, changes: r.changes } });
+    if (!dryRun && items.length) {
+      r.changesetId = await this.createChangeset(actorId, {
+        title, items, details: { ...audit, changes: r.changes, cleared: r.cleared },
+        revertsChangesetId: request.revertsChangesetId, auditAction: request.auditAction ?? "restore.changeset_created",
+      });
+    }
     return r;
   }
 
-  private async createChangeset(actorId: string, draft: { title: string; items: ItemInput[]; details: Record<string, unknown> }): Promise<string> {
+  private async createChangeset(actorId: string, draft: { title: string; items: ItemInput[]; details: Record<string, unknown>; revertsChangesetId?: string; auditAction: string }): Promise<string> {
     const changeset = await this.changesets.create(actorId, draft.title);
-    try { await this.changesets.setItems(actorId, changeset.id, draft.items, "changeset.items_restored"); }
-    catch (error) { await this.changesets.discard(actorId, changeset.id).catch(() => undefined); throw error; }
-    await this.audit.record({ actorId, action: "restore.changeset_created", target: changeset.id, details: draft.details });
+    try {
+      if (draft.revertsChangesetId) await this.db.update(changesets).set({ revertsChangesetId: draft.revertsChangesetId }).where(eq(changesets.id, changeset.id));
+      await this.changesets.setItems(actorId, changeset.id, draft.items, "changeset.items_restored");
+    } catch (error) { await this.changesets.discard(actorId, changeset.id).catch(() => undefined); throw error; }
+    await this.audit.record({ actorId, action: draft.auditAction, target: changeset.id, details: draft.details });
     return changeset.id;
   }
 
@@ -142,6 +165,70 @@ export class RestoreService {
     if (!siteIds.length) return { changes: 0, cleared: 0, denied: 0, missing: 0, bySite: [], changesetId: null };
     const then = await this.dbVersions(siteIds, at);
     return this.plan(actorId, { siteIds, target: this.latest(then.versions, then.blobs), title: opts.title, dryRun: opts.dryRun, audit: { from: "history", at: at.toISOString(), siteId: opts.siteId ?? null } });
+  }
+
+  /** What a published changeset wrote, with the full history of its sites; every one of those sites must be visible. */
+  private async revertSources(actorId: string, changesetId: string) {
+    const written = await this.db.select().from(preferenceValueVersions).where(eq(preferenceValueVersions.changesetId, changesetId));
+    const siteIds = [...new Set(written.map((v) => v.siteId))];
+    for (const siteId of siteIds) {
+      if (!(await this.perms.canSeeSite(actorId, siteId))) throw new ForbiddenException("This changeset touches a site you can't see");
+    }
+    const history = siteIds.length ? await this.dbVersions(siteIds) : { versions: [] as Version[], blobs: new Map<string, SecretBlob>() };
+    return { written, siteIds, ...history };
+  }
+
+  private async overwritesOf(written: Version[], versions: Version[]): Promise<OverwrittenValue[]> {
+    const newestByKey = new Map<string, Version>();
+    for (const version of versions) if (!newestByKey.has(key(version))) newestByKey.set(key(version), version);
+    const overwritten = written.map((w) => newestByKey.get(key(w))!).filter((newest, index) => newest.version > written[index]!.version);
+    const changesetIds = [...new Set(overwritten.map((v) => v.changesetId).filter((id): id is string => !!id))];
+    const titles = changesetIds.length ? await this.db.select({ id: changesets.id, title: changesets.title }).from(changesets).where(inArray(changesets.id, changesetIds)) : [];
+    const titleById = new Map(titles.map((t) => [t.id, t.title]));
+    return overwritten.map((v) => ({
+      siteId: v.siteId, definitionId: v.definitionId, instanceType: v.instanceType, locale: v.locale,
+      changesetId: v.changesetId, changesetTitle: v.changesetId ? titleById.get(v.changesetId) ?? null : null,
+      isSecret: !!v.valueSecretId, lostValue: v.valueSecretId ? null : v.valuePlain,
+    }));
+  }
+
+  /** Values written after the changeset that reverting it would replace; read live, so it stays true until the revert is published. */
+  async revertOverwrites(actorId: string, changesetId: string): Promise<OverwrittenValue[]> {
+    const { written, versions } = await this.revertSources(actorId, changesetId);
+    return this.overwritesOf(written, versions);
+  }
+
+  /**
+   * Undoes a published changeset: a new draft that puts back, for every value it wrote, the version just before it
+   * (or clears it when there was none). Later changes to the same values are overwritten and listed. All or nothing:
+   * a revert that left out values you can't edit would mark the changeset rolled back while it is still half in place.
+   */
+  async revert(actorId: string, changesetId: string, opts: { dryRun: boolean }): Promise<RestorePlan & { overwritten: OverwrittenValue[] }> {
+    if (!(await this.perms.can(actorId, "restore"))) throw new ForbiddenException("Reverting a changeset needs the restore permission");
+    const original = await this.changesets.get(changesetId);
+    if (original.status !== "published") throw new ConflictException("Only a published changeset can be reverted");
+    const [open] = await this.db.select({ id: changesets.id }).from(changesets)
+      .where(and(eq(changesets.revertsChangesetId, changesetId), inArray(changesets.status, [...OPEN_STATUSES])));
+    if (open) throw new ConflictException("A revert of this changeset is already open");
+
+    const { written, siteIds, versions, blobs } = await this.revertSources(actorId, changesetId);
+    const target = this.latest(versions, blobs);
+    for (const writtenVersion of written) {
+      let writtenKey = key(writtenVersion);
+      let previous = versions.find((v) => key(v) === writtenKey && v.version < writtenVersion.version);
+      if (previous) target.set(writtenKey, this.latest([previous], blobs).get(writtenKey)!);
+      else target.delete(writtenKey);
+    }
+    const overwritten = await this.overwritesOf(written, versions);
+    const request = {
+      siteIds, target, title: `Revert: ${original.title}`.slice(0, 200), revertsChangesetId: changesetId, auditAction: "changeset.revert_created",
+      audit: { revertsChangesetId: changesetId, overwritten: overwritten.length },
+    };
+    const preview = await this.plan(actorId, { ...request, dryRun: true });
+    const uncovered = preview.denied + preview.missing;
+    if (uncovered) throw new ForbiddenException(`${uncovered} values of this changeset are outside what you can edit, or no longer exist: it can't be reverted in full`);
+    const result = opts.dryRun ? preview : await this.plan(actorId, { ...request, dryRun: false });
+    return { ...result, overwritten };
   }
 
   /** The values held in a backup file. */
