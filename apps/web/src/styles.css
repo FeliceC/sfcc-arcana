@@ -115,7 +115,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .hint { font-size: 12px; color: var(--muted); }
 
 /* draft tray */
-.tray { position: sticky; bottom: 16px; margin: 0 36px; max-width: 1168px; display: flex; align-items: center; gap: 16px; justify-content: space-between; padding: 12px 14px 12px 18px; background: var(--ink); color: var(--ground); border-radius: 14px; box-shadow: 0 12px 30px rgba(38,37,30,.25); }
+.tray { position: sticky; bottom: 16px; margin: 24px 36px 0; max-width: 1168px; display: flex; align-items: center; gap: 16px; justify-content: space-between; padding: 12px 14px 12px 18px; background: var(--ink); color: var(--ground); border-radius: 14px; box-shadow: 0 12px 30px rgba(38,37,30,.25); }
 .tray strong { font-weight: 600; }
 .tray .btn { background: var(--ground); border-color: var(--ground); color: var(--ink); }
 .tray .btn.primary { background: var(--action); border-color: var(--action); color: #fff; }
@@ -170,7 +170,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .main { overflow: visible; }
   .rail { border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
   .page { padding: 20px 16px 120px; }
-  .tray { margin: 0 16px; }
+  .tray { margin: 24px 16px 0; }
 }
 
 /* administration */
