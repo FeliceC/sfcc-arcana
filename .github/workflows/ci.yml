@@ -33,6 +33,15 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: arcana
+          POSTGRES_PASSWORD: arcana
+          POSTGRES_DB: arcana
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U arcana -d arcana" --health-interval 5s --health-retries 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
@@ -40,8 +49,20 @@ jobs:
         with:
           context: .
           push: false
+          load: true
+          tags: sfcc-arcana:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # Unit tests do not boot the whole app: a missing provider only shows when the image starts.
+      - name: The image starts and answers
+        run: |
+          docker run -d --name arcana --network host -e DATABASE_URL=postgres://arcana:arcana@127.0.0.1:5432/arcana sfcc-arcana:ci
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:7341/api/health; then exit 0; fi
+            sleep 2
+          done
+          docker logs arcana
+          exit 1
 
   pull-request-rules:
     if: github.event_name == 'pull_request'
