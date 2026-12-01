@@ -28,6 +28,7 @@ export const en = {
   "nav.backups": "Backups",
   "nav.admin": "Administration",
   "nav.skipToContent": "Skip to main content",
+  "nav.menu": "Menu",
   "nav.access": "Users and roles",
   "nav.rules": "Approval rules",
   "nav.audit": "Audit log",

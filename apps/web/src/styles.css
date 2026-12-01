@@ -608,6 +608,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .rail-foot .lang button { min-height: 24px; background: var(--surface); padding: 3px 10px; font-size: 12px; border: 0; }
 .rail-foot .lang button[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
 @media (max-width: 860px) { .rail-foot { margin-top: 0; } }
+.rail-top, .rail-body { display: contents; }
+.rail-menu { display: none; }
+@media (max-width: 860px) {
+  .rail { gap: 0; padding: 10px 12px; }
+  .rail-top { display: flex; align-items: center; }
+  .rail-menu { display: grid; }
+  .rail-body { display: none; }
+  .rail[data-menu-open="true"] .rail-body { display: flex; flex-direction: column; gap: 18px; padding: 14px 0 6px; }
+}
 
 /* approval rules: same tree as permissions, environments as branches, a gate of approvers on each */
 .tree-root:has(.scope-pickers) { width: 170px; }
