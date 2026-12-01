@@ -75,6 +75,20 @@ describe("outgoing webhooks", () => {
     expect(back).toMatchObject({ enabled: true, consecutiveFailures: 0, disabledReason: null });
   });
 
+  it("adds the changeset's title, size and link to changeset events, also once it is discarded", async () => {
+    process.env.ARCANA_PUBLIC_URL = "https://arcana.example.com/";
+    const { id } = await svc.create(admin, { name: "titles", url, events: ["changeset.created", "changeset.discarded"] });
+    const cs = await app.changesets.create(admin, "Promo winter");
+    await app.changesets.discard(admin, cs.id);
+    delete process.env.ARCANA_PUBLIC_URL;
+    const queued = await app.db.select().from(webhookDeliveries).where(eq(webhookDeliveries.endpointId, id)).orderBy(webhookDeliveries.createdAt);
+    const link = `https://arcana.example.com/#/changesets/${cs.id}`;
+    expect(queued.map((d) => (d.payload as { data: unknown }).data)).toEqual([
+      { title: "Promo winter", changeset: { title: "Promo winter", values: 0, url: link } },
+      { changeset: { title: "Promo winter", values: null, url: link } },
+    ]);
+  });
+
   it("validates endpoints", async () => {
     await expect(svc.create(admin, { name: "x", url: "ftp://a", events: ["changeset.created"] })).rejects.toThrow(/http/);
     await expect(svc.create(admin, { name: "x", url: "https://u:p@a.example", events: ["changeset.created"] })).rejects.toThrow(/credentials/);
