@@ -114,7 +114,7 @@ export function Preferences({ site, sites, defs, me, grants, draft, onDraftChang
                   {INSTANCES.map((i) => {
                     const k = keyOf(d.id, i);
                     return (
-                      <PreferenceCell key={i} definition={d} current={current.get(k)} pending={pending.get(k)} peers={peersAt.get(k) ?? []}
+                      <PreferenceCell key={i} definition={d} instanceLabel={t(`inst.${i}`)} current={current.get(k)} pending={pending.get(k)} peers={peersAt.get(k) ?? []}
                         editable={can(grants, "edit", { siteId: site.id, groupId: d.groupId, instanceType: i })} isEditing={editing === k}
                         onEdit={() => setEditing(k)} onCancel={() => setEditing(null)} onSave={(v) => save(d, i, v)} />
                     );
@@ -137,8 +137,8 @@ export function Preferences({ site, sites, defs, me, grants, draft, onDraftChang
   );
 }
 
-function PreferenceCell({ definition, current, pending, peers, editable, isEditing, onEdit, onCancel, onSave }: {
-  definition: Definition; current: CurrentValue | undefined; pending: ChangesetItem | undefined; peers: Peer[];
+function PreferenceCell({ definition, instanceLabel, current, pending, peers, editable, isEditing, onEdit, onCancel, onSave }: {
+  definition: Definition; instanceLabel: string; current: CurrentValue | undefined; pending: ChangesetItem | undefined; peers: Peer[];
   editable: boolean; isEditing: boolean; onEdit: () => void; onCancel: () => void; onSave: (value: unknown) => void;
 }) {
   const { t } = useI18n();
@@ -146,13 +146,15 @@ function PreferenceCell({ definition, current, pending, peers, editable, isEditi
   const peerClass = peers.length ? ` has-peer${peers.some((p) => p.editing) ? " peer-editing" : ""}` : "";
   const firstPeerTone = peers[0] ? String(tone(peers[0].name)) : undefined;
   if (isEditing) {
-    return <td className={peerClass.trim() || undefined} data-tone={firstPeerTone}>{peerMarks}<ValueEditor def={definition} initial={pending ? pending.valuePlain : current?.value} onCancel={onCancel} onSave={onSave} /></td>;
+    return <td className={peerClass.trim() || undefined} data-tone={firstPeerTone}>{peerMarks}<ValueEditor def={definition} label={`${definition.attributeId}, ${instanceLabel}`} initial={pending ? pending.valuePlain : current?.value} onCancel={onCancel} onSave={onSave} /></td>;
   }
+  const spokenValue = { attr: definition.attributeId, inst: instanceLabel, value: describeCell(definition, current, pending, t) };
   return (
     <td className={peerClass.trim() || undefined} data-tone={firstPeerTone}>
       {peerMarks}
       <button className={`cell${pending ? " pending" : ""}`} disabled={!editable} onClick={onEdit}
-        title={editable ? t("prefs.edit") : t("prefs.cannotEdit")}>
+        title={editable ? t("prefs.edit") : t("prefs.cannotEdit")}
+        aria-label={t(editable ? "prefs.cellLabel" : "prefs.cellLabelReadOnly", spokenValue)}>
         <CellValue definition={definition} current={current} pending={pending} />
       </button>
     </td>
@@ -171,14 +173,32 @@ function PeerMarks({ peers }: { peers: Peer[] }) {
   );
 }
 
+type Translate = ReturnType<typeof useI18n>["t"];
+const SPOKEN_VALUE_LENGTH = 80;
+
+const shownValueOf = (definition: Definition, current: CurrentValue | undefined) =>
+  definition.isSecret ? (current ? "••••••••" : "") : formatValue(current?.value);
+
+const pendingValueOf = (definition: Definition, pending: ChangesetItem, t: Translate) =>
+  definition.isSecret ? t("prefs.newSecret") : formatValue(pending.valuePlain) || t("common.empty");
+
+/** The cell's content as a screen reader should hear it: masked secrets by name, long values cut short. */
+function describeCell(definition: Definition, current: CurrentValue | undefined, pending: ChangesetItem | undefined, t: Translate) {
+  if (pending) return `${pendingValueOf(definition, pending, t)}, ${t("prefs.inDraft")}`;
+  const shownValue = shownValueOf(definition, current);
+  if (!shownValue) return t("common.notSet");
+  if (definition.isSecret) return t("prefs.secret");
+  return shownValue.length > SPOKEN_VALUE_LENGTH ? `${shownValue.slice(0, SPOKEN_VALUE_LENGTH)}…` : shownValue;
+}
+
 function CellValue({ definition, current, pending }: { definition: Definition; current: CurrentValue | undefined; pending: ChangesetItem | undefined }) {
   const { t } = useI18n();
-  const shownValue = definition.isSecret ? (current ? "••••••••" : "") : formatValue(current?.value);
+  const shownValue = shownValueOf(definition, current);
   if (pending) {
     return (
       <>
         {shownValue && <div className="was">{shownValue}</div>}
-        <div className="val">{definition.isSecret ? t("prefs.newSecret") : formatValue(pending.valuePlain) || t("common.empty")}</div>
+        <div className="val">{pendingValueOf(definition, pending, t)}</div>
         <div className="ver">{t("prefs.inDraft")}</div>
       </>
     );

@@ -269,6 +269,8 @@ export const it: Messages = {
   "prefs.showHistory": "Mostra storico",
   "prefs.edit": "Modifica",
   "prefs.cannotEdit": "Non puoi modificare questo valore",
+  "prefs.cellLabel": "{attr}, {inst}: {value}, modifica",
+  "prefs.cellLabelReadOnly": "{attr}, {inst}: {value}, sola lettura",
   "prefs.newSecret": "nuovo segreto",
   "prefs.inDraft": "nella tua bozza",
   "prefs.addedToDraft": "{attr} · {inst} aggiunto alla bozza",
@@ -297,6 +299,7 @@ export const it: Messages = {
 
   "editor.wholeNumber": "Serve un numero intero",
   "editor.number": "Serve un numero",
+  "editor.chooseBoolean": "Scegli true o false",
   "editor.secretRequired": "Inserisci il nuovo valore segreto",
   "editor.jsonFormat": "Formatta",
   "editor.jsonHint": "JSON: si salva com'era, cambia solo ciò che modifichi.",

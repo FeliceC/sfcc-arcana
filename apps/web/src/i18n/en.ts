@@ -267,6 +267,8 @@ export const en = {
   "prefs.showHistory": "Show history",
   "prefs.edit": "Edit",
   "prefs.cannotEdit": "You cannot edit this value",
+  "prefs.cellLabel": "{attr}, {inst}: {value}, edit",
+  "prefs.cellLabelReadOnly": "{attr}, {inst}: {value}, read only",
   "prefs.newSecret": "new secret",
   "prefs.inDraft": "in your draft",
   "prefs.addedToDraft": "{attr} · {inst} added to your draft",
@@ -295,6 +297,7 @@ export const en = {
 
   "editor.wholeNumber": "Whole number expected",
   "editor.number": "Number expected",
+  "editor.chooseBoolean": "Choose true or false",
   "editor.secretRequired": "Enter the new secret value",
   "editor.jsonFormat": "Format",
   "editor.jsonHint": "JSON: saved as written, only your changes change.",
