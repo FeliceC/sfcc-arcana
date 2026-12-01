@@ -8,7 +8,7 @@ export const WEBHOOK_EVENTS = {
   "changeset.items_set": { group: "changesets", fields: ["items", "via", "values"] },
   "changeset.items_imported": { group: "changesets", fields: ["items"] },
   "changeset.items_removed": { group: "changesets", fields: ["items"] },
-  "changeset.submitted": { group: "changesets", fields: ["via"] },
+  "changeset.submitted": { group: "changesets", fields: ["via", "status"] },
   "changeset.approved": { group: "changesets", fields: ["comment"] },
   "changeset.rejected": { group: "changesets", fields: ["comment"] },
   "changeset.discarded": { group: "changesets", fields: [] },
@@ -50,6 +50,15 @@ export const WEBHOOK_EVENTS = {
 
 export type WebhookEvent = keyof typeof WEBHOOK_EVENTS;
 export const isWebhookEvent = (action: string): action is WebhookEvent => Object.hasOwn(WEBHOOK_EVENTS, action);
+
+/** Events whose audit target is a changeset id: their payload also carries the changeset's title, size and link. */
+export const isChangesetEvent = (event: string) => event.startsWith("changeset.") || event === "restore.changeset_created";
+
+/** The changeset's page in the app, when ARCANA_PUBLIC_URL says where the app is served. */
+export function changesetUrl(changesetId: string): string | null {
+  const publicUrl = (process.env.ARCANA_PUBLIC_URL ?? "").trim().replace(/\/+$/, "");
+  return publicUrl ? `${publicUrl}/#/changesets/${changesetId}` : null;
+}
 
 export interface WebhookPayload {
   id: string;

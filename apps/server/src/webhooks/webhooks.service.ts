@@ -9,7 +9,8 @@ import type { Keyring } from "../crypto/secrets";
 import { readStoredSecret, replaceStoredSecret } from "../crypto/stored-secret";
 import { AuditService } from "../audit/audit.service";
 import { EgressAllowList, postOnce } from "./egress";
-import { isWebhookEvent, WEBHOOK_EVENTS, type WebhookPayload } from "./events";
+import { changesetUrl, isWebhookEvent, WEBHOOK_EVENTS, type WebhookPayload } from "./events";
+import { eventSentence, webhookBody, WebhookFormat } from "./chat-messages";
 
 const ALLOWED_NETWORKS_KEY = "webhooks.allowedNetworks";
 const MAX_ATTEMPTS = 10;
@@ -20,7 +21,7 @@ const HEADER_NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$/;
 
 export enum DeliveryStatus { Pending = "pending", Delivered = "delivered", Failed = "failed" }
 
-export interface EndpointInput { name: string; url: string; events: string[]; enabled?: boolean; headers?: Record<string, string> | null }
+export interface EndpointInput { name: string; url: string; format?: WebhookFormat; events: string[]; enabled?: boolean; headers?: Record<string, string> | null }
 
 /** 30 s, 1 min, 2 min… capped at 6 hours: the ten attempts span a little over four hours. */
 export const retryDelayMs = (attempt: number) => Math.min(30_000 * 2 ** (attempt - 1), 6 * 3_600_000);
@@ -72,7 +73,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
     const counts = rows.length ? await this.db.select({ endpointId: webhookDeliveries.endpointId, status: webhookDeliveries.status, n: sql<number>`count(*)::int` })
       .from(webhookDeliveries).where(inArray(webhookDeliveries.endpointId, rows.map((r) => r.id))).groupBy(webhookDeliveries.endpointId, webhookDeliveries.status) : [];
     return rows.map((r) => ({
-      id: r.id, name: r.name, url: r.url, events: r.events, enabled: r.enabled, hasHeaders: !!r.headersSecretId,
+      id: r.id, name: r.name, url: r.url, format: r.format, events: r.events, enabled: r.enabled, hasHeaders: !!r.headersSecretId,
       consecutiveFailures: r.consecutiveFailures, disabledReason: r.disabledReason, createdAt: r.createdAt,
       deliveries: Object.fromEntries(counts.filter((c) => c.endpointId === r.id).map((c) => [c.status, c.n])),
     }));
@@ -86,7 +87,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
     await this.db.transaction(async (tx) => {
       const signingSecretId = await replaceStoredSecret(tx, this.keyring, signingAad(id), secret, null);
       const headersSecretId = clean.headers ? await replaceStoredSecret(tx, this.keyring, headersAad(id), JSON.stringify(clean.headers), null) : null;
-      await tx.insert(webhookEndpoints).values({ id, name: clean.name, url: clean.url, events: clean.events, enabled: input.enabled ?? true, signingSecretId, headersSecretId, createdBy: actorId });
+      await tx.insert(webhookEndpoints).values({ id, name: clean.name, url: clean.url, format: input.format ?? WebhookFormat.Generic, events: clean.events, enabled: input.enabled ?? true, signingSecretId, headersSecretId, createdBy: actorId });
       await this.audit.record({ actorId, action: "webhook.created", target: id, details: { name: clean.name, events: clean.events.length } }, tx);
     });
     return { id, secret };
@@ -102,7 +103,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
       else if (clean.headers) headersSecretId = await replaceStoredSecret(tx, this.keyring, headersAad(id), JSON.stringify(clean.headers), null);
       const enabled = input.enabled ?? row.enabled;
       await tx.update(webhookEndpoints).set({
-        name: clean.name, url: clean.url, events: clean.events, enabled, headersSecretId,
+        name: clean.name, url: clean.url, format: input.format ?? row.format, events: clean.events, enabled, headersSecretId,
         ...(enabled && !row.enabled ? { consecutiveFailures: 0, disabledReason: null } : {}),
       }).where(eq(webhookEndpoints.id, id));
       if (clean.headers && row.headersSecretId) await tx.delete(secretBlobs).where(eq(secretBlobs.id, row.headersSecretId));
@@ -155,6 +156,16 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
     return after;
   }
 
+  /** What an endpoint of this format would receive when Ada submits "Promo winter" for review. */
+  preview(format: WebhookFormat) {
+    const changesetId = "00000000-0000-4000-8000-000000000000";
+    const payload: WebhookPayload = {
+      id: randomUUID(), event: "changeset.submitted", occurredAt: new Date().toISOString(), actor: { id: randomUUID(), name: "Ada" }, target: changesetId,
+      data: { status: "in_review", changeset: { title: "Promo winter", values: 12, url: changesetUrl(changesetId) ?? `https://arcana.example.com/#/changesets/${changesetId}` } },
+    };
+    return { sentence: eventSentence(payload), body: JSON.parse(webhookBody(format, payload)) as unknown };
+  }
+
   async allowedNetworks(): Promise<string[]> {
     const [row] = await this.db.select().from(settings).where(eq(settings.key, ALLOWED_NETWORKS_KEY));
     return (row?.value as string[] | undefined) ?? [];
@@ -190,7 +201,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
 
   private async deliver(d: typeof webhookDeliveries.$inferSelect, e: typeof webhookEndpoints.$inferSelect) {
     const attempt = d.attempts + 1;
-    const body = JSON.stringify(d.payload);
+    const body = webhookBody(e.format, d.payload as WebhookPayload);
     const timestamp = Math.floor(Date.now() / 1000).toString();
     const outcome = await this.post(d, e, { body, timestamp });
     const failedForGood = !outcome.ok && attempt >= MAX_ATTEMPTS;

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, type InboundWebhook, type WebhookDelivery, type WebhookEndpoint } from "./api";
+import { api, WEBHOOK_FORMATS, type InboundWebhook, type WebhookDelivery, type WebhookEndpoint, type WebhookFormat } from "./api";
 import { formatDate, useI18n } from "./i18n";
 import { Chip } from "./ui";
 
@@ -78,7 +78,7 @@ function Outgoing({ run }: { run: Run }) {
             {data.endpoints.map((w) => (
               <tr key={w.id}>
                 <td><b>{w.name}</b> <Chip kind={state(w) === "on" ? "done" : state(w) === "off" ? "plain" : "bad"}>{t(`wh.state.${state(w)}`)}</Chip>
-                  <div className="hint mono">{w.url}</div>{w.disabledReason && <div className="hint">{w.disabledReason}</div>}</td>
+                  <div className="hint"><span className="mono">{w.url}</span> · {t(`wh.format.${w.format}`)}</div>{w.disabledReason && <div className="hint">{w.disabledReason}</div>}</td>
                 <td>{w.events.length}</td>
                 <td className="mono">{t("wh.counts", { ok: w.deliveries.delivered ?? 0, waiting: w.deliveries.pending ?? 0, failed: w.deliveries.failed ?? 0 })}</td>
                 <td className="row-actions">
@@ -113,6 +113,7 @@ function EndpointForm({ endpoint, events, onSave, onCancel }: {
   const { t } = useI18n();
   const [name, setName] = useState(endpoint?.name ?? "");
   const [url, setUrl] = useState(endpoint?.url ?? "");
+  const [format, setFormat] = useState<WebhookFormat>(endpoint?.format ?? "generic");
   const [chosen, setChosen] = useState(new Set(endpoint?.events ?? []));
   const [enabled, setEnabled] = useState(endpoint?.enabled ?? true);
   const [headers, setHeaders] = useState("");
@@ -123,7 +124,7 @@ function EndpointForm({ endpoint, events, onSave, onCancel }: {
   function submit(e: FormEvent) {
     e.preventDefault();
     const typed = textToHeaders(headers);
-    void onSave({ name, url, events: [...chosen], enabled, headers: clearHeaders ? null : Object.keys(typed).length ? typed : endpoint ? undefined : null });
+    void onSave({ name, url, format, events: [...chosen], enabled, headers: clearHeaders ? null : Object.keys(typed).length ? typed : endpoint ? undefined : null });
   }
   return (
     <form className="panel" onSubmit={submit}>
@@ -131,6 +132,13 @@ function EndpointForm({ endpoint, events, onSave, onCancel }: {
         <label>{t("wh.name")}<input className="input" required maxLength={100} value={name} placeholder="n8n" onChange={(e) => setName(e.target.value)} /></label>
         <label>URL<input className="input mono" required type="url" maxLength={2000} value={url} placeholder="https://n8n.example.com/webhook/…" onChange={(e) => setUrl(e.target.value)} /></label>
       </div>
+      <label>{t("wh.format")}
+        <select className="input" value={format} onChange={(e) => setFormat(e.target.value as WebhookFormat)}>
+          {WEBHOOK_FORMATS.map((f) => <option key={f} value={f}>{t(`wh.format.${f}`)}</option>)}
+        </select>
+        <span className="hint">{t(`wh.formatHint.${format}`)}</span>
+      </label>
+      <FormatPreview format={format} />
       <fieldset className="wh-events">
         <legend>{t("wh.events")}</legend>
         {groups.map((g) => {
@@ -151,6 +159,24 @@ function EndpointForm({ endpoint, events, onSave, onCancel }: {
       <label className="small"><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> {t("wh.enabled")}</label>
       <div className="row"><button className="btn primary" disabled={!chosen.size}>{t("common.save")}</button><button type="button" className="btn" onClick={onCancel}>{t("common.cancel")}</button></div>
     </form>
+  );
+}
+
+function FormatPreview({ format }: { format: WebhookFormat }) {
+  const { t } = useI18n();
+  const [preview, setPreview] = useState<{ sentence: string; body: unknown } | null>(null);
+  useEffect(() => {
+    let current = true;
+    void api.webhookPreview(format).then((p) => { if (current) setPreview(p); });
+    return () => { current = false; };
+  }, [format]);
+  if (!preview) return null;
+  return (
+    <details className="wh-preview">
+      <summary>{t("wh.preview")}{format !== "generic" && <>: <i>{preview.sentence}</i></>}</summary>
+      <pre className="json-view">{JSON.stringify(preview.body, null, 2)}</pre>
+      {format !== "generic" && <span className="hint">{t("wh.previewEnglish")}</span>}
+    </details>
   );
 }
 

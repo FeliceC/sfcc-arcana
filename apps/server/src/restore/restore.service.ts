@@ -140,19 +140,19 @@ export class RestoreService {
     if (!dryRun && items.length) {
       r.changesetId = await this.createChangeset(actorId, {
         title, items, details: { ...audit, changes: r.changes, cleared: r.cleared },
-        revertsChangesetId: request.revertsChangesetId, auditAction: request.auditAction ?? "restore.changeset_created",
+        revertsChangesetId: request.revertsChangesetId, auditAction: request.auditAction,
       });
     }
     return r;
   }
 
-  private async createChangeset(actorId: string, draft: { title: string; items: ItemInput[]; details: Record<string, unknown>; revertsChangesetId?: string; auditAction: string }): Promise<string> {
+  private async createChangeset(actorId: string, draft: { title: string; items: ItemInput[]; details: Record<string, unknown>; revertsChangesetId?: string; auditAction?: string }): Promise<string> {
     const changeset = await this.changesets.create(actorId, draft.title);
     try {
       if (draft.revertsChangesetId) await this.db.update(changesets).set({ revertsChangesetId: draft.revertsChangesetId }).where(eq(changesets.id, changeset.id));
       await this.changesets.setItems(actorId, changeset.id, draft.items, "changeset.items_restored");
     } catch (error) { await this.changesets.discard(actorId, changeset.id).catch(() => undefined); throw error; }
-    await this.audit.record({ actorId, action: draft.auditAction, target: changeset.id, details: draft.details });
+    await this.audit.record({ actorId, action: draft.auditAction ?? "restore.changeset_created", target: changeset.id, details: draft.details });
     return changeset.id;
   }
 
