@@ -55,7 +55,7 @@ import { InboundWebhooksService } from "./webhooks/inbound.service";
   imports: [CryptoModule, DatabaseModule],
   controllers: [HealthController, AuthController, AccountController, CatalogController, ChangesetsController, BackupController, AdminController, EnvironmentsController, ExportController, SitesController, ImportController, RestoreController, SsoController, DriftController, SfccPublishController, ApiTokensController, McpController, AssistantSettingsController, AssistantController, WebhooksController, InboundWebhooksAdminController, InboundWebhooksController],
   providers: [
-    AuditService, AuthService, PermissionsService, TwoFactorService, PermissionsService, ChangesetsService, SuggestionsService, ValuesService,
+    AuditService, AuthService, PermissionsService, TwoFactorService, ChangesetsService, SuggestionsService, CopyInstanceService, ValuesService,
     BackupService, DemoService, SessionGuard, AdminService, EnvironmentsService, ExportService, SchedulerService, SitesService, ImportService, LiveService, OidcService, RestoreService, DriftService, SfccPublishService, ApiTokensService, ArcanaTools, AssistantSettingsService, AssistantService, WebhooksService, InboundWebhooksService,
   ],
 })
