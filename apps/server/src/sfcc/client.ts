@@ -33,6 +33,8 @@ export type PreferenceValues = Record<string, unknown>;
 export const SHORT_CODE_RE = /^[a-z0-9]{8}$/i;
 export const ORGANIZATION_ID_RE = /^f_ecom_[a-z]{4}_(prd|stg|dev|s[0-9]{2}|[0-9]{3})$/;
 const DEFAULT_TOKEN_URL = "https://account.demandware.com/dwsso/oauth2/access_token";
+// Sends run inside the scheduler loop and the release webhook request: a hung SFCC must not hold them forever.
+export const SFCC_REQUEST_TIMEOUT_MS = 30_000;
 
 /** The instance type an organization ID stands for: prd, stg, dev, or a sandbox (sXX or a number). */
 export function instanceTypeOf(organizationId: string): InstanceType {
@@ -62,6 +64,7 @@ export class SfccClient {
     const res = await this.fetch(this.cfg.tokenUrl ?? DEFAULT_TOKEN_URL, {
       method: "POST",
       headers: { Authorization: `Basic ${basic}`, "Content-Type": "application/x-www-form-urlencoded" },
+      signal: AbortSignal.timeout(SFCC_REQUEST_TIMEOUT_MS),
       body: new URLSearchParams({
         grant_type: "client_credentials",
         scope: `SALESFORCE_COMMERCE_API:${tenant} ${this.cfg.write ? "sfcc.preferences.rw" : "sfcc.preferences"}`,
@@ -78,6 +81,7 @@ export class SfccClient {
       method,
       headers: { Authorization: `Bearer ${await this.accessToken()}`, "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(SFCC_REQUEST_TIMEOUT_MS),
     });
     // Never include response bodies in errors: they may echo secret values.
     if (!res.ok) throw new SfccError(`${method} ${path} failed: ${res.status}`, res.status);
