@@ -87,6 +87,8 @@
   @media (max-width: 1023px) { #routing .frame--split { height: auto; min-height: 440px; } #routing > .wrap > .grid.fill { flex: 0 0 auto; } }
   @media (max-width: 639px) { #review { padding-bottom: var(--s-5); } }
   #faq .ui-checks { max-width: 440px; }
+  #faq .ui-check.is-done .ui-check__label { color: inherit; }
+  #faq .ui-check.is-done .ui-check__label::after { transform: scaleX(0); }
   @media (min-width: 1024px) { #faq .faq > .faq__item { padding-block: var(--s-6); } #faq .faq > .faq__item:first-child { padding-top: 0; } }
 </style>
 </head>
@@ -193,6 +195,7 @@
             <div class="ui-win__body">
               <nav class="ui-win__side" aria-hidden="true">
                 <span class="ui-win__nav is-on">Open<em>3</em></span>
+                <span class="ui-win__nav">To review<em>1</em></span>
                 <span class="ui-win__nav">Mine<em>1</em></span>
                 <span class="ui-win__nav">Approved</span>
                 <span class="ui-win__nav">Published</span>
@@ -260,7 +263,7 @@
         <div class="grid">
           <article class="card card--row card--open span-6 m-nolift">
             <h3>Drift checks against SFCC</h3>
-            <p>Each instance is read on demand, and a value changed in Business Manager is flagged for a person, never overwritten.</p>
+            <p>Each instance is read on demand or in a daily check, and a value changed in Business Manager is flagged for a person, never overwritten.</p>
             <div class="panel frame--lit">
               <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:380px;--ax:32px;--ay:calc(100% - 180px);--ay-sm:calc(100% - 180px)" data-ui-loop>
                 <div class="ui ui-notify" data-ui="notify">
@@ -352,6 +355,7 @@
           <ul class="stack-3">
             <li>Site import XML, downloaded and imported by your CI</li>
             <li>A direct connection that writes the values through the B2C Commerce API and reads them back</li>
+            <li>Now, at a set time, or when your release pipeline deploys a tag</li>
             <li>Either way, a backup is taken first</li>
           </ul>
           <a class="link" href="#faq">Read the questions</a>
@@ -368,15 +372,17 @@
       <div class="grid">
         <div class="span-5 stack-4">
           <h2 id="faq-h">Questions</h2>
-          <p class="muted">What exists today and what is planned.</p>
+          <p class="muted">What exists today, and what to know before trying it.</p>
           <div class="ui ui-panel ui-checks" data-ui="checklist">
-            <div class="ui-checks__head"><div class="ui-title">Roadmap</div><span class="ui-spacer"></span><div class="ui-meta">0 of 4 released</div></div>
-            <div class="ui-checks__bar"><i style="--k:0"></i></div>
+            <div class="ui-checks__head"><div class="ui-title">Built</div><span class="ui-spacer"></span><div class="ui-meta">6 of 6</div></div>
+            <div class="ui-checks__bar"><i style="--k:1"></i></div>
             <ul class="ui-checks__list">
-              <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Read, compare and export values</span></li>
-              <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Changesets with review and approval</span></li>
-              <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Direct connection to SFCC</span></li>
-              <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">MCP server for AI clients</span></li>
+              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Read, compare, import and export values</span></li>
+              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Changesets with review, suggestions and approval rules</span></li>
+              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Publishing now, at a time or on a release</span></li>
+              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Direct connection to SFCC, drift checks</span></li>
+              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Revert, and changesets that expire</span></li>
+              <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">MCP server and built-in assistant</span></li>
             </ul>
           </div>
           <div class="ic-row" style="display:flex;gap:12px;align-items:center"><img src="assets/icons/github.svg" data-icon="si:github" alt="GitHub" width="40" height="40"><img src="assets/icons/docker.svg" data-icon="si:docker" alt="Docker" width="40" height="40"><img src="assets/icons/postgresql.svg" data-icon="si:postgresql" alt="PostgreSQL" width="40" height="40"></div>
@@ -387,7 +393,9 @@
           <div class="faq__item"><h3>Does sfcc-arcana write to production?</h3><p>No. SFCC replication moves values there from staging.</p></div>
           <div class="faq__item"><h3>Does it manage preference definitions?</h3><p>No. Attribute metadata stays in your code. sfcc-arcana manages the values.</p></div>
           <div class="faq__item"><h3>How do people sign in to sfcc-arcana?</h3><p>Local accounts, or your OpenID Connect provider (Entra ID, Okta, Google, Keycloak…), set up from the admin page, with roles from its groups.</p></div>
-          <div class="faq__item"><h3>Can an AI assistant change preferences?</h3><p>It can propose. Through the MCP server and a personal token, Claude Code or another client reads what its owner may see and drafts changesets. Approving, publishing and secrets stay with people.</p></div>
+          <div class="faq__item"><h3>Can an AI assistant change preferences?</h3><p>It can propose. Claude Code or another client through the MCP server and a personal token, or the built-in chat with your organisation's Anthropic API key, reads what its owner may see and drafts changesets. Approving, publishing and secrets stay with people.</p></div>
+          <div class="faq__item"><h3>Can a change undo itself?</h3><p>Yes. Give a changeset an expiry, such as the end of a promotion: on that date a draft that reverts it is created and goes through the usual review. Any published changeset can also be reverted by hand.</p></div>
+          <div class="faq__item"><h3>Can my team follow changes in Slack or Teams?</h3><p>Yes. Webhooks send what happens to Slack, Microsoft Teams, Google Chat or an n8n workflow, signed and retried.</p></div>
           <div class="faq__item"><h3>What licence does sfcc-arcana use?</h3><p>AGPL-3.0, so changed versions offered over a network share their source.</p></div>
         </div>
       </div>

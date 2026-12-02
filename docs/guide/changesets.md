@@ -17,14 +17,28 @@ stateDiagram-v2
   in_review --> draft: author edits again
   approved --> draft: author edits again (approvals lapse)
   approved --> published: publish now
-  approved --> published: scheduled time reached
+  approved --> published: scheduled time or release reached
+  published --> rolled_back: its revert is published
   published --> [*]
+  rolled_back --> [*]
 ```
 
 - Only the **author** edits and submits their changeset.
 - Any edit sends it back to **draft** and clears a schedule. Approvals are bound to a hash of the contents, so the old ones
   stop counting.
 - Reviewing needs the `approve` permission on **every** item. Publishing needs `publish` on every item.
+
+### Title, description and activity
+
+The author gives a changeset a title and, if they want, a description: why these changes, what a reviewer should check.
+Both can change until the changeset is published. They are not part of what reviewers approve, so changing them does not
+send the changeset back to draft.
+
+The changeset page lists its **activity**, oldest first: created, sent for review, approved or rejected with the
+reviewer's comment, suggestions, scheduled, published, sent to SFCC, reverted, expired. It is read from the audit log;
+edits to single values are left out, the table of changes shows them.
+
+In the changeset list, **To review** shows the changesets in review written by someone else.
 
 ## From an edit to a published value
 
@@ -48,10 +62,15 @@ sequenceDiagram
   E->>App: publish (or schedule)
   App->>DB: backup (pre_publish)
   App->>DB: one new version per item, status published
+  opt send to SFCC
+    E->>App: On SFCC → Send to a connection
+    App->>App: per group: read, write, read back
+  end
 ```
 
-Today **publish makes the values current inside sfcc-arcana** (history, export, matrix). Sending them to SFCC, through the
-direct connector or the CI export, is the next step: see [Environments](environments.md).
+Publishing **makes the values current inside sfcc-arcana** (history, export, matrix). They reach SFCC when the published
+changeset is sent through a direct connection, by hand or as part of a scheduled or release publication, or exported as
+XML for your CI: see [Environments](environments.md).
 
 ### Values are checked against their type
 
@@ -152,7 +171,20 @@ The grid and "Try it" look at one place at a time. A changeset that touches seve
 them. The UI assumes a default of 1 approval when no rule matches; if you change `ARCANA_DEFAULT_REQUIRED_APPROVALS`, the
 server follows your value but the UI hint does not yet.
 
-## Scheduling
+## Publishing
+
+An approved changeset asks **How to publish**: **Now**, **At a time**, or **On a release** (offered only when an SFCC
+connection exists), and shows the controls of the chosen way only. Publishing now asks for confirmation first, with the
+number of values per environment and what happens next.
+
+Once published, the page compares each value with the one it replaced (**Before**; for a secret, only whether one was
+set), and **On SFCC → Send to…** sends the changeset to a connection. The send asks for confirmation too; when the
+connection's last test failed, the dialog says so and the button reads **Send anyway**.
+
+A scheduled or waiting changeset can't be discarded: whoever scheduled it, or an admin, cancels the schedule or the wait
+first.
+
+### At a time
 
 An approved changeset can be scheduled for a time at least one minute ahead. Every 30 seconds the scheduler publishes what
 is due, **as the person who scheduled it**, and checks everything again first.
@@ -160,6 +192,16 @@ is due, **as the person who scheduled it**, and checks everything again first.
 Scheduling can also pick SFCC connections: once published, the changeset is sent to each of them in turn, still as the
 person who scheduled it and with the same checks as a manual send. A connection that fails does not stop the others: the
 failures stay on the changeset and are recorded as `changeset.push_failed` and `changeset.scheduled_failed`.
+
+```mermaid
+flowchart LR
+  A[approved] -->|schedule at T<br/>needs publish| B[scheduled]
+  B -->|author edits| C[draft, schedule cleared]
+  B -->|cancel: who scheduled it or an admin| A
+  B -->|T reached| D{still approved,<br/>same contents,<br/>still allowed?}
+  D -- yes --> E[backup, then published]
+  D -- no --> F[not published,<br/>reason kept on the changeset]
+```
 
 ### Waiting for a release
 
@@ -175,23 +217,30 @@ value: the second one is refused, with the name of the first.
 A changeset can carry an expiry: the date its values should be undone, for example the end of a promotion. The author
 sets or clears it on a draft or a rejected changeset, and it must be in the future. It is part of the content hash, so
 reviewers approve it together with the values, and changing it sends the changeset back to draft like any edit. A
-schedule must be before the expiry, and a changeset whose expiry has passed can no longer be published.
+schedule must be before the expiry, and a changeset whose expiry has passed can no longer be published. A revert has no
+expiry: it would revert the revert.
 
-Once a published changeset expires, the scheduler creates a draft that reverts it (as **Revert…** does), **as its
-author** and with the same checks: the author needs the `restore` permission and edit permission on every value. The
-draft then goes through the usual approvals, publication and sending to SFCC; nothing is approved for you. The revert
+Once a published changeset expires, the scheduler creates a draft that reverts it (as
+[Revert…](#reverting-a-published-changeset) does), **as its author** and with the same checks: the author needs the
+`restore` permission and edit permission on every value. The draft then goes through the usual approvals, publication and sending to SFCC; nothing is approved for you. The revert
 overwrites later changes to the same values, listed on its page.
 
 Each expiry is handled once and recorded as `changeset.expired`, with `revertChangesetId` or, when no draft was
 created, an `error`: the author can't revert it, a revert is already open, the changeset was already rolled back, or the
 values are already as they were.
 
-```mermaid
-flowchart LR
-  A[approved] -->|schedule at T<br/>needs publish| B[scheduled]
-  B -->|author edits| C[draft, schedule cleared]
-  B -->|cancel: who scheduled it or an admin| A
-  B -->|T reached| D{still approved,<br/>same contents,<br/>still allowed?}
-  D -- yes --> E[backup, then published]
-  D -- no --> F[not published,<br/>reason kept on the changeset]
-```
+## Reverting a published changeset
+
+On a published changeset, **Revert…** (needs the `restore` permission) creates a draft that puts back the values the
+changeset wrote, as they were before it; values that did not exist before are cleared. Before you create it, the dialog
+lists the later changes to the same values that the revert would overwrite. The draft goes through the usual approvals,
+publication and sending to SFCC.
+
+- The revert covers every value or nothing: if some are outside what you can edit, or no longer exist, it is refused.
+- Only one revert of a changeset can be open at a time. New edits from **Preferences** never go into a revert draft.
+- The original changeset shows **Reverted by** only once the revert is published, and its status becomes `rolled_back`.
+  Before that, the page says a revert is open and gives its status; if the revert is rejected, **Revert…** is offered again.
+- Localized values in the revert are not sent to SFCC.
+
+Reverts are recorded as `changeset.revert_created` and, once published, `changeset.rolled_back`. The same is available as
+`POST /api/restore/changeset/:id` with `{ dryRun }`.
