@@ -1,6 +1,6 @@
 {
   "name": "@sfcc-arcana/web",
-  "version": "0.1.0-pre-alpha",
+  "version": "0.2.0-alpha",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",

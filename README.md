@@ -6,7 +6,7 @@ SFCC keeps preference history only on staging and leaves code and environments t
 sfcc-arcana keeps the values as the source of truth, with full history, permissions,
 approvals and backups, and publishes them to SFCC.
 
-> Status: pre-alpha. Expect breaking changes; keep backups.
+> Status: alpha. Breaking changes are still possible; turn on daily backups.
 
 ## Documentation
 
