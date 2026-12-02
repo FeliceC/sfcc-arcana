@@ -124,7 +124,9 @@ wait was set stops waiting. Whoever holds the URL can choose *when* a waiting ch
 
 Writes are recorded with actor, time, IP and details: sign-ins (also failed ones), changeset steps, approvals,
 publications, schedules, secret reveals, role and user changes, rules, connections, imports, exports, backups, sites.
-**Administration → Audit log** shows it in plain sentences.
+**Administration → Audit log** shows it in plain sentences, filtered by category: changesets, secrets, sign-ins, people
+and roles, SFCC and export, backups, and integrations (webhooks, API tokens, the assistant). The Status column shows the
+outcome of steps that can succeed or fail.
 
 ## Live connection
 

@@ -50,8 +50,9 @@ sequenceDiagram
   App->>DB: one new version per item, status published
 ```
 
-Today **publish makes the values current inside sfcc-arcana** (history, export, matrix). Sending them to SFCC, through the
-direct connector or the CI export, is the next step: see [Environments](environments.md).
+Publishing **makes the values current inside sfcc-arcana** (history, export, matrix). They reach SFCC when the published
+changeset is sent through a direct connection, by hand or as part of a scheduled or release publication, or exported as
+XML for your CI: see [Environments](environments.md).
 
 ### Values are checked against their type
 
@@ -175,7 +176,8 @@ value: the second one is refused, with the name of the first.
 A changeset can carry an expiry: the date its values should be undone, for example the end of a promotion. The author
 sets or clears it on a draft or a rejected changeset, and it must be in the future. It is part of the content hash, so
 reviewers approve it together with the values, and changing it sends the changeset back to draft like any edit. A
-schedule must be before the expiry, and a changeset whose expiry has passed can no longer be published.
+schedule must be before the expiry, and a changeset whose expiry has passed can no longer be published. A revert has no
+expiry: it would revert the revert.
 
 Once a published changeset expires, the scheduler creates a draft that reverts it (as **Revert…** does), **as its
 author** and with the same checks: the author needs the `restore` permission and edit permission on every value. The
