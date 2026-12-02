@@ -20,7 +20,7 @@ and stays in the history with its author.
 
 ## What is built
 
-The project is in pre-alpha: everything below exists, and may still change.
+The project is in alpha: everything below exists, and may still change.
 
 | Area | State |
 |---|---|
