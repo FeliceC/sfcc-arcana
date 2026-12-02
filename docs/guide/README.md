@@ -6,7 +6,7 @@ and stays in the history with its author.
 
 | Guide | What it covers |
 |---|---|
-| [Install and configure](install.md) | Docker Compose, settings, reverse proxy, master key, upgrades |
+| [Install and configure](install.md) | Docker Compose, settings, reverse proxy, master key, several realms, upgrades |
 | [Architecture](architecture.md) | The pieces, how a request flows, the data model |
 | [Changesets and approvals](changesets.md) | Draft → review → approved → published, approval rules, publishing, revert and expiry |
 | [Permissions](permissions.md) | Roles, grants and scopes, the module tree, "try as" |
@@ -45,5 +45,6 @@ The project is in alpha: everything below exists, and may still change.
 | MCP server with API tokens (read, propose), Claude Code skill | Works; checked with a real MCP client against the local app |
 | Built-in AI assistant (your own Anthropic API key), same tools and limits as MCP | Works |
 | Outgoing webhooks (n8n, Slack, Teams, Google Chat) and incoming webhooks | Works |
+| Several SFCC realms | One installation per realm; several in one installation is planned ([#41](https://github.com/FeliceC/sfcc-arcana/issues/41)) |
 
 Diagrams are written in [Mermaid](https://mermaid.js.org/), so GitHub renders them in place.
