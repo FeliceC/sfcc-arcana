@@ -25,7 +25,8 @@ describe("changeset record", () => {
     const activity = await record.activity(changeset.id);
     expect(activity.map((entry) => entry.action)).toEqual(["changeset.created", "changeset.submitted", "changeset.approved"]);
     expect(activity[2]).toMatchObject({ actor: "Root", comment: "Looks right for Black Friday" });
-    expect(JSON.stringify(activity)).not.toContain("49");
+    // Timestamps are left out: one taken at second 49 would contain the value.
+    expect(JSON.stringify(activity.map((entry) => ({ ...entry, createdAt: undefined })))).not.toContain("49");
     await app.close();
   });
 });
