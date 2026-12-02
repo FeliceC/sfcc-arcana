@@ -158,6 +158,39 @@ Caddy needs nothing special: `reverse_proxy 127.0.0.1:7341`.
 
 With HTTPS in front, set `ARCANA_SECURE_COOKIES=true`. Run **one** app container: presence is kept in the app's memory.
 
+## Several SFCC realms: one installation each
+
+One installation manages one SFCC realm: its sites, its connections and its preference metadata. Several brands on the
+same realm are several sites of one installation. Several realms, for example an agency with one realm per client, take
+**one installation per realm**: each has its own database, master key, backups, connections and audit log, so one
+client's data and secrets never share a database with another's.
+
+The same `docker-compose.yml` runs them side by side. Give each one a project name (`-p`), which keeps its containers and
+volumes apart, and an env file with its own port and settings:
+
+```sh
+# client-a.env
+ARCANA_PORT=7351
+POSTGRES_PASSWORD=change-me
+ARCANA_PUBLIC_URL=https://arcana-client-a.example.com
+ARCANA_SECURE_COOKIES=true
+```
+
+```sh
+docker compose -p arcana-client-a --env-file client-a.env up -d
+docker compose -p arcana-client-b --env-file client-b.env up -d
+```
+
+- Every command for an installation takes the same `-p` and `--env-file`, including the master key backup:
+  `docker compose -p arcana-client-a --env-file client-a.env cp app:/data/keys/master.key ./client-a-master.key`.
+- Put each one behind the reverse proxy on its own host name (`arcana-client-a.example.com`), as above.
+- People sign in to each installation separately. With single sign-on, one provider serves all of them: register each
+  installation's redirect URI (`<its address>/api/auth/oidc/callback`), in one application or one per installation.
+- To upgrade, pull once, then run `up -d --build` for each project: they share the image.
+
+Several realms in one installation, with shared users and an organization per realm, is planned: see
+[issue #41](https://github.com/FeliceC/sfcc-arcana/issues/41).
+
 ## Upgrading
 
 ```sh
