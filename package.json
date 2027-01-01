@@ -19,6 +19,9 @@
   "overrides": {
     "@esbuild-kit/core-utils": {
       "esbuild": ">=0.25.0"
+    },
+    "@fastify/static": {
+      "glob": "^15.0.14"
     }
   },
   "devDependencies": {
